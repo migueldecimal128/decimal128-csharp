@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Xunit;
 using Xunit.Abstractions;
 using Decimal128.Internal;
@@ -47,7 +48,23 @@ public class RosettaResult
 public class RosettaTests
 {
     private readonly ITestOutputHelper output;
-    private const string ResourcesPath = "/Users/mth/decimal128/go/testdata/resources";
+
+    // The Rosetta corpora are vendored under tests/Decimal128.Tests/resources (the
+    // rust port's model). Resolve them without hardcoding a machine path: honor the
+    // DECIMAL128_TEST_RESOURCES env override (used by CI / relocated checkouts),
+    // else fall back to the directory of this source file — the .NET analog of
+    // rust's CARGO_MANIFEST_DIR (captured at compile time via [CallerFilePath]).
+    private static readonly string ResourcesPath = ResolveResourcesPath();
+
+    private static string ResolveResourcesPath([CallerFilePath] string thisFile = "")
+    {
+        string? env = Environment.GetEnvironmentVariable("DECIMAL128_TEST_RESOURCES");
+        if (!string.IsNullOrEmpty(env))
+        {
+            return env;
+        }
+        return Path.Combine(Path.GetDirectoryName(thisFile)!, "resources");
+    }
 
     public RosettaTests(ITestOutputHelper output)
     {

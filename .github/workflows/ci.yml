@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore Decimal128.slnx
+
+      - name: Build (Release, warnings as errors)
+        run: dotnet build -c Release --no-restore -p:TreatWarningsAsErrors=true Decimal128.slnx
+
+      # Runs the full 4-corpus Rosetta suite (native/dectest/fptest/intel + dqEncode)
+      # plus the public-API WrapperTests. Corpora are vendored under
+      # tests/Decimal128.Tests/resources and resolved via [CallerFilePath]; no
+      # external checkout is needed.
+      - name: Test (Release)
+        run: dotnet test -c Release --no-build Decimal128.slnx --logger "console;verbosity=normal"
