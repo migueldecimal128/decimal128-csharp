@@ -1,0 +1,381 @@
+// The public user-facing Decimal128 value type (CrossPlatformArchitecture.md §4.1).
+// This is an immutable value-type struct wrapping the core's internal d128 representation.
+
+using System;
+using System.Runtime.CompilerServices;
+using Decimal128.Internal;
+
+namespace Decimal128;
+
+/// <summary>
+/// Represents an IEEE 754-2019 decimal128 floating-point value.
+/// </summary>
+public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal128>, IFormattable
+{
+    internal readonly d128 core;
+
+    internal Decimal128(d128 core)
+    {
+        this.core = core;
+    }
+
+    // MARK: - Construction
+
+    /// <summary>
+    /// Creates a value exactly equal to the given 32-bit signed integer.
+    /// </summary>
+    public Decimal128(int value)
+    {
+        this.core = d128.d128_fromInt(value);
+    }
+
+    /// <summary>
+    /// Creates a value exactly equal to the given 32-bit unsigned integer.
+    /// </summary>
+    public Decimal128(uint value)
+    {
+        this.core = d128.d128_fromUInt(value);
+    }
+
+    /// <summary>
+    /// Creates a value exactly equal to the given 64-bit signed integer.
+    /// </summary>
+    public Decimal128(long value)
+    {
+        this.core = FromInt64(value);
+    }
+
+    /// <summary>
+    /// Creates a value exactly equal to the given 64-bit unsigned integer.
+    /// </summary>
+    public Decimal128(ulong value)
+    {
+        this.core = FromUInt64(value);
+    }
+
+    private static d128 FromInt64(long value)
+    {
+        long mask = value >> 63;
+        ulong abs = (value < 0) ? (ulong)-value : (ulong)value;
+        long signBit = mask & (1L << 49);
+        return new d128((long)abs, signBit);
+    }
+
+    private static d128 FromUInt64(ulong value)
+    {
+        return new d128((long)value, 0);
+    }
+
+    // MARK: - Parsing
+
+    /// <summary>
+    /// Parses a decimal string (e.g. "3.14", "-1E+10", "Infinity", "NaN").
+    /// Throws a FormatException if the text is not a valid decimal128 string.
+    /// </summary>
+    public static Decimal128 Parse(string text)
+    {
+        var (parsed, ok) = D128Parse.d128_parse(text);
+        if (ok)
+        {
+            return new Decimal128(parsed);
+        }
+        throw new FormatException($"Input string '{text}' was not in a correct format.");
+    }
+
+    /// <summary>
+    /// Attempts to parse a decimal string. Returns true if successful.
+    /// </summary>
+    public static bool TryParse(string text, out Decimal128 result)
+    {
+        var (parsed, ok) = D128Parse.d128_parse(text);
+        if (ok)
+        {
+            result = new Decimal128(parsed);
+            return true;
+        }
+        result = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Parses a decimal string, returning a quiet NaN instead of throwing an exception.
+    /// </summary>
+    public static Decimal128 ParseOrNaN(string text)
+    {
+        return new Decimal128(D128Parse.d128_parseOrNaN(text));
+    }
+
+    // MARK: - Well-known values
+
+    /// <summary>
+    /// Positive zero with a quantum exponent of 0.
+    /// </summary>
+    public static Decimal128 Zero => new Decimal128(d128.d128_zero(false, 0));
+
+    /// <summary>
+    /// Negative zero with a quantum exponent of 0.
+    /// </summary>
+    public static Decimal128 MinusZero => new Decimal128(d128.d128_zero(true, 0));
+
+    /// <summary>
+    /// A quiet NaN with no payload.
+    /// </summary>
+    public static Decimal128 NaN => new Decimal128(d128.D128_QNAN0);
+
+    /// <summary>
+    /// A signaling NaN with no payload.
+    /// </summary>
+    public static Decimal128 SignalingNaN => new Decimal128(d128.D128_SNAN0);
+
+    /// <summary>
+    /// Positive infinity.
+    /// </summary>
+    public static Decimal128 Infinity => new Decimal128(d128.D128_POS_INFINITY);
+
+    /// <summary>
+    /// Negative infinity.
+    /// </summary>
+    public static Decimal128 NegativeInfinity => new Decimal128(d128.D128_NEG_INFINITY);
+
+    // MARK: - Classification
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is NaN (quiet or signaling).
+    /// </summary>
+    public bool IsNaN => d128.d128_isNAN(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is a signaling NaN.
+    /// </summary>
+    public bool IsSignalingNaN => d128.d128_isSNAN(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is finite (neither NaN nor infinite).
+    /// </summary>
+    public bool IsFinite => d128.d128_isFinite(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is infinite.
+    /// </summary>
+    public bool IsInfinite => d128.d128_isINF(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is zero.
+    /// </summary>
+    public bool IsZero => d128.d128_isZER(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value carries a negative sign.
+    /// </summary>
+    public bool IsNegative => d128.d128_isNegative(core);
+
+    /// <summary>
+    /// Gets the IEEE 754 class of this Decimal128 value.
+    /// </summary>
+    public IeeeClass Class => (IeeeClass)d128.d128_ieeeClass(core);
+
+    // MARK: - Formatting & ToString
+
+    /// <summary>
+    /// Renders the GDAS "to-scientific-string" format of this Decimal128.
+    /// </summary>
+    public override string ToString()
+    {
+        return D128Print.d128_format(core, D128Print.FORMAT_AUTO);
+    }
+
+    /// <summary>
+    /// Formats the value using the specified style format.
+    /// Supported formats: "g" or "auto" for automatic, "e" or "exp" for exponential, "eng" for engineering, "r" or "raw" for coefficient/quantum.
+    /// </summary>
+    public string ToString(string? format, IFormatProvider? formatProvider = null)
+    {
+        if (string.IsNullOrEmpty(format))
+        {
+            return ToString();
+        }
+        int style = format.ToLower() switch
+        {
+            "g" or "auto" => D128Print.FORMAT_AUTO,
+            "e" or "exp" => D128Print.FORMAT_EXPONENTIAL,
+            "eng" => D128Print.FORMAT_ENGINEERING,
+            "r" or "raw" => D128Print.FORMAT_COEFFICIENT_QEXP,
+            _ => throw new FormatException($"The format string '{format}' is not supported.")
+        };
+        return D128Print.d128_format(core, style);
+    }
+
+    // MARK: - Equatable & Comparable
+
+    /// <summary>
+    /// Compares two Decimal128 values for numeric equality under IEEE 754 rules.
+    /// </summary>
+    public bool Equals(Decimal128 other)
+    {
+        if (d128.d128_isNAN(core) && d128.d128_isNAN(other.core))
+        {
+            return true;
+        }
+        return D128ArithCompare.d128_isEqual(core, other.core);
+    }
+
+    public override bool Equals(object? obj)
+    {
+        return obj is Decimal128 other && Equals(other);
+    }
+
+    public override int GetHashCode()
+    {
+        if (d128.d128_isNAN(core))
+        {
+            return 0x7F800000;
+        }
+        if (d128.d128_isZER(core))
+        {
+            return 0;
+        }
+        if (d128.d128_isINF(core))
+        {
+            return d128.d128_signFlag(core) ? -1 : 1;
+        }
+        // Normalize distinct cohorts (e.g. 1.0 vs 1.00) before hashing
+        d128 canonical = D128StripTrailingZeros.d128_stripTrailingZeros(core, 6176);
+        return canonical.ubdLo64.GetHashCode() ^ canonical.ubdHi64.GetHashCode();
+    }
+
+    /// <summary>
+    /// Performs standard .NET IComparable comparison, treating NaN as less than any other value.
+    /// </summary>
+    public int CompareTo(Decimal128 other)
+    {
+        int code = D128ArithCompare.d128_compare(core, other.core);
+        if (code == D128ArithCompare.CMP754_UNORDERED)
+        {
+            bool thisNaN = d128.d128_isNAN(core);
+            bool otherNaN = d128.d128_isNAN(other.core);
+            if (thisNaN && otherNaN)
+            {
+                return 0;
+            }
+            return thisNaN ? -1 : 1;
+        }
+        return code - 1; // LT -> -1, EQ -> 0, GT -> 1
+    }
+
+    // MARK: - Conversions
+
+    public static implicit operator Decimal128(int value) => new Decimal128(value);
+    public static implicit operator Decimal128(uint value) => new Decimal128(value);
+    public static implicit operator Decimal128(long value) => new Decimal128(value);
+    public static implicit operator Decimal128(ulong value) => new Decimal128(value);
+
+    public static explicit operator long(Decimal128 d) => d.ToInt64();
+    public static explicit operator int(Decimal128 d) => (int)d.ToInt64();
+    public static explicit operator uint(Decimal128 d) => (uint)d.ToInt64();
+
+    // MARK: - Arithmetic Operators
+
+    public static Decimal128 operator +(Decimal128 a, Decimal128 b) => a.Add(b);
+    public static Decimal128 operator -(Decimal128 a, Decimal128 b) => a.Sub(b);
+    public static Decimal128 operator *(Decimal128 a, Decimal128 b) => a.Mul(b);
+    public static Decimal128 operator /(Decimal128 a, Decimal128 b) => a.Quo(b);
+    public static Decimal128 operator -(Decimal128 a) => a.Neg();
+    public static Decimal128 operator +(Decimal128 a) => a;
+
+    public static bool operator ==(Decimal128 a, Decimal128 b) => a.Equal(b);
+    public static bool operator !=(Decimal128 a, Decimal128 b) => !a.Equal(b);
+    public static bool operator <(Decimal128 a, Decimal128 b) => a.Less(b);
+    public static bool operator >(Decimal128 a, Decimal128 b) => b.Less(a);
+    public static bool operator <=(Decimal128 a, Decimal128 b) => a.LessOrEqual(b);
+    public static bool operator >=(Decimal128 a, Decimal128 b) => b.LessOrEqual(a);
+
+    // MARK: - Quiet IEEE Predicates
+
+    public bool Equal(Decimal128 other) => D128ArithCompare.d128_isEqual(core, other.core);
+    public bool Less(Decimal128 other) => D128ArithCompare.d128_isLess(core, other.core);
+    public bool LessOrEqual(Decimal128 other) => D128ArithCompare.d128_isLessEqual(core, other.core);
+    public bool IsUnordered(Decimal128 other) => D128ArithCompare.d128_isUnordered(core, other.core);
+
+    // MARK: - Total-Order Comparison
+
+    public DecimalComparison TotalOrdering(Decimal128 other)
+    {
+        return totalThreeWay(IsTotallyOrdered(other), other.IsTotallyOrdered(this));
+    }
+
+    public DecimalComparison TotalMagnitudeOrdering(Decimal128 other)
+    {
+        return totalThreeWay(IsTotallyOrderedByMagnitude(other), other.IsTotallyOrderedByMagnitude(this));
+    }
+
+    public bool IsTotallyOrdered(Decimal128 other)
+    {
+        return D128TotalOrder.d128_isTotallyOrdered(core, other.core);
+    }
+
+    public bool IsTotallyOrderedByMagnitude(Decimal128 other)
+    {
+        return D128TotalOrder.d128_isTotallyOrderedMag(core, other.core);
+    }
+
+    private static DecimalComparison totalThreeWay(bool leftBelowEqual, bool rightBelowEqual)
+    {
+        if (leftBelowEqual && rightBelowEqual)
+        {
+            return DecimalComparison.Equal;
+        }
+        return leftBelowEqual ? DecimalComparison.Less : DecimalComparison.Greater;
+    }
+
+    // MARK: - Computational Math Methods (ties-to-even, quiet)
+
+    public Decimal128 Add(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_add_tte(core, other.core));
+    public Decimal128 Sub(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_subtract_tte(core, other.core));
+    public Decimal128 Mul(Decimal128 other) => new Decimal128(D128ArithMul.d128_multiply_tte(core, other.core));
+    public Decimal128 Quo(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divide_tte(core, other.core));
+    public Decimal128 Neg() => new Decimal128(d128.d128_negate(core));
+    public Decimal128 Abs() => new Decimal128(d128.d128_abs(core));
+    public Decimal128 Sqrt() => new Decimal128(D128Sqrt.d128_sqrt_tte(core));
+    public Decimal128 AddProduct(Decimal128 a, Decimal128 b) => new Decimal128(D128ArithFma.d128_fma_tte(a.core, b.core, core));
+    public Decimal128 TruncatingRemainder(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderTrunc(core, other.core));
+    public Decimal128 Remainder(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderNear(core, other.core));
+    public Decimal128 IntegerDivide(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divideInteger(core, other.core));
+    public Decimal128 LogB() => new Decimal128(D128LogBScaleB.d128_logB_ctxnull(core, null));
+
+    // MARK: - Quantum & Rounding Methods
+
+    public Decimal128 RoundToIntegral() => new Decimal128(D128ToIntegral.d128_roundedToIntegral(core));
+    public Decimal128 NextUp() => new Decimal128(D128NextUpDown.d128_nextUp_ctxnull(core, null));
+    public Decimal128 NextDown() => new Decimal128(D128NextUpDown.d128_nextDown_ctxnull(core, null));
+    public Decimal128 ScaleB(int n) => new Decimal128(D128LogBScaleB.d128_scaleB_ctxnull(core, n, null));
+    public Decimal128 Quantize(Decimal128 other) => new Decimal128(D128Quantize.d128_quantize_ctxnull(core, other.core, null));
+    public bool SameQuantum(Decimal128 other) => D128LogBScaleB.d128_isSameQuantum(core, other.core);
+    public int QuantumExponent() => D128LogBScaleB.d128_quantumInt_ctxnull(core, null);
+    public Decimal128 StripTrailingZeros() => new Decimal128(D128StripTrailingZeros.d128_stripTrailingZeros(core, 99));
+
+    public long ToInt64() => D128ToIntegral.d128_toInt64TowardZero_ctxnull(core, null);
+
+    // MARK: - Interchange Encodings (BID / DPD)
+
+    public (ulong hi, ulong lo) BID()
+    {
+        U128 u = BidSerde.d128_toBID(core);
+        return ((ulong)u.dw1, (ulong)u.dw0);
+    }
+
+    public static Decimal128 DecimalFromBID(ulong hi, ulong lo)
+    {
+        return new Decimal128(BidSerde.d128_fromBID(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
+    }
+
+    public (ulong hi, ulong lo) DPD()
+    {
+        U128 u = DpdSerde.d128_toDPD(core);
+        return ((ulong)u.dw1, (ulong)u.dw0);
+    }
+
+    public static Decimal128 DecimalFromDPD(ulong hi, ulong lo)
+    {
+        return new Decimal128(DpdSerde.d128_fromDPD(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
+    }
+}

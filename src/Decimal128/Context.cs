@@ -1,0 +1,208 @@
+// The public user-facing IEEE 754 arithmetic context: a rounding direction
+// plus an accumulating set of raised exception flags.
+
+using System;
+using System.Runtime.CompilerServices;
+using Decimal128.Internal;
+
+namespace Decimal128;
+
+/// <summary>
+/// Represents an IEEE 754 arithmetic context.
+/// </summary>
+public class Context
+{
+    private Rounding rounding;
+    internal readonly context core;
+
+    /// <summary>
+    /// Initializes a new context rounding ties-to-even with an empty flag set.
+    /// </summary>
+    public Context() : this(Rounding.ToNearestEven)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new context with the given rounding direction and an empty flag set.
+    /// </summary>
+    public Context(Rounding r)
+    {
+        this.rounding = r;
+        this.core = context.newContextRound((Round)r);
+    }
+
+    /// <summary>
+    /// Gets or sets the context's current rounding direction.
+    /// </summary>
+    public Rounding Rounding
+    {
+        get => rounding;
+        set
+        {
+            rounding = value;
+            // shares the underlying flags reference across rounding changes
+            core.withRounding((Round)value);
+        }
+    }
+
+    /// <summary>
+    /// Gets the exception flags raised so far through this context.
+    /// </summary>
+    public DecimalFlags RaisedFlags => (DecimalFlags)core.exceptionFlagsInt();
+
+    /// <summary>
+    /// Resets the accumulated flags to empty, keeping the current rounding direction.
+    /// </summary>
+    public void ClearFlags()
+    {
+        core.flags.clearAll();
+    }
+
+    /// <summary>
+    /// Parses a decimal string the IEEE 754 / GDAS way.
+    /// </summary>
+    public Decimal128 ParseOrNaN(string text)
+    {
+        var (d, ok) = D128Parse.d128_parse_ctx(text, core);
+        if (ok)
+        {
+            return new Decimal128(d);
+        }
+        return Decimal128.NaN;
+    }
+
+    // --- arithmetic on the context (modifier-as-receiver) ---
+
+    public Decimal128 Add(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithAddSub.d128_add_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 Sub(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithAddSub.d128_subtract_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 Mul(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithMul.d128_multiply_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 Quo(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithDiv.d128_divide_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 Sqrt(Decimal128 x)
+    {
+        return new Decimal128(D128Sqrt.d128_sqrt_ctx(x.core, core));
+    }
+
+    public Decimal128 FMA(Decimal128 a, Decimal128 b, Decimal128 addend)
+    {
+        return new Decimal128(D128ArithFma.d128_fma_ctx(a.core, b.core, addend.core, core));
+    }
+
+    public Decimal128 RoundToIntegral(Decimal128 x)
+    {
+        return new Decimal128(D128ToIntegral.d128_roundToIntegralSignalInexact(x.core, core));
+    }
+
+    public Decimal128 ScaleB(Decimal128 x, int n)
+    {
+        return new Decimal128(D128LogBScaleB.d128_scaleB_ctxnull(x.core, n, core));
+    }
+
+    public Decimal128 Quantize(Decimal128 x, Decimal128 other)
+    {
+        return new Decimal128(D128Quantize.d128_quantize_ctxnull(x.core, other.core, core));
+    }
+
+    public int QuantumExponent(Decimal128 x)
+    {
+        return D128LogBScaleB.d128_quantumInt_ctxnull(x.core, core);
+    }
+
+    public Decimal128 StripTrailingZeros(Decimal128 x)
+    {
+        return new Decimal128(D128StripTrailingZeros.d128_stripTrailingZeros_ctx(x.core, 99, core));
+    }
+
+    public Decimal128 TruncatingRemainder(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithDiv.d128_remainderTrunc_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 Remainder(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithDiv.d128_remainderNear_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 IntegerDivide(Decimal128 a, Decimal128 b)
+    {
+        return new Decimal128(D128ArithDiv.d128_divideInteger_ctx(a.core, b.core, core));
+    }
+
+    public Decimal128 LogB(Decimal128 x)
+    {
+        return new Decimal128(D128LogBScaleB.d128_logB_ctxnull(x.core, core));
+    }
+
+    // --- comparisons and conversions ---
+
+    public DecimalComparison Compare(Decimal128 a, Decimal128 b)
+    {
+        int code = D128ArithCompare.d128_compare_ctx(a.core, b.core, core);
+        return comparisonFromCode(code);
+    }
+
+    public DecimalComparison CompareSignaling(Decimal128 a, Decimal128 b)
+    {
+        int code = D128ArithCompare.d128_compareSignaling_ctx(a.core, b.core, core);
+        return comparisonFromCode(code);
+    }
+
+    private static DecimalComparison comparisonFromCode(int code)
+    {
+        return code switch
+        {
+            D128ArithCompare.CMP754_LT => DecimalComparison.Less,
+            D128ArithCompare.CMP754_EQ => DecimalComparison.Equal,
+            D128ArithCompare.CMP754_GT => DecimalComparison.Greater,
+            _ => DecimalComparison.Unordered
+        };
+    }
+
+    public long ToInt64(Decimal128 x)
+    {
+        return toInt64Mode_ctxnull(x, Rounding, core, false);
+    }
+
+    public long ToInt64Exact(Decimal128 x)
+    {
+        return toInt64Mode_ctxnull(x, Rounding, core, true);
+    }
+
+    private static long toInt64Mode_ctxnull(Decimal128 x, Rounding r, context ctx, bool exact)
+    {
+        if (exact)
+        {
+            return r switch
+            {
+                Rounding.ToNearestEven => D128ToIntegral.d128_toInt64TiesToEvenSignalInexact_ctxnull(x.core, ctx),
+                Rounding.ToNearestAway => D128ToIntegral.d128_toInt64TiesToAwaySignalInexact_ctxnull(x.core, ctx),
+                Rounding.TowardZero => D128ToIntegral.d128_toInt64TowardZeroSignalInexact_ctxnull(x.core, ctx),
+                Rounding.TowardPositive => D128ToIntegral.d128_toInt64TowardPositiveSignalInexact_ctxnull(x.core, ctx),
+                _ => D128ToIntegral.d128_toInt64TowardNegativeSignalInexact_ctxnull(x.core, ctx)
+            };
+        }
+        return r switch
+        {
+            Rounding.ToNearestEven => D128ToIntegral.d128_toInt64TiesToEven_ctxnull(x.core, ctx),
+            Rounding.ToNearestAway => D128ToIntegral.d128_toInt64TiesToAway_ctxnull(x.core, ctx),
+            Rounding.TowardZero => D128ToIntegral.d128_toInt64TowardZero_ctxnull(x.core, ctx),
+            Rounding.TowardPositive => D128ToIntegral.d128_toInt64TowardPositive_ctxnull(x.core, ctx),
+            _ => D128ToIntegral.d128_toInt64TowardNegative_ctxnull(x.core, ctx)
+        };
+    }
+}

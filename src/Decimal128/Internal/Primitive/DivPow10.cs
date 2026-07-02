@@ -1,0 +1,118 @@
+// Core composition over the primitive divPow10 kernels: strategy dispatch.
+
+using System;
+using System.Runtime.CompilerServices;
+using static Decimal128.Internal.Verify;
+using static Decimal128.Internal.U128Arith;
+using static Decimal128.Internal.U256;
+using static Decimal128.Internal.DivPow10Barrett;
+using static Decimal128.Internal.DivPow10RecipMul128;
+using static Decimal128.Internal.DivPow10RecipMul256;
+using static Decimal128.Internal.DivMagic;
+using static Decimal128.Internal.ResidueCore;
+using static Decimal128.Internal.CalcBitLenDigitLen;
+
+namespace Decimal128.Internal;
+
+internal static class DivPow10
+{
+    public static quot128Residue div_128_pow10_checked_q128res(U128 x, int pow10)
+    {
+        verify("", pow10 >= 0 && pow10 <= 13000);
+        if (pow10 == 0)
+        {
+            return new quot128Residue(x.dw0, x.dw1, Residue.EXACT);
+        }
+        int digitLen = digitLen_int_128(x.dw0, x.dw1);
+        if (pow10 < digitLen)
+        {
+            return div_128_pow10_q128res(x, pow10);
+        }
+        Residue res;
+        if (pow10 > digitLen)
+        {
+            res = (digitLen > 0) ? Residue.LT_HALF : Residue.EXACT;
+        }
+        else
+        {
+            res = residueFromDecadeWithDigitLen_128(x.dw0, x.dw1, digitLen);
+        }
+        return new quot128Residue(0, 0, res);
+    }
+
+    public static quot128Residue div_128_pow10_q128res(U128 x, int pow10)
+    {
+        verify("", pow10 >= 1 && pow10 < digitLen_int_128(x.dw0, x.dw1));
+        if (pow10 == 1)
+        {
+            return div1e1_q128res_128_magic(x.dw0, x.dw1);
+        }
+        return divPow10_q128res_128_recipmul(x.dw0, x.dw1, pow10);
+    }
+
+    public static quot256Residue div_256_pow10_checked_q256res(U256 x, int pow10)
+    {
+        verify("", pow10 >= 0 && pow10 <= 19000);
+        if (pow10 == 0)
+        {
+            return new quot256Residue(x.dw0, x.dw1, x.dw2, x.dw3, Residue.EXACT);
+        }
+        int digitLen = digitLen_int_256(x.dw0, x.dw1, x.dw2, x.dw3);
+        if (pow10 < digitLen)
+        {
+            return div_256_pow10_q256res(x, pow10);
+        }
+        Residue res;
+        if (pow10 > digitLen)
+        {
+            res = (digitLen > 0) ? Residue.LT_HALF : Residue.EXACT;
+        }
+        else
+        {
+            res = residueFromDecadeWithDigitLen_256(x, digitLen);
+        }
+        return new quot256Residue(0, 0, 0, 0, res);
+    }
+
+    public static quot256Residue div_256_pow10_q256res(U256 x, int pow10)
+    {
+        int pow10Remaining = pow10;
+        Residue totalResidue = Residue.EXACT;
+        U256 quotient = x;
+        while (pow10Remaining > 0 && (quotient.dw2 | quotient.dw3) != 0)
+        {
+            int chunk = Math.Min(pow10Remaining, barrettPow10Max);
+            quot256Residue qr = divPow10_q256res_256_barrett(quotient.dw0, quotient.dw1, quotient.dw2, quotient.dw3, chunk);
+            totalResidue = residueMerge(qr.residue, totalResidue);
+            quotient = new U256(qr.quotDw0, qr.quotDw1, qr.quotDw2, qr.quotDw3);
+            pow10Remaining -= chunk;
+        }
+        while (pow10Remaining > 0)
+        {
+            verify("", (quotient.dw2 | quotient.dw3) == 0);
+            int chunk = Math.Min(pow10Remaining, barrettPow10Max);
+            quot128Residue qr = divPow10_q128res_128_barrett(quotient.dw0, quotient.dw1, chunk);
+            totalResidue = residueMerge(qr.residue, totalResidue);
+            quotient = new U256(qr.quotDw0, qr.quotDw1, 0, 0);
+            pow10Remaining -= chunk;
+        }
+        return new quot256Residue(quotient.dw0, quotient.dw1, quotient.dw2, quotient.dw3, totalResidue);
+    }
+
+    public static quot128Residue div_256_pow10_q128res(U256 x, int pow10)
+    {
+        if (pow10 == 0)
+        {
+            if ((x.dw2 | x.dw3) != 0)
+            {
+                impossible("div_256_pow10_q128res: pow10 == 0 quotient overflows U128");
+            }
+            return new quot128Residue(x.dw0, x.dw1, Residue.EXACT);
+        }
+        if ((x.dw2 | x.dw3) == 0)
+        {
+            return div_128_pow10_q128res(new U128(x.lo), pow10);
+        }
+        return divPow10_q128res_256_recipmul(x, pow10);
+    }
+}

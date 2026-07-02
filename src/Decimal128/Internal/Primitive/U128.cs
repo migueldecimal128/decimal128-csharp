@@ -1,0 +1,56 @@
+// The U128 magnitude type (CrossPlatformArchitecture.md §4.2).
+// In C# we wrap the native System.UInt128 type to confine the native operations
+// while exposing the signed dword surface (dw0, dw1) for the core layer.
+
+using System;
+using System.Runtime.CompilerServices;
+
+namespace Decimal128.Internal;
+
+internal readonly struct U128 : IEquatable<U128>
+{
+    public readonly UInt128 Value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public U128(UInt128 value)
+    {
+        Value = value;
+    }
+
+    public long dw0
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (long)(ulong)Value;
+    }
+
+    public long dw1
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (long)(ulong)(Value >> 64);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static U128 fromLoHi_128_64x64(long dw0, long dw1)
+    {
+        return new U128(((UInt128)(ulong)dw1 << 64) | (ulong)dw0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static U128 u128FromU64(ulong dw0, ulong dw1)
+    {
+        return new U128(((UInt128)dw1 << 64) | dw0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(U128 other) => Value == other.Value;
+
+    public override bool Equals(object? obj) => obj is U128 other && Equals(other);
+
+    public override int GetHashCode() => Value.GetHashCode();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator ==(U128 left, U128 right) => left.Value == right.Value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool operator !=(U128 left, U128 right) => left.Value != right.Value;
+}

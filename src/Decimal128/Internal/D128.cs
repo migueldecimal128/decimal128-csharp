@@ -1,0 +1,349 @@
+// The D128 value type — the library's internal UBD representation (UBD.md §3.2),
+// stored as two int64 dword limbs. Layout: top 14 bits qExp, next 1 bit sign,
+// low 49 bits the coefficient high half (ubdLo64 holds the low 64). Non-finite
+// values use special qExp ranges with coefficient >= 10^34.
+
+using System;
+using System.Runtime.CompilerServices;
+using static Decimal128.Internal.Verify;
+using static Decimal128.Internal.Sign;
+using static Decimal128.Internal.Tier0;
+using static Decimal128.Internal.U128Arith;
+using static Decimal128.Internal.CalcBitLenDigitLen;
+using static Decimal128.Internal.PrimitiveTables;
+
+namespace Decimal128.Internal;
+
+internal readonly struct d128
+{
+    public readonly long ubdLo64;
+    public readonly long ubdHi64;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public d128(long lo, long hi)
+    {
+        ubdLo64 = lo;
+        ubdHi64 = hi;
+    }
+
+    // --- finite factories ---
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128Pack(bool sign, int qExp, long coeffDw0, long coeffDw1)
+    {
+        verify("", qExp >= -6176 && qExp <= 6111);
+        verify("", isLt_pow10_34_bool_128(coeffDw0, coeffDw1));
+        long qExpAndSignBit = ((long)qExp << 50) | (boolToInt64(sign) << 49);
+        return new d128(coeffDw0, qExpAndSignBit | coeffDw1);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128FromQExpSignBit(long qExpAndSignBit, long coeffDw0, long coeffDw1)
+    {
+        verify("", ushr_64_64(qExpAndSignBit, 15) == 0);
+        verify("", isLt_pow10_34_bool_128(coeffDw0, coeffDw1));
+        return new d128(coeffDw0, (qExpAndSignBit << 49) | coeffDw1);
+    }
+
+    // --- field accessors ---
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long d128_hi49(d128 x) => x.ubdHi64 & ((1L << 49) - 1L);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_signBit(d128 x) => (int)ushr_64_64(x.ubdHi64, 49) & 1;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_signFlag(d128 x) => d128_signBit(x) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_signMask(d128 x) => (int)((x.ubdHi64 << 14) >> 63);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_qExp(d128 x) => (int)(x.ubdHi64 >> 50);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long d128_qExpAndSignBit(d128 x) => ushr_64_64(x.ubdHi64, 49);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static U128 d128_u128(d128 x) => U128.fromLoHi_128_64x64(x.ubdLo64, d128_hi49(x));
+
+    // --- lengths and scientific exponent ---
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_bitLen(d128 x) => bitLen_int_128(x.ubdLo64, d128_hi49(x));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_digitLen(d128 x) => digitLen_int_128(x.ubdLo64, d128_hi49(x));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_sciExpWithDigitLen(d128 x, int digitLen)
+    {
+        int bitLen = bitLen_int_128(x.ubdLo64, d128_hi49(x));
+        digitLen = digitLen_int_128_withBitLen(x.ubdLo64, d128_hi49(x), bitLen);
+        return d128_qExp(x) + digitLen + (int)(-bitLen >> 63);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int d128_sciExp(d128 x)
+    {
+        int digitLen = d128_digitLen(x);
+        return d128_qExp(x) + digitLen + (int)(-digitLen >> 63);
+    }
+
+    // --- predicates ---
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNegative(d128 x) => d128_signFlag(x);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNonFinite(d128 x) => ushr_64_64(x.ubdHi64, 60) == 7;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isFinite(d128 x) => ushr_64_64(x.ubdHi64, 60) != 7;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isFIN(d128 x) => ushr_64_64(x.ubdHi64, 60) != 7;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isZER(d128 x) => ((x.ubdHi64 << 15) | x.ubdLo64) == 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNotZER(d128 x) => ((x.ubdHi64 << 15) | x.ubdLo64) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isFNZ(d128 x) => d128_isFinite(x) && !d128_isZER(x);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isINF(d128 x) => ushr_64_64(x.ubdHi64, 59) == 14;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNAN(d128 x) => ushr_64_64(x.ubdHi64, 59) == 15;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNotNAN(d128 x) => ushr_64_64(x.ubdHi64, 59) != 15;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isQNAN(d128 x) => ushr_64_64(x.ubdHi64, 58) == 30;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isSNAN(d128 x) => ushr_64_64(x.ubdHi64, 58) == 31;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNotSNAN(d128 x) => ushr_64_64(x.ubdHi64, 58) != 31;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isSubnormal(d128 x)
+    {
+        return d128_isFNZ(x) && d128_sciExpWithDigitLen(x, d128_digitLen(x)) < -6143;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isNormal(d128 x)
+    {
+        return d128_isFNZ(x) && d128_sciExpWithDigitLen(x, d128_digitLen(x)) >= -6143;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_isCanonical(d128 x) => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool bothFinite(d128 x, d128 y) => d128_isFIN(x) && d128_isFIN(y);
+
+    // --- IEEE 754-2019 §5.7.2 class codes (matching Intel bid128_class 0-9) ---
+    public const int CLASS_SIGNALING_NAN = 0;
+    public const int CLASS_QUIET_NAN = 1;
+    public const int CLASS_NEGATIVE_INFINITY = 2;
+    public const int CLASS_NEGATIVE_NORMAL = 3;
+    public const int CLASS_NEGATIVE_SUBNORMAL = 4;
+    public const int CLASS_NEGATIVE_ZERO = 5;
+    public const int CLASS_POSITIVE_ZERO = 6;
+    public const int CLASS_POSITIVE_SUBNORMAL = 7;
+    public const int CLASS_POSITIVE_NORMAL = 8;
+    public const int CLASS_POSITIVE_INFINITY = 9;
+
+    public static int d128_ieeeClass(d128 x)
+    {
+        if (d128_isSNAN(x)) return CLASS_SIGNALING_NAN;
+        if (d128_isQNAN(x)) return CLASS_QUIET_NAN;
+        if (d128_isINF(x))
+        {
+            return d128_isNegative(x) ? CLASS_NEGATIVE_INFINITY : CLASS_POSITIVE_INFINITY;
+        }
+        if (d128_isZER(x))
+        {
+            return d128_isNegative(x) ? CLASS_NEGATIVE_ZERO : CLASS_POSITIVE_ZERO;
+        }
+        if (d128_isSubnormal(x))
+        {
+            return d128_isNegative(x) ? CLASS_NEGATIVE_SUBNORMAL : CLASS_POSITIVE_SUBNORMAL;
+        }
+        return d128_isNegative(x) ? CLASS_NEGATIVE_NORMAL : CLASS_POSITIVE_NORMAL;
+    }
+
+    // --- non-finite factories ---
+    private const long d128NonFiniteBias = 0x1_F000_0000_0000L;
+    private const long d128InfHi64 = 14L << 59;
+    private const long d128NanHi64 = 15L << 59;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_infinity(bool sign)
+    {
+        long signBit = boolToInt64(sign) << 49;
+        return new d128(0, d128InfHi64 | signBit | d128NonFiniteBias);
+    }
+
+    public static d128 d128_nan_64x64(bool sign, bool signaling, long payloadDw0, long payloadDw1)
+    {
+        long payload110Lo, payload110Hi;
+        if (cmp_int_128x128_pow10(payloadDw0, payloadDw1, 33) >= 0)
+        {
+            payload110Lo = 0;
+            payload110Hi = 0;
+        }
+        else
+        {
+            payload110Lo = payloadDw0;
+            payload110Hi = payloadDw1;
+        }
+        long payloadLo64 = payload110Lo;
+        long payloadHi46 = payload110Hi;
+        long payloadHi2 = ushr_64_64(payloadHi46, 44);
+        long payloadMid44 = payloadHi46 & ((1L << 44) - 1L);
+        long payloadMid44Biased = d128NonFiniteBias + payloadMid44;
+        verify("", payloadMid44Biased < (1L << 49));
+        long signBit = boolToInt64(sign) << 49;
+        long payloadQBits = payloadHi2 << 50;
+        long snanBit = boolToInt64(signaling) << 58;
+        long ubdHi = d128NanHi64 | snanBit | payloadQBits | signBit | payloadMid44Biased;
+        return new d128(payloadLo64, ubdHi);
+    }
+
+    public static readonly d128 D128_QNAN0 = new d128(0, d128NanHi64 | d128NonFiniteBias);
+    public static readonly d128 D128_SNAN0 = new d128(0, d128NanHi64 | (1L << 58) | d128NonFiniteBias);
+    public static readonly d128 D128_POS_INFINITY = d128_infinity(false);
+    public static readonly d128 D128_NEG_INFINITY = d128_infinity(true);
+
+    public static U128 d128_nanPayload(d128 x)
+    {
+        if (!d128_isNAN(x)) return new U128(0);
+        long ubdHi = x.ubdHi64;
+        long payloadMid44Biased = ubdHi & ((1L << 49) - 1L);
+        verify("", payloadMid44Biased >= d128NonFiniteBias);
+        long payloadMid44 = payloadMid44Biased - d128NonFiniteBias;
+        long payloadHi2 = ushr_64_64(ubdHi, 50) & 0x03L;
+        long payloadHi46 = (payloadHi2 << 44) | payloadMid44;
+        return U128.fromLoHi_128_64x64(x.ubdLo64, payloadHi46);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_quieted(d128 x)
+    {
+        verify("", d128_isNAN(x));
+        return new d128(x.ubdLo64, x.ubdHi64 & ~(1L << 58));
+    }
+
+    // --- finite factories ---
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_zero(bool sign, int qExp)
+    {
+        int qClamped = Math.Min(Math.Max(qExp, -6176), 6111);
+        return d128Pack(sign, qClamped, 0, 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 decimalFNZ_128(bool sign, int qExp, long coeffDw0, long coeffDw1)
+    {
+        verify("", qExp >= -6176 && qExp <= 6111);
+        verify("", !isZero_bool_128(coeffDw0, coeffDw1));
+        return d128Pack(sign, qExp, coeffDw0, coeffDw1);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 decimalFNZ_64x64(bool sign, int qExp, long dw0, long dw1)
+    {
+        verify("", qExp >= -6176 && qExp <= 6111);
+        verify("", !isZero_bool_128(dw0, dw1));
+        verify("", isLt_pow10_34_bool_128(dw0, dw1));
+        long qExpAndSignBit = ((long)qExp << 50) | (boolToInt64(sign) << 49);
+        return new d128(dw0, qExpAndSignBit | dw1);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool d128_bitwiseEQ(d128 x, d128 y)
+    {
+        return x.ubdLo64 == y.ubdLo64 && x.ubdHi64 == y.ubdHi64;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_fromInt(int n)
+    {
+        long mask = (long)n >> 63;
+        long abs = ((long)n ^ mask) - mask;
+        long signBit = mask & (1L << 49);
+        return new d128(abs, signBit);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_fromUInt(uint u)
+    {
+        return new d128((long)u, 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_negate(d128 x)
+    {
+        return new d128(x.ubdLo64, x.ubdHi64 ^ (1L << 49));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_negateIf(d128 x, bool performNegation)
+    {
+        return new d128(x.ubdLo64, x.ubdHi64 ^ (boolToInt64(performNegation) << 49));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_abs(d128 x)
+    {
+        return new d128(x.ubdLo64, x.ubdHi64 & ~(1L << 49));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_copy(d128 x) => x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_copySign(d128 x, d128 signDonor)
+    {
+        const long signBit = 1L << 49;
+        return new d128(x.ubdLo64, (x.ubdHi64 & ~signBit) | (signDonor.ubdHi64 & signBit));
+    }
+
+    // Placeholder arithmetic/parsing methods for compiling Context/Rounding wrappers
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_add_ctx(d128 x, d128 y, context ctx) => D128ArithAddSub.d128_add_ctx(x, y, ctx);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx) => D128ArithAddSub.d128_subtract_ctx(x, y, ctx);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx) => D128ArithMul.d128_multiply_ctx(x, y, ctx);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_divide_ctx(d128 x, d128 y, context ctx) => D128ArithDiv.d128_divide_ctx(x, y, ctx);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd) => D128ArithAddSub.d128_add_rnd(x, y, rnd);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd) => D128ArithAddSub.d128_subtract_rnd(x, y, rnd);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd) => D128ArithMul.d128_multiply_rnd(x, y, rnd);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_divide_rnd(d128 x, d128 y, Round rnd) => D128ArithDiv.d128_divide_rnd(x, y, rnd);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static (d128, bool) d128_parse_ctx(string text, context ctx) => D128Parse.d128_parse_ctx(text, ctx);
+}
