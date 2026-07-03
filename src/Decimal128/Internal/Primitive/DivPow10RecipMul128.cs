@@ -59,12 +59,17 @@ internal static class DivPow10RecipMul128
         32, 34, 34, 36, 38, 41, 42, 41, 44, 44, 46, 49, 50, 50
     };
 
+    // Dword accessors over the native rmp10_128_m table (whole UInt128 per k, not
+    // interleaved): dw0/dw1 are M's two 64-bit dwords in ascending significance.
+    private static long rmp10_128_dw0(int k) => (long)(ulong)rmp10_128_m[k];
+    private static long rmp10_128_dw1(int k) => (long)(ulong)(rmp10_128_m[k] >> 64);
+
     public static quot128Residue divPow10_q128res_128_recipmul(long xDw0, long xDw1, int pow10)
     {
         demand("recipmul: pow10 outside [1, 38]", pow10 > 0 && pow10 <= 38);
         int k = pow10;
-        long mDw0 = (long)(ulong)rmp10_128_m[pow10];
-        long mDw1 = (long)(ulong)(rmp10_128_m[pow10] >> 64);
+        long mDw0 = rmp10_128_dw0(pow10);
+        long mDw1 = rmp10_128_dw1(pow10);
         int s128 = rmp10_128_s128[pow10];
 
         // Strip k-1 low bits (the 2^(k-1) factor of 10^k); track them as sticky.
