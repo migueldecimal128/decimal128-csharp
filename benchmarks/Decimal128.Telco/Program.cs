@@ -9,6 +9,11 @@ namespace Decimal128.Telco;
 
 class Program
 {
+    // Absolute path to the decimal128-resources submodule, captured at compile
+    // time from this source file's location (cwd-independent).
+    static string ResourcesDir([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
+        => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "resources"));
+
     static void Main(string[] args)
     {
         var sumT = new Decimal128(0);
@@ -24,7 +29,9 @@ class Program
         var ctxHalfEven = new Context(Rounding.ToNearestEven);
         var ctxTowardZero = new Context(Rounding.TowardZero);
 
-        string filein = "telco.testb";
+        // Default input: the 1e6 primary workload from the decimal128-resources
+        // submodule (cwd-independent). Override with a path argument.
+        string filein = Path.Combine(ResourcesDir(), "telco", "expon180.1e6b");
         string fileou = "telco.outcs";
         bool calc = true;
         bool tax = true;
