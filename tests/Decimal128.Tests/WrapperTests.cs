@@ -165,12 +165,12 @@ public class WrapperTests
     {
         Decimal128 original = Decimal128.Parse("3.1415926535");
 
-        var (bidHi, bidLo) = original.BID();
-        Decimal128 bidDecoded = Decimal128.DecimalFromBID(bidHi, bidLo);
+        UInt128 bid = original.ToBid128();
+        Decimal128 bidDecoded = Decimal128.FromBid128(bid);
         Assert.True(original.Equals(bidDecoded));
 
-        var (dpdHi, dpdLo) = original.DPD();
-        Decimal128 dpdDecoded = Decimal128.DecimalFromDPD(dpdHi, dpdLo);
+        UInt128 dpd = original.ToDpd128();
+        Decimal128 dpdDecoded = Decimal128.FromDpd128(dpd);
         Assert.True(original.Equals(dpdDecoded));
     }
 

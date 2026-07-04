@@ -357,25 +357,15 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
 
     // MARK: - Interchange Encodings (BID / DPD)
 
-    public (ulong hi, ulong lo) BID()
-    {
-        U128 u = BidSerde.d128_to_bid128(core);
-        return ((ulong)u.dw1, (ulong)u.dw0);
-    }
+    /// <summary>This value's BID128 interchange encoding (128-bit IEEE 754).</summary>
+    public UInt128 ToBid128() => BidSerde.d128_to_bid128(core).Value;
 
-    public static Decimal128 DecimalFromBID(ulong hi, ulong lo)
-    {
-        return new Decimal128(BidSerde.d128_from_bid128(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
-    }
+    /// <summary>Decodes a value from its BID128 interchange encoding (128-bit IEEE 754).</summary>
+    public static Decimal128 FromBid128(UInt128 bid128) => new Decimal128(BidSerde.d128_from_bid128(new U128(bid128)));
 
-    public (ulong hi, ulong lo) DPD()
-    {
-        U128 u = DpdSerde.d128_to_dpd128(core);
-        return ((ulong)u.dw1, (ulong)u.dw0);
-    }
+    /// <summary>This value's DPD128 interchange encoding (128-bit IEEE 754).</summary>
+    public UInt128 ToDpd128() => DpdSerde.d128_to_dpd128(core).Value;
 
-    public static Decimal128 DecimalFromDPD(ulong hi, ulong lo)
-    {
-        return new Decimal128(DpdSerde.d128_from_dpd128(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
-    }
+    /// <summary>Decodes a value from its DPD128 interchange encoding (128-bit IEEE 754).</summary>
+    public static Decimal128 FromDpd128(UInt128 dpd128) => new Decimal128(DpdSerde.d128_from_dpd128(new U128(dpd128)));
 }
