@@ -49,11 +49,12 @@ public class RosettaTests
 {
     private readonly ITestOutputHelper output;
 
-    // The Rosetta corpora are vendored under tests/Decimal128.Tests/resources (the
-    // rust port's model). Resolve them without hardcoding a machine path: honor the
+    // The Rosetta corpora live once in the shared decimal128-resources submodule,
+    // mounted at <repo>/resources (resources/rosetta), rather than duplicated per
+    // port. Resolve them without hardcoding a machine path: honor the
     // DECIMAL128_TEST_RESOURCES env override (used by CI / relocated checkouts),
-    // else fall back to the directory of this source file — the .NET analog of
-    // rust's CARGO_MANIFEST_DIR (captured at compile time via [CallerFilePath]).
+    // else derive the repo root from this source file — the .NET analog of rust's
+    // CARGO_MANIFEST_DIR (captured at compile time via [CallerFilePath]).
     private static readonly string ResourcesPath = ResolveResourcesPath();
 
     private static string ResolveResourcesPath([CallerFilePath] string thisFile = "")
@@ -63,7 +64,9 @@ public class RosettaTests
         {
             return env;
         }
-        return Path.Combine(Path.GetDirectoryName(thisFile)!, "resources");
+        // thisFile = <repo>/tests/Decimal128.Tests/RosettaTests.cs
+        string testsDir = Path.GetDirectoryName(thisFile)!;
+        return Path.GetFullPath(Path.Combine(testsDir, "..", "..", "resources", "rosetta"));
     }
 
     public RosettaTests(ITestOutputHelper output)
