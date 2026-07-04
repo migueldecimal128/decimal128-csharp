@@ -324,13 +324,13 @@ internal static class DpdSerde
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromDPD(U256 dpd) => dpd128Decode(dpd.dw1, dpd.dw0);
+    public static d128 d128_from_dpd128(U256 dpd) => dpd128Decode(dpd.dw1, dpd.dw0);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromDPD(U128 dpd) => dpd128Decode(dpd.dw1, dpd.dw0);
+    public static d128 d128_from_dpd128(U128 dpd) => dpd128Decode(dpd.dw1, dpd.dw0);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 d128_toDPD(d128 x) => dpd128Encode(x);
+    public static U128 d128_to_dpd128(d128 x) => dpd128Encode(x);
 
     // dpd128ParseDecTestHex parses an IBM dectest "#" + 32-hex-digit DPD pattern.
     public static (U128, bool) dpd128ParseDecTestHex(string s)

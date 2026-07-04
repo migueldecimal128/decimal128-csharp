@@ -156,13 +156,13 @@ internal static class BidSerde
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromBID(U256 bid) => bid128Decode(bid.dw1, bid.dw0);
+    public static d128 d128_from_bid128(U256 bid) => bid128Decode(bid.dw1, bid.dw0);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromBID(U128 bid) => bid128Decode(bid.dw1, bid.dw0);
+    public static d128 d128_from_bid128(U128 bid) => bid128Decode(bid.dw1, bid.dw0);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 d128_toBID(d128 x) => bid128Encode(x);
+    public static U128 d128_to_bid128(d128 x) => bid128Encode(x);
 
     // --- Intel BID test-vector hex parser ---
     public static (U128, bool) bid128ParseIntelHex(string s)

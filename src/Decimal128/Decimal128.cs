@@ -359,23 +359,23 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
 
     public (ulong hi, ulong lo) BID()
     {
-        U128 u = BidSerde.d128_toBID(core);
+        U128 u = BidSerde.d128_to_bid128(core);
         return ((ulong)u.dw1, (ulong)u.dw0);
     }
 
     public static Decimal128 DecimalFromBID(ulong hi, ulong lo)
     {
-        return new Decimal128(BidSerde.d128_fromBID(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
+        return new Decimal128(BidSerde.d128_from_bid128(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
     }
 
     public (ulong hi, ulong lo) DPD()
     {
-        U128 u = DpdSerde.d128_toDPD(core);
+        U128 u = DpdSerde.d128_to_dpd128(core);
         return ((ulong)u.dw1, (ulong)u.dw0);
     }
 
     public static Decimal128 DecimalFromDPD(ulong hi, ulong lo)
     {
-        return new Decimal128(DpdSerde.d128_fromDPD(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
+        return new Decimal128(DpdSerde.d128_from_dpd128(U128.fromLoHi_128_64x64((long)lo, (long)hi)));
     }
 }

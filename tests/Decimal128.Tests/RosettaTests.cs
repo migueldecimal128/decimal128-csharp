@@ -114,7 +114,7 @@ public class RosettaTests
                 var (u, ok) = DpdSerde.dpd128ParseDecTestHex(s);
                 if (ok)
                 {
-                    return DpdSerde.d128_fromDPD(u);
+                    return DpdSerde.d128_from_dpd128(u);
                 }
             }
             else if (s[0] == '[')
@@ -122,7 +122,7 @@ public class RosettaTests
                 var (u, ok) = BidSerde.bid128ParseIntelHex(s);
                 if (ok)
                 {
-                    return BidSerde.d128_fromBID(u);
+                    return BidSerde.d128_from_bid128(u);
                 }
             }
         }
@@ -599,7 +599,7 @@ public class RosettaTests
         d128 val = decodeOperand(c.Operands[0]);
         if (c.Result.StartsWith("#"))
         {
-            U128 dpd = DpdSerde.d128_toDPD(val);
+            U128 dpd = DpdSerde.d128_to_dpd128(val);
             string got = $"#{dpd.dw1:X16}{dpd.dw0:X16}";
             if (string.Equals(got, c.Result, StringComparison.OrdinalIgnoreCase))
             {
