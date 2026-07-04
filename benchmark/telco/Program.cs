@@ -32,7 +32,7 @@ class Program
         // Default input: the 1e6 primary workload from the decimal128-resources
         // submodule (cwd-independent). Override with a path argument.
         string filein = Path.Combine(ResourcesDir(), "telco", "expon180.1e6b");
-        string fileou = "telco.outcs";
+        string fileou = Path.Combine(Path.GetTempPath(), "benchmark", "telco", "out", "csharp", "telco.out");
         bool calc = true;
         bool tax = true;
 
@@ -70,6 +70,7 @@ class Program
 
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(fileou)!);
             if (File.Exists(fileou))
             {
                 File.Delete(fileou);
