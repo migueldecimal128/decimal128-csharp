@@ -24,3 +24,6 @@ BenchmarkDotNet.Artifacts/
 ## OS-generated files
 .DS_Store
 Thumbs.db
+
+# telco benchmark run output
+telco.out*
