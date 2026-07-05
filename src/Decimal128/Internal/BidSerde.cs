@@ -25,6 +25,9 @@ internal static class BidSerde
     private const long payloadMaxHi = 0x0000_314D_C644_8D93L; // 10^33 - 1, hi half
     private const long payloadMaxLo = 0x38C1_5B09_FFFF_FFFFL; // 10^33 - 1, lo half
 
+    private const long coeff64Max = 9_999_999_999_999_999L; // 10^16 - 1, decimal64 coeff max (one word)
+    private const long payload64Max = 999_999_999_999_999L; // 10^15 - 1, decimal64 NaN payload max
+
     // bid128Encode encodes a d128 into its 128-bit BID representation.
     public static U128 bid128Encode(d128 d)
     {
@@ -164,6 +167,80 @@ internal static class BidSerde
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U128 d128_to_bid128(d128 x) => bid128Encode(x);
 
+    // bid64Decode decodes a d128 from a 64-bit BID-encoded decimal64 value
+    // (IEEE 754-2019 §3.5.2). Every decimal64 value is a strict subset of
+    // decimal128, so this decode is exact and lossless — no rounding, no context,
+    // no signaling. The coefficient (<= 16 digits, < 2^54) and NaN payload (<= 15
+    // digits) each fit one long, so unlike bid128Decode this is entirely
+    // single-word. Non-canonical finite coefficients (> 10^16 - 1) are treated as
+    // zero; non-canonical NaN payloads (>= 10^15) are canonicalized to zero.
+    public static d128 bid64Decode(long bid64)
+    {
+        const int bias = 398;
+        const int w5 = 13; // combination field width
+        const int t = 50;  // trailing significand width
+
+        bool sign = ushr_64_64(bid64, 63) != 0;
+        int combination = (int)ushr_64_64(bid64, t) & 0x1FFF;
+        long coeffT = bid64 & ((1L << t) - 1L); // lower 50 bits of T
+
+        int top2 = combination >> (w5 - 2);
+        int top4 = combination >> (w5 - 4);
+        int top5 = combination >> (w5 - 5);
+
+        long coeffPrefix;
+        int qExp;
+
+        if (top2 != 0b11)
+        {
+            // Case A: biased exponent in top 10 bits, coeff prefix in low 3 bits.
+            int biasedExponentE = combination >> 3;
+            qExp = biasedExponentE - bias;
+            coeffPrefix = (long)(combination & 0x07);
+        }
+        else if (top4 != 0b1111)
+        {
+            // Case B: biased exponent in middle 10 bits, coeff prefix = 8 + low bit.
+            int biasedExponentE = (combination >> 1) & ((1 << 10) - 1);
+            qExp = biasedExponentE - bias;
+            coeffPrefix = 8L + (long)(combination & 1);
+        }
+        else if (top5 == 0b11110)
+        {
+            return d128.d128_infinity(sign);
+        }
+        else
+        {
+            verify("", top5 == 0b11111);
+            bool isSignaling = ((combination >> (w5 - 6)) & 1) != 0;
+            long payloadCanon;
+            if (ucmp_int_64x64(coeffT, payload64Max) > 0)
+            {
+                payloadCanon = 0;
+            }
+            else
+            {
+                payloadCanon = coeffT;
+            }
+            return d128.d128_nan_64x64(sign, isSignaling, payloadCanon, 0);
+        }
+
+        // Finite: coefficient = prefix (bits 53..50) | T; fits one long, upper word 0.
+        long coeff = (coeffPrefix << t) | coeffT;
+
+        // Non-canonical finite coefficient (> 10^16 - 1) is treated as zero.
+        if (coeff == 0 || ucmp_int_64x64(coeff, coeff64Max) > 0)
+        {
+            return d128.d128_zero(sign, qExp);
+        }
+        return d128.decimalFNZ_64x64(sign, qExp, coeff, 0);
+    }
+
+    // d128_from_bid64 takes the bit pattern as an unsigned ulong (mirroring the
+    // unsigned U128 seam of d128_from_bid128); the internal bid64Decode is long.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_from_bid64(ulong bid64) => bid64Decode(unchecked((long)bid64));
+
     // --- Intel BID test-vector hex parser ---
     public static (U128, bool) bid128ParseIntelHex(string s)
     {
@@ -200,6 +277,25 @@ internal static class BidSerde
             return (default, false);
         }
         return (U128.fromLoHi_128_64x64(lo, hi), true);
+    }
+
+    // bid64ParseIntelHex parses a BID-64 (decimal64) value in Intel hex format: a
+    // bracketed run of exactly 16 hex digits, e.g. "[0000000000000001]" (18 chars).
+    public static (ulong, bool) bid64ParseIntelHex(string s)
+    {
+        if (s.Length != 18)
+        {
+            return (default, false);
+        }
+        if (s[0] != '[' || s[s.Length - 1] != ']')
+        {
+            return (default, false);
+        }
+        if (!parseHex16(s, 1, out long bits))
+        {
+            return (default, false);
+        }
+        return (unchecked((ulong)bits), true);
     }
 
     public static bool parseHex16(string s, int off, out long dw)

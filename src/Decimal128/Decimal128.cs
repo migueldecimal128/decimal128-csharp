@@ -363,6 +363,11 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// <summary>Decodes a value from its BID128 interchange encoding (128-bit IEEE 754).</summary>
     public static Decimal128 FromBid128(UInt128 bid128) => new Decimal128(BidSerde.d128_from_bid128(new U128(bid128)));
 
+    /// <summary>Decodes a value from its BID64 interchange encoding (64-bit IEEE 754
+    /// decimal64). Every decimal64 value is a subset of decimal128, so this widening
+    /// decode is exact — never rounding or signaling.</summary>
+    public static Decimal128 FromBid64(ulong bid64) => new Decimal128(BidSerde.d128_from_bid64(bid64));
+
     /// <summary>This value's DPD128 interchange encoding (128-bit IEEE 754).</summary>
     public UInt128 ToDpd128() => DpdSerde.d128_to_dpd128(core).Value;
 
