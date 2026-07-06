@@ -13,6 +13,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive   # decimal128-resources (rosetta + telco) mounted at resources/
 
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v4
@@ -26,8 +28,9 @@ jobs:
         run: dotnet build -c Release --no-restore -p:TreatWarningsAsErrors=true Decimal128.slnx
 
       # Runs the full 4-corpus Rosetta suite (native/dectest/fptest/intel + dqEncode)
-      # plus the public-API WrapperTests. Corpora are vendored under
-      # tests/Decimal128.Tests/resources and resolved via [CallerFilePath]; no
-      # external checkout is needed.
+      # plus the public-API WrapperTests. Corpora live in the shared
+      # decimal128-resources submodule, mounted at <repo>/resources and resolved
+      # via [CallerFilePath] (see RosettaTests.ResolveResourcesPath); the submodule
+      # checkout above populates resources/rosetta and resources/telco.
       - name: Test (Release)
         run: dotnet test -c Release --no-build Decimal128.slnx --logger "console;verbosity=normal"
