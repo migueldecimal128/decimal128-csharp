@@ -164,13 +164,8 @@ public class Context
 
     private static DecimalComparison comparisonFromCode(int code)
     {
-        return code switch
-        {
-            D128ArithCompare.CMP754_LT => DecimalComparison.Less,
-            D128ArithCompare.CMP754_EQ => DecimalComparison.Equal,
-            D128ArithCompare.CMP754_GT => DecimalComparison.Greater,
-            _ => DecimalComparison.Unordered
-        };
+        // DecimalComparison values match the CMP754_* codes 1:1 (LT=0/EQ=1/GT=2/UNORDERED=3).
+        return (DecimalComparison)code;
     }
 
     public long ToInt64(Decimal128 x)

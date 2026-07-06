@@ -119,21 +119,21 @@ public enum DecimalComparison : int
     /// <summary>
     /// The receiver is less than the operand.
     /// </summary>
-    Less = -1,
+    Less = 0,
 
     /// <summary>
     /// The two values are equal.
     /// </summary>
-    Equal = 0,
+    Equal = 1,
 
     /// <summary>
     /// The receiver is greater than the operand.
     /// </summary>
-    Greater = 1,
+    Greater = 2,
 
     /// <summary>
     /// At least one operand is NaN, so they are numerically unordered.
     /// </summary>
-    Unordered = 2
+    Unordered = 3
 }
 
