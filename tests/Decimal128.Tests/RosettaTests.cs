@@ -550,7 +550,7 @@ public class RosettaTests
         var ctx = context.newContextRound(roundingFromToken(c.Rounding));
         d128 x = decodeOperand(c.Operands[0]);
         d128 y = decodeOperand(c.Operands[1]);
-        int code = signaling ? D128ArithCompare.d128_compareSignaling_ctx(x, y, ctx) : D128ArithCompare.d128_compare_ctx(x, y, ctx);
+        int code = signaling ? D128ArithCompare.d128_comparePartialSignaling_ctx(x, y, ctx) : D128ArithCompare.d128_comparePartial_ctx(x, y, ctx);
         bool match;
         string got;
         if (code == D128ArithCompare.CMP754_UNORDERED)
@@ -781,11 +781,11 @@ public class RosettaTests
         }
 
         if (!xNaN && !yNaN &&
-            D128ArithCompare.compareQuiet754(op1, op2) == D128ArithCompare.CMP754_EQ &&
-            D128ArithCompare.compareQuiet754(op1, zero) != D128ArithCompare.CMP754_EQ &&
+            D128ArithCompare.comparePartialQuiet754(op1, op2) == D128ArithCompare.CMP754_EQ &&
+            D128ArithCompare.comparePartialQuiet754(op1, zero) != D128ArithCompare.CMP754_EQ &&
             !d128.d128_bitwiseEQ(op1, op2))
         {
-            bool negative = D128ArithCompare.compareQuiet754(op1, zero) == D128ArithCompare.CMP754_LT;
+            bool negative = D128ArithCompare.comparePartialQuiet754(op1, zero) == D128ArithCompare.CMP754_LT;
             bool wantLargerExponent = isMax ? !negative : negative;
             int e1 = D128LogBScaleB.d128_quantumInt_ctxnull(op1, null);
             int e2 = D128LogBScaleB.d128_quantumInt_ctxnull(op2, null);

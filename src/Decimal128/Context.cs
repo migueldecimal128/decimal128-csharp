@@ -152,13 +152,13 @@ public class Context
 
     public DecimalComparison Compare(Decimal128 a, Decimal128 b)
     {
-        int code = D128ArithCompare.d128_compare_ctx(a.core, b.core, core);
+        int code = D128ArithCompare.d128_comparePartial_ctx(a.core, b.core, core);
         return comparisonFromCode(code);
     }
 
     public DecimalComparison CompareSignaling(Decimal128 a, Decimal128 b)
     {
-        int code = D128ArithCompare.d128_compareSignaling_ctx(a.core, b.core, core);
+        int code = D128ArithCompare.d128_comparePartialSignaling_ctx(a.core, b.core, core);
         return comparisonFromCode(code);
     }
 

@@ -248,7 +248,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public int CompareTo(Decimal128 other)
     {
-        int code = D128ArithCompare.d128_compare(core, other.core);
+        int code = D128ArithCompare.d128_comparePartial(core, other.core);
         if (code == D128ArithCompare.CMP754_UNORDERED)
         {
             bool thisNaN = d128.d128_isNAN(core);
