@@ -296,6 +296,16 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public bool LessOrEqual(Decimal128 other) => D128ArithCompare.d128_isLessEqual(core, other.core);
     public bool IsUnordered(Decimal128 other) => D128ArithCompare.d128_isUnordered(core, other.core);
 
+    /// <summary>IEEE 754-2019 minimum(x, y): the lesser numeric value; on a
+    /// numeric-value tie between distinct cohorts or signed zeros, totalOrder
+    /// breaks the tie. NaN propagates.</summary>
+    public static Decimal128 Minimum(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_minimum(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 maximum(x, y): the greater numeric value; on a
+    /// numeric-value tie between distinct cohorts or signed zeros, totalOrder
+    /// breaks the tie. NaN propagates.</summary>
+    public static Decimal128 Maximum(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_maximum(x.core, y.core));
+
     // MARK: - Total-Order Comparison
 
     public DecimalComparison TotalOrdering(Decimal128 other)
