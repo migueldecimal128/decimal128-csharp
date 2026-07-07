@@ -211,7 +211,7 @@ internal static class Finalize
         return z;
     }
 
-    private static d128 finalizeOverflow_ctxnull(bool sign, Round rounding, context? ctxnull)
+    public static d128 finalizeOverflow_ctxnull(bool sign, Round rounding, context? ctxnull)
     {
         d128 z;
         if (roundingOverflowsToInfinity(rounding, sign))
@@ -271,7 +271,7 @@ internal static class Finalize
         return finalizeSubnormal_ctxnull(sign, qr.quotDw0, qr.quotDw1, totalResidue, rounding, ctxnull);
     }
 
-    private static d128 finalizeUnderflowFullySwamped(bool sign, Round rounding, context? ctxnull)
+    public static d128 finalizeUnderflowFullySwamped(bool sign, Round rounding, context? ctxnull)
     {
         d128 z;
         if (roundingUnderflowsToZero(rounding, sign))

@@ -98,6 +98,42 @@ public class Context
         return new Decimal128(D128Sqrt.d128_sqrt_ctx(x.core, core));
     }
 
+    /// <summary>x raised to a decimal power y (IEEE 754-2019 §9.2 pow).</summary>
+    public Decimal128 Pow(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128Pow.d128_pow_ctx(x.core, y.core, core));
+    }
+
+    /// <summary>x raised to a signed integer power n (IEEE 754-2019 §9.2 pown).</summary>
+    public Decimal128 Pow(Decimal128 x, int n)
+    {
+        return new Decimal128(D128Pown.d128_pown_ctx(x.core, n, core));
+    }
+
+    /// <summary>e raised to x (IEEE 754-2019 §9 exp).</summary>
+    public Decimal128 Exp(Decimal128 x)
+    {
+        return new Decimal128(D128Exp.d128_exp_ctx(x.core, core));
+    }
+
+    /// <summary>10 raised to x (IEEE 754-2019 §9 exp10).</summary>
+    public Decimal128 Exp10(Decimal128 x)
+    {
+        return new Decimal128(D128Exp.d128_exp10_ctx(x.core, core));
+    }
+
+    /// <summary>Natural log of x (IEEE 754-2019 §9 log).</summary>
+    public Decimal128 Ln(Decimal128 x)
+    {
+        return new Decimal128(D128Log.d128_ln_ctx(x.core, core));
+    }
+
+    /// <summary>Base-10 log of x (IEEE 754-2019 §9 log10).</summary>
+    public Decimal128 Log10(Decimal128 x)
+    {
+        return new Decimal128(D128Log.d128_log10_ctx(x.core, core));
+    }
+
     public Decimal128 FMA(Decimal128 a, Decimal128 b, Decimal128 addend)
     {
         return new Decimal128(D128ArithFma.d128_fma_ctx(a.core, b.core, addend.core, core));
