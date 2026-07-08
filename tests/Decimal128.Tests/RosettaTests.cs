@@ -269,7 +269,11 @@ public class RosettaTests
             case "d128_pow_ctx":
                 return checkBinaryCtx(c, D128Pow.d128_pow_ctx);
             case "d128_pown_ctx":
-                return checkPownCtx(c);
+                return checkIntExpCtx(c, D128Pown.d128_pown_ctx);
+            case "d128_rootn_ctx":
+                return checkIntExpCtx(c, D128Rootn.d128_rootn_ctx);
+            case "d128_compound_ctx":
+                return checkIntExpCtx(c, D128Compound.d128_compound_ctx);
             case "d128_exp_ctx":
                 return checkUnaryCtx(c, D128Exp.d128_exp_ctx);
             case "d128_exp10_ctx":
@@ -555,13 +559,14 @@ public class RosettaTests
         return (Outcome.Fail, $"got {D128Print.d128_format(z, D128Print.FORMAT_COEFFICIENT_QEXP)} flags={ctx.exceptionLetters()} want {D128Print.d128_format(expected, D128Print.FORMAT_COEFFICIENT_QEXP)} flags={c.ExpectedFlags}");
     }
 
-    private static (Outcome, string) checkPownCtx(RosettaCase c)
+    // Shared driver for the (base, int exponent) ctx ops: pown, rootn, compound.
+    private static (Outcome, string) checkIntExpCtx(RosettaCase c, System.Func<d128, int, context, d128> op)
     {
         if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
         if (c.Rounding == "UNSUPPORTED_ROUNDING") return (Outcome.Unsupported, "unsupported rounding");
         if (!int.TryParse(c.Operands[1], out int n)) return (Outcome.Unsupported, "non-integer exponent");
         var ctx = context.newContextRound(roundingFromToken(c.Rounding));
-        d128 z = D128Pown.d128_pown_ctx(decodeOperand(c.Operands[0]), n, ctx);
+        d128 z = op(decodeOperand(c.Operands[0]), n, ctx);
         d128 expected = decodeOperand(c.Result);
         if (d128.d128_bitwiseEQ(z, expected) && ctx.exceptionLetters() == c.ExpectedFlags)
         {

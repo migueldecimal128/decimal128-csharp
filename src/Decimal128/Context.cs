@@ -110,6 +110,18 @@ public class Context
         return new Decimal128(D128Pown.d128_pown_ctx(x.core, n, core));
     }
 
+    /// <summary>The n-th root x^(1/n) for integer n != 0 (IEEE 754-2019 §9.2 rootn).</summary>
+    public Decimal128 Root(Decimal128 x, int n)
+    {
+        return new Decimal128(D128Rootn.d128_rootn_ctx(x.core, n, core));
+    }
+
+    /// <summary>(1 + x) raised to the integer power n (IEEE 754-2019 §9.2 compound).</summary>
+    public Decimal128 Compound(Decimal128 x, int n)
+    {
+        return new Decimal128(D128Compound.d128_compound_ctx(x.core, n, core));
+    }
+
     /// <summary>e raised to x (IEEE 754-2019 §9 exp).</summary>
     public Decimal128 Exp(Decimal128 x)
     {
