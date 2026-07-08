@@ -26,7 +26,7 @@ class Program
         var disttax = Decimal128.Parse("0.0341");
         var quantumHundredth = Decimal128.Parse("0.01");
 
-        var ctxHalfEven = new Context(Rounding.ToNearestEven);
+        var ctxHalfEven = new Context(Rounding.TiesToEven);
         var ctxTowardZero = new Context(Rounding.TowardZero);
 
         // Default input: the 1e6 primary workload from the decimal128-resources

@@ -18,7 +18,7 @@ public class Context
     /// <summary>
     /// Initializes a new context rounding ties-to-even with an empty flag set.
     /// </summary>
-    public Context() : this(Rounding.ToNearestEven)
+    public Context() : this(Rounding.TiesToEven)
     {
     }
 
@@ -232,8 +232,8 @@ public class Context
         {
             return r switch
             {
-                Rounding.ToNearestEven => D128ToIntegral.d128_toInt64TiesToEvenSignalInexact_ctxnull(x.core, ctx),
-                Rounding.ToNearestAway => D128ToIntegral.d128_toInt64TiesToAwaySignalInexact_ctxnull(x.core, ctx),
+                Rounding.TiesToEven => D128ToIntegral.d128_toInt64TiesToEvenSignalInexact_ctxnull(x.core, ctx),
+                Rounding.TiesToAway => D128ToIntegral.d128_toInt64TiesToAwaySignalInexact_ctxnull(x.core, ctx),
                 Rounding.TowardZero => D128ToIntegral.d128_toInt64TowardZeroSignalInexact_ctxnull(x.core, ctx),
                 Rounding.TowardPositive => D128ToIntegral.d128_toInt64TowardPositiveSignalInexact_ctxnull(x.core, ctx),
                 _ => D128ToIntegral.d128_toInt64TowardNegativeSignalInexact_ctxnull(x.core, ctx)
@@ -241,8 +241,8 @@ public class Context
         }
         return r switch
         {
-            Rounding.ToNearestEven => D128ToIntegral.d128_toInt64TiesToEven_ctxnull(x.core, ctx),
-            Rounding.ToNearestAway => D128ToIntegral.d128_toInt64TiesToAway_ctxnull(x.core, ctx),
+            Rounding.TiesToEven => D128ToIntegral.d128_toInt64TiesToEven_ctxnull(x.core, ctx),
+            Rounding.TiesToAway => D128ToIntegral.d128_toInt64TiesToAway_ctxnull(x.core, ctx),
             Rounding.TowardZero => D128ToIntegral.d128_toInt64TowardZero_ctxnull(x.core, ctx),
             Rounding.TowardPositive => D128ToIntegral.d128_toInt64TowardPositive_ctxnull(x.core, ctx),
             _ => D128ToIntegral.d128_toInt64TowardNegative_ctxnull(x.core, ctx)

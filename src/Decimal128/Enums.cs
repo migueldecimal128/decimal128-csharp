@@ -11,12 +11,12 @@ public enum Rounding : int
     /// <summary>
     /// Round to nearest, ties to even.
     /// </summary>
-    ToNearestEven = 0,
+    TiesToEven = 0,
 
     /// <summary>
     /// Round to nearest, ties away from zero.
     /// </summary>
-    ToNearestAway = 1,
+    TiesToAway = 1,
 
     /// <summary>
     /// Round toward zero (truncate).
