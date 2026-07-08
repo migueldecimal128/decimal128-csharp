@@ -1,6 +1,6 @@
 <Solution>
-  <Folder Name="/benchmarks/">
-    <Project Path="benchmarks/Decimal128.Benchmarks/Decimal128.Benchmarks.csproj" />
+  <Folder Name="/benchmark/">
+    <Project Path="benchmark/Decimal128.Benchmarks/Decimal128.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Decimal128/Decimal128.csproj" />

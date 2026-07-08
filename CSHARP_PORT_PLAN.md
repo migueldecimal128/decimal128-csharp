@@ -13,7 +13,7 @@ decimal128 — NOT a wrapper over `decimal128-c`. Governed by
 
 ## 1. Decisions (the `D-CS*` series)
 
-- **D-CS1 — Namespace & Solution Layout**: Solution at `Decimal128.slnx`, main project `src/Decimal128`, tests `tests/Decimal128.Tests`, benchmarks `benchmarks/Decimal128.Benchmarks`. Namespace is `Decimal128` for public wrapper APIs, and `Decimal128.Internal` for internal tiers.
+- **D-CS1 — Namespace & Solution Layout**: Solution at `Decimal128.slnx`, main project `src/Decimal128`, tests `tests/Decimal128.Tests`, benchmarks `benchmark/Decimal128.Benchmarks`. Namespace is `Decimal128` for public wrapper APIs, and `Decimal128.Internal` for internal tiers.
 - **D-CS2 — Dword Signedness**: Signed `long` (signed 64-bit) represents dwords. Cast to `ulong` or `System.UInt128` inside primitive bodies.
 - **D-CS3 — Native 128-bit**: Target is `.NET 10`. We use C#'s native `System.UInt128` in the primitive layer.
 - **D-CS4 — Memory Model**: Value-return. All result aggregates (`Quot128Residue`, `Quot256Rem64`, `U128`, `U256`, `Decimal128`) are returned by value as C# `readonly struct`s. No thread-local fill-in pool.
@@ -85,7 +85,7 @@ decimal128-csharp/
       Decimal128.Tests.csproj     // test project
       RosettaTests.cs             // Rosetta runner
       WrapperTests.cs             // public API tests
-  benchmarks/
+  benchmark/
     Decimal128.Benchmarks/
       Decimal128.Benchmarks.csproj // console app for Benchmarks
       Program.cs
