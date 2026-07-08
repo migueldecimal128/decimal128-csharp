@@ -283,7 +283,7 @@ public class RosettaTests
                 return checkUnaryCtx(c, (x, ctx) => D128StripTrailingZeros.d128_stripTrailingZeros_ctx(x, 6176, ctx));
             case "d128_quantize_ctxnull":
             case "quantize":
-                return checkBinaryCtx(c, D128Quantize.d128_quantize_ctxnull);
+                return checkBinaryCtx(c, D128Quantize.d128_quantize_ctx);
             case "d128_logB_ctxnull":
             case "logb":
                 return checkUnaryCtx(c, D128LogBScaleB.d128_logB_ctxnull);

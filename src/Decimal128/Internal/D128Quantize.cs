@@ -20,7 +20,19 @@ namespace Decimal128.Internal;
 
 internal static class D128Quantize
 {
-    public static d128 d128_quantize_ctxnull(d128 x, d128 y, context? ctxnull)
+    // _rnd_ctxnull is the canonical body; _tte/_rnd/_ctx forward into it — same
+    // factoring as d128_divide_* (D128ArithDiv). quantize is the sole rounding op
+    // with a _rnd form; non-rounding neighbours (scaleB/logB/…) keep bare _ctxnull.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_quantize_tte(d128 x, d128 y) => d128_quantize_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_quantize_rnd(d128 x, d128 y, Round rnd) => d128_quantize_rnd_ctxnull(x, y, rnd, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_quantize_ctx(d128 x, d128 y, context ctx) => d128_quantize_rnd_ctxnull(x, y, ctx.round, ctx);
+
+    public static d128 d128_quantize_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
         {
@@ -53,11 +65,6 @@ internal static class D128Quantize
         if (delta == 0)
         {
             return x;
-        }
-        Round rounding = Round.TIES_TO_EVEN;
-        if (ctxnull != null)
-        {
-            rounding = ctxnull.round;
         }
         if (delta > 0)
         {

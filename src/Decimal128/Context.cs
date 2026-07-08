@@ -151,7 +151,7 @@ public class Context
 
     public Decimal128 Quantize(Decimal128 x, Decimal128 other)
     {
-        return new Decimal128(D128Quantize.d128_quantize_ctxnull(x.core, other.core, core));
+        return new Decimal128(D128Quantize.d128_quantize_ctx(x.core, other.core, core));
     }
 
     public int QuantumExponent(Decimal128 x)

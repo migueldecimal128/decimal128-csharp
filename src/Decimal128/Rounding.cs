@@ -40,4 +40,12 @@ public static class RoundingExtensions
     {
         return new Decimal128(d128.d128_divide_rnd(a.core, b.core, r.Core()));
     }
+
+    /// <summary>
+    /// Returns x quantized to the quantum of other, rounded in this direction.
+    /// </summary>
+    public static Decimal128 Quantize(this Rounding r, Decimal128 x, Decimal128 other)
+    {
+        return new Decimal128(D128Quantize.d128_quantize_rnd(x.core, other.core, r.Core()));
+    }
 }

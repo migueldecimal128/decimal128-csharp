@@ -358,7 +358,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public Decimal128 NextUp() => new Decimal128(D128NextUpDown.d128_nextUp_ctxnull(core, null));
     public Decimal128 NextDown() => new Decimal128(D128NextUpDown.d128_nextDown_ctxnull(core, null));
     public Decimal128 ScaleB(int n) => new Decimal128(D128LogBScaleB.d128_scaleB_ctxnull(core, n, null));
-    public Decimal128 Quantize(Decimal128 other) => new Decimal128(D128Quantize.d128_quantize_ctxnull(core, other.core, null));
+    public Decimal128 Quantize(Decimal128 other) => new Decimal128(D128Quantize.d128_quantize_tte(core, other.core));
     public bool SameQuantum(Decimal128 other) => D128LogBScaleB.d128_isSameQuantum(core, other.core);
     public int QuantumExponent() => D128LogBScaleB.d128_quantumInt_ctxnull(core, null);
     public Decimal128 StripTrailingZeros() => new Decimal128(D128StripTrailingZeros.d128_stripTrailingZeros(core, 99));
