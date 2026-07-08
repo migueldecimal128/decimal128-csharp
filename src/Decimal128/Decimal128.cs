@@ -341,7 +341,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
 
     // MARK: - Quantum & Rounding Methods
 
-    public Decimal128 RoundToIntegral() => new Decimal128(D128ToIntegral.d128_roundedToIntegral(core));
+    public Decimal128 RoundToIntegral() => new Decimal128(D128ToIntegral.d128_roundToIntegral(core));
     public Decimal128 NextUp() => new Decimal128(D128NextUpDown.d128_nextUp_ctxnull(core, null));
     public Decimal128 NextDown() => new Decimal128(D128NextUpDown.d128_nextDown_ctxnull(core, null));
     public Decimal128 ScaleB(int n) => new Decimal128(D128LogBScaleB.d128_scaleB_ctxnull(core, n, null));

@@ -81,10 +81,10 @@ internal static class D128ToIntegral
     // --- roundToIntegral{Rule} (value form; no inexact signal) ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundedToIntegral(d128 x) => roundToIntegral128_ctxnull(x, Round.TIES_TO_EVEN, null, true);
+    public static d128 d128_roundToIntegral(d128 x) => roundToIntegral128_ctxnull(x, Round.TIES_TO_EVEN, null, true);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundedToIntegralRnd(d128 x, Round rounding) => roundToIntegral128_ctxnull(x, rounding, null, true);
+    public static d128 d128_roundToIntegral_rnd(d128 x, Round rounding) => roundToIntegral128_ctxnull(x, rounding, null, true);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_roundToIntegralTiesToEven(d128 x) => roundToIntegral128_ctxnull(x, Round.TIES_TO_EVEN, null, true);
