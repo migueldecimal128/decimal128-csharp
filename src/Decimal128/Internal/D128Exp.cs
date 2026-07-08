@@ -40,7 +40,7 @@ internal static class D128Exp
         {
             if (d128.d128_isZER(x))
             {
-                return d128.d128_fromInt(1);                  // exp(±0) = 1 exactly
+                return d128.d128_fromInt64(1);                  // exp(±0) = 1 exactly
             }
             return isExp10
                 ? exp10ImplFNZ(x, rounding, ctxnull)

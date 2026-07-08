@@ -13,7 +13,7 @@ namespace Decimal128.Internal;
 
 internal static class D128Compound
 {
-    private static readonly d128 D128_COMPOUND_ONE = d128.d128_fromInt(1);
+    private static readonly d128 D128_COMPOUND_ONE = d128.d128_fromInt64(1);
 
     // --- ladder ---
     public static d128 d128_compound_tte(d128 x, int n) => d128_compound_rnd_ctxnull(x, n, Round.TIES_TO_EVEN, null);
@@ -26,7 +26,7 @@ internal static class D128Compound
         {
             if (d128.d128_isZER(x))
             {
-                return d128.d128_fromInt(1);                    // (1 ± 0)^n = 1
+                return d128.d128_fromInt64(1);                    // (1 ± 0)^n = 1
             }
             return compoundFNZ(x, n, rounding, ctxnull);
         }
@@ -35,7 +35,7 @@ internal static class D128Compound
             // compound(x, 0) is 1 for a quiet NaN (IEEE 754-2019 §9.2).
             if (n == 0 && d128.d128_isQNAN(x))
             {
-                return d128.d128_fromInt(1);
+                return d128.d128_fromInt64(1);
             }
             return ctxNanOperand1_ctxnull(ctxnull, x);
         }
@@ -46,7 +46,7 @@ internal static class D128Compound
             return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_COMPOUND_X_LT_NEG_ONE);
         }
         if (n > 0) { return d128.D128_POS_INFINITY; }           // (1 + inf)^(n>0) = +inf
-        if (n == 0) { return d128.d128_fromInt(1); }            // compound(+inf, 0) = 1
+        if (n == 0) { return d128.d128_fromInt64(1); }            // compound(+inf, 0) = 1
         return d128.d128_zero(false, 0);                        // n < 0 -> +0
     }
 
@@ -60,7 +60,7 @@ internal static class D128Compound
         }
         if (n == 0)
         {
-            return d128.d128_fromInt(1);
+            return d128.d128_fromInt64(1);
         }
         if (d128.d128_isZER(t))
         {

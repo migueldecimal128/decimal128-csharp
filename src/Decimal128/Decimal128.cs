@@ -26,7 +26,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public Decimal128(int value)
     {
-        this.core = d128.d128_fromInt(value);
+        this.core = d128.d128_fromInt64(value);
     }
 
     /// <summary>
@@ -34,7 +34,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public Decimal128(uint value)
     {
-        this.core = d128.d128_fromUInt(value);
+        this.core = d128.d128_fromUInt64(value);
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public Decimal128(long value)
     {
-        this.core = FromInt64(value);
+        this.core = d128.d128_fromInt64(value);
     }
 
     /// <summary>
@@ -50,20 +50,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public Decimal128(ulong value)
     {
-        this.core = FromUInt64(value);
-    }
-
-    private static d128 FromInt64(long value)
-    {
-        long mask = value >> 63;
-        ulong abs = (value < 0) ? (ulong)-value : (ulong)value;
-        long signBit = mask & (1L << 49);
-        return new d128((long)abs, signBit);
-    }
-
-    private static d128 FromUInt64(ulong value)
-    {
-        return new d128((long)value, 0);
+        this.core = d128.d128_fromUInt64(value);
     }
 
     // MARK: - Parsing

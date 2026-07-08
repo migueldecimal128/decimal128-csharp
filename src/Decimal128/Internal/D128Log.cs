@@ -48,7 +48,7 @@ internal static class D128Log
             }
             if (isLog10 && isExactPowerOf10(x))
             {
-                return d128.d128_fromInt(d128.d128_sciExp(x));       // log10(10^n) = n exactly
+                return d128.d128_fromInt64(d128.d128_sciExp(x));       // log10(10^n) = n exactly
             }
             return logImplFNZ(x, isLog10, rounding, ctxnull);
         }

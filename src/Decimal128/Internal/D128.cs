@@ -277,18 +277,18 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromInt(int n)
+    public static d128 d128_fromInt64(long n)
     {
-        long mask = (long)n >> 63;
-        long abs = ((long)n ^ mask) - mask;
+        long mask = n >> 63;
+        long abs = unchecked((n ^ mask) - mask);
         long signBit = mask & (1L << 49);
         return new d128(abs, signBit);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromUInt(uint u)
+    public static d128 d128_fromUInt64(ulong u)
     {
-        return new d128((long)u, 0);
+        return new d128(unchecked((long)u), 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

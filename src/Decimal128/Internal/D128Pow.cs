@@ -22,7 +22,7 @@ namespace Decimal128.Internal;
 
 internal static class D128Pow
 {
-    private static readonly d128 D128_POW_ONE = d128.d128_fromInt(1);
+    private static readonly d128 D128_POW_ONE = d128.d128_fromInt64(1);
 
     private const int Q_MAX = 6111;
     private const int Q_TINY = -6176;
@@ -47,7 +47,7 @@ internal static class D128Pow
             if (d128.d128_isFNZ(x) && cmpMagFnzFnz(x, D128_POW_ONE) == 0)
             {
                 bool neg = d128.d128_signFlag(x) && d128_isOddIntegral(y);
-                return neg ? d128.d128_fromInt(-1) : d128.d128_fromInt(1);
+                return neg ? d128.d128_fromInt64(-1) : d128.d128_fromInt64(1);
             }
             // else fall through: a huge integer y overflows/underflows in the matrix.
         }
@@ -58,7 +58,7 @@ internal static class D128Pow
             // pow(1, qNaN) = 1 with no exception.
             if (d128.d128_isFNZ(x) && !d128.d128_signFlag(x) && d128.d128_isQNAN(y) && cmpMagFnzFnz(x, D128_POW_ONE) == 0)
             {
-                return d128.d128_fromInt(1);
+                return d128.d128_fromInt64(1);
             }
             return ctxNanOperand2_ctxnull(ctxnull, x, y);
         }
@@ -113,7 +113,7 @@ internal static class D128Pow
     {
         if (d128.d128_isFNZ(x) && cmpMagFnzFnz(x, D128_POW_ONE) == 0)
         {
-            return d128.d128_fromInt(1);                         // pow(±1, ±inf) = 1
+            return d128.d128_fromInt64(1);                         // pow(±1, ±inf) = 1
         }
         bool xLessThanOne = d128.d128_isFNZ(x) && d128.d128_sciExp(x) < 0;
         bool yNeg = d128.d128_signFlag(y);

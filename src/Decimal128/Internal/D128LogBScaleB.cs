@@ -26,7 +26,7 @@ internal static class D128LogBScaleB
         }
         if (d128.d128_isFNZ(x))
         {
-            return d128.d128_fromInt(d128.d128_sciExp(x));
+            return d128.d128_fromInt64(d128.d128_sciExp(x));
         }
         if (d128.d128_isINF(x))
         {

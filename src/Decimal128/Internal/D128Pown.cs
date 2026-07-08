@@ -16,8 +16,8 @@ namespace Decimal128.Internal;
 
 internal static class D128Pown
 {
-    private static readonly d128 D128_ONE = d128.d128_fromInt(1);
-    private static readonly d128 D128_TEN = d128.d128_fromInt(10);
+    private static readonly d128 D128_ONE = d128.d128_fromInt64(1);
+    private static readonly d128 D128_TEN = d128.d128_fromInt64(10);
 
     private const int POWN_QEXP_OVER = 6200;
     private const int POWN_QEXP_UNDER = -6250;
@@ -42,7 +42,7 @@ internal static class D128Pown
             // pown(x, 0) is 1 unless x is a signaling NaN.
             if (n == 0 && d128.d128_isQNAN(x))
             {
-                return d128.d128_fromInt(1);
+                return d128.d128_fromInt64(1);
             }
             return ctxNanOperand1_ctxnull(ctxnull, x);
         }
@@ -56,7 +56,7 @@ internal static class D128Pown
         bool resultSign = d128.d128_signFlag(x) && (n & 1) != 0;
         if (n > 0) { return d128.d128_infinity(resultSign); }
         if (n < 0) { return d128.d128_zero(resultSign, 0); }
-        return d128.d128_fromInt(1);
+        return d128.d128_fromInt64(1);
     }
 
     private static d128 pownZER(d128 x, int n, context? ctxnull)
@@ -71,13 +71,13 @@ internal static class D128Pown
         {
             return ctxSignalDivByZero_ctxnull(ctxnull, resultSign);
         }
-        return d128.d128_fromInt(1);
+        return d128.d128_fromInt64(1);
     }
 
     // --- finite non-zero magnitude ---
     private static d128 pownFNZ(d128 x, int n, Round rounding, context? ctxnull)
     {
-        if (n == 0) { return d128.d128_fromInt(1); }
+        if (n == 0) { return d128.d128_fromInt64(1); }
         if (n == 1) { return x; }
         if (n == 2) { return d128_square_rnd_ctxnull(x, rounding, ctxnull); }
 

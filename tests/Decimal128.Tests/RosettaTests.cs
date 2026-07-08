@@ -596,8 +596,8 @@ public class RosettaTests
             int n = code - 1;
             if (c.Result.Length > 0 && (c.Result[0] == '#' || c.Result[0] == '['))
             {
-                got = D128Print.d128_format(d128.d128_fromInt(n), D128Print.FORMAT_COEFFICIENT_QEXP);
-                match = d128.d128_bitwiseEQ(d128.d128_fromInt(n), decodeOperand(c.Result));
+                got = D128Print.d128_format(d128.d128_fromInt64(n), D128Print.FORMAT_COEFFICIENT_QEXP);
+                match = d128.d128_bitwiseEQ(d128.d128_fromInt64(n), decodeOperand(c.Result));
             }
             else
             {
@@ -799,7 +799,7 @@ public class RosettaTests
         return d128.d128_quieted(op3);
     }
 
-    private static readonly d128 zero = d128.d128_fromInt(0);
+    private static readonly d128 zero = d128.d128_fromInt64(0);
 
     private static d128 intelNumber(d128 op1, d128 op2, d128 expected, bool isMax)
     {

@@ -14,7 +14,7 @@ namespace Decimal128.Internal;
 
 internal static class D128Rootn
 {
-    private static readonly d128 D128_ROOTN_ONE = d128.d128_fromInt(1);
+    private static readonly d128 D128_ROOTN_ONE = d128.d128_fromInt64(1);
 
     // --- ladder ---
     public static d128 d128_rootn_tte(d128 x, int n) => d128_rootn_rnd_ctxnull(x, n, Round.TIES_TO_EVEN, null);
@@ -93,7 +93,7 @@ internal static class D128Rootn
 
         // General case: |x|^(1/n), with the sign restored for odd n.
         d128 absX = d128.d128_abs(x);
-        d128 nReciprocal = d128_divide_tte(D128_ROOTN_ONE, d128.d128_fromInt(n));
+        d128 nReciprocal = d128_divide_tte(D128_ROOTN_ONE, d128.d128_fromInt64(n));
         d128 z2 = d128_pow_rnd_ctxnull(absX, nReciprocal, rounding, ctxnull);
         return d128.d128_signFlag(x) ? d128.d128_negate(z2) : z2;
     }
