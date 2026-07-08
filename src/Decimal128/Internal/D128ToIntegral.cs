@@ -314,4 +314,40 @@ internal static class D128ToIntegral
         ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_CONVERT_NON_FINITE_TO_INTEGER);
         return minInt64;
     }
+
+    // --- Range predicates ---
+
+    // d128_fitsInt64 / d128_fitsUInt64 report whether x is finite and lies within
+    // the target integer type's range, so a convertToInt64 / UInt64 cannot overflow.
+    // The comparison is on the real value against the closed interval [MIN, MAX].
+    // Because MIN and MAX are integers, MIN <= x <= MAX implies both floor(x) and
+    // ceil(x) are in range, so the converted result stays in range under EVERY
+    // rounding direction -- no rounding parameter is needed. A value strictly
+    // between MAX and MAX+1 therefore reports false even though truncation alone
+    // would fit: the conservative, rounding-independent guarantee. NaN / infinity
+    // report false; d128_fitsUInt64 also rejects negatives.
+
+    /// <summary>True iff x is finite and Int64.MinValue &lt;= x &lt;= Int64.MaxValue.</summary>
+    public static bool d128_fitsInt64(d128 x)
+    {
+        if (!d128.d128_isFinite(x))
+        {
+            return false;
+        }
+        d128 lo = d128.d128_fromInt64(long.MinValue);
+        d128 hi = d128.d128_fromInt64(long.MaxValue);
+        return (D128ArithCompare.d128_isLessEqual(lo, x) && D128ArithCompare.d128_isLessEqual(x, hi));
+    }
+
+    /// <summary>True iff x is finite, non-negative (accepting -0), and x &lt;= UInt64.MaxValue.</summary>
+    public static bool d128_fitsUInt64(d128 x)
+    {
+        if (!d128.d128_isFinite(x))
+        {
+            return false;
+        }
+        bool nonNegative = (d128.d128_isZER(x) || !d128.d128_isNegative(x));
+        d128 hi = d128.d128_fromUInt64(ulong.MaxValue);
+        return (nonNegative && D128ArithCompare.d128_isLessEqual(x, hi));
+    }
 }
