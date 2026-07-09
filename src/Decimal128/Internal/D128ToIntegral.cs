@@ -216,6 +216,25 @@ internal static class D128ToIntegral
         return d128ConvertToInt64_ctxnull(x, Round.TOWARD_NEGATIVE, false, ctxnull);
     }
 
+    // convertToUInt64 (toward zero): roundToIntegralTowardZero + fitsUInt64.
+    // Truncate first (exact range test); fitsUInt64 guarantees the integral
+    // magnitude coeff*10^qExp < 2^64, so it fits the low 64 bits. NaN/inf/
+    // negative/overflow -> 0 + invalidOperation; quiet on a discarded fraction.
+    public static ulong d128_toUInt64TowardZero_ctxnull(d128 x, context? ctxnull)
+    {
+        d128 t = d128_roundToIntegralTowardZero(x);
+        if (!d128_fitsUInt64(t))
+        {
+            ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_CONVERT_NON_FINITE_TO_INTEGER);
+            return 0;
+        }
+        // t integral in [0, UInt64.MaxValue]; magnitude coeff*10^qExp < 2^64 -> low 64 bits
+        U128 cu = d128.d128_u128(t);
+        int qExp = d128.d128_qExp(t);
+        long mag = (qExp == 0) ? cu.dw0 : unchecked(cu.dw0 * pow10_128_dw0(qExp));
+        return (ulong)mag;
+    }
+
     public static long d128ConvertToInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
     {
         if (d128.d128_isFIN(x))
