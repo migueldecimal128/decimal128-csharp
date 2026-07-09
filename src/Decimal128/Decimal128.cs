@@ -256,9 +256,10 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public static implicit operator Decimal128(long value) => new Decimal128(value);
     public static implicit operator Decimal128(ulong value) => new Decimal128(value);
 
-    public static explicit operator long(Decimal128 d) => d.ToInt64();
-    public static explicit operator int(Decimal128 d) => (int)d.ToInt64();
-    public static explicit operator uint(Decimal128 d) => (uint)d.ToInt64();
+    // No explicit `(long)`/`(int)`/`(uint)` cast operators: those were silent
+    // truncating conversions with the sentinel-on-overflow hazard WrapperLayer.md
+    // §4.8 removes. Use the range guard `FitsInt64`/`FitsUInt64`, the fallible-exact
+    // `ToInt64Exact()`/`ToUInt64Exact()`, or a directed `Context.ToInt64(x)` form.
 
     // MARK: - Arithmetic Operators
 
@@ -350,7 +351,62 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public int QuantumExponent() => D128LogBScaleB.d128_quantumInt_ctxnull(core, null);
     public Decimal128 StripTrailingZeros() => new Decimal128(D128StripTrailingZeros.d128_stripTrailingZeros(core, 99));
 
-    public long ToInt64() => D128ToIntegral.d128_toInt64TowardZero_ctxnull(core, null);
+    // MARK: - Integer Conversion (WrapperLayer.md §4.8)
+    //
+    // Three separable concerns, kept distinct — and, unlike the old model, with no
+    // *silent* conversion:
+    //   (a) Range guard — `FitsInt64` / `FitsUInt64`: true iff finite and within the
+    //       closed integer range under *any* rounding direction (rounding-independent,
+    //       a range test only — it does not check integrality, so 3.7 "fits").
+    //   (b) Fallible-exact — `ToInt64Exact()` / `ToUInt64Exact()`: yields the integer
+    //       only when the value is an exact integer in range, else throws
+    //       OverflowException. There is no truncating or clamping value-level form.
+    //   (c) Directed / flag-tracking — the `Context.ToInt64(x)` receiver forms
+    //       (unchanged); they round a fraction and track flags in the context.
+
+    /// <summary>true iff this value is finite and lies in <c>[long.MinValue, long.MaxValue]</c>
+    /// — the rounding-independent guarantee that a <c>long</c> conversion under any direction
+    /// cannot overflow. A range test only; it does not check integrality (3.7 fits). NaN and
+    /// infinity are false.</summary>
+    public bool FitsInt64 => D128ToIntegral.d128_fitsInt64(core);
+
+    /// <summary>true iff this value is finite, non-negative in value, and lies in
+    /// <c>[0, ulong.MaxValue]</c>. <c>-0</c> fits (it converts to 0); a negative nonzero value
+    /// does not. Like <see cref="FitsInt64"/>, a range test only — it does not check
+    /// integrality. NaN and infinity are false.</summary>
+    public bool FitsUInt64 => D128ToIntegral.d128_fitsUInt64(core);
+
+    /// <summary>Converts to <c>long</c> only when this value is an <em>exact integer</em> in
+    /// range; otherwise throws <see cref="OverflowException"/>. A fractional part, NaN, infinity,
+    /// or out-of-range magnitude all throw — there is no truncation or clamping. To round a
+    /// fraction, use a directed <c>Context.ToInt64(x)</c> form; to test range only, use
+    /// <see cref="FitsInt64"/>.</summary>
+    /// <exception cref="OverflowException">The value is not an exact integer in <c>long</c> range.</exception>
+    public long ToInt64Exact()
+    {
+        // Integrality: x equals its own truncation. False for any fraction and for NaN;
+        // infinity passes here but is rejected by the range guard.
+        if ((!D128ArithCompare.d128_isEqual(core, D128ToIntegral.d128_roundToIntegralTowardZero(core))) || (!D128ToIntegral.d128_fitsInt64(core)))
+        {
+            throw new OverflowException("Decimal128 value is not an exact integer in Int64 range.");
+        }
+        // Integral and in range -> toward-zero extraction is exact.
+        return D128ToIntegral.d128_toInt64TowardZero_ctxnull(core, null);
+    }
+
+    /// <summary>Converts to <c>ulong</c> only when this value is an <em>exact integer</em> in
+    /// range; otherwise throws <see cref="OverflowException"/>. A fractional part, negative
+    /// nonzero value, NaN, infinity, or out-of-range magnitude all throw — no truncation or
+    /// clamping. <c>-0</c> converts to 0. To test range only, use <see cref="FitsUInt64"/>.</summary>
+    /// <exception cref="OverflowException">The value is not an exact integer in <c>ulong</c> range.</exception>
+    public ulong ToUInt64Exact()
+    {
+        if ((!D128ArithCompare.d128_isEqual(core, D128ToIntegral.d128_roundToIntegralTowardZero(core))) || (!D128ToIntegral.d128_fitsUInt64(core)))
+        {
+            throw new OverflowException("Decimal128 value is not an exact integer in UInt64 range.");
+        }
+        return D128ToIntegral.d128_toUInt64TowardZero_ctxnull(core, null);
+    }
 
     // MARK: - Interchange Encodings (BID / DPD)
 
