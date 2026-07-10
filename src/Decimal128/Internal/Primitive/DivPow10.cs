@@ -60,6 +60,14 @@ internal static class DivPow10
         int digitLen = digitLen_int_256(x.dw0, x.dw1, x.dw2, x.dw3);
         if (pow10 < digitLen)
         {
+            // Fits-128 fast path: when the quotient fits 128 bits, use the single-shot
+            // recipmul kernel and widen it into the U256 result (zero high half) rather
+            // than paying for the multi-chunk Barrett loop.
+            if (digitLen - pow10 <= 34)
+            {
+                quot128Residue qr = div_256_pow10_q128res(x, pow10);
+                return new quot256Residue(qr.quotDw0, qr.quotDw1, 0, 0, qr.residue);
+            }
             return div_256_pow10_q256res(x, pow10);
         }
         Residue res;
