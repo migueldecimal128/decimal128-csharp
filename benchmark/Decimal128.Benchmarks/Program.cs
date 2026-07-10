@@ -45,6 +45,7 @@ public class D128VsSystemDecimal
     readonly D[] xpA = new D[2], xpB = new D[2];
     readonly D[] cdA = new D[2], cdB = new D[2], wdA = new D[2], wdB = new D[2];
     readonly D[] xdA = new D[2], xdB = new D[2], ptA = new D[2], ptB = new D[2];
+    readonly D[] pt1A = new D[2], pt1B = new D[2];  // PT1: coeff-1 (1E3) form
     readonly D[] etA = new D[2], etB = new D[2];
 
     // ---- System.Decimal operands (identical values where representable) ----
@@ -55,6 +56,7 @@ public class D128VsSystemDecimal
     readonly decimal[] n_cpA = new decimal[2], n_cpB = new decimal[2];
     readonly decimal[] n_cdA = new decimal[2], n_cdB = new decimal[2];
     readonly decimal[] n_ptA = new decimal[2], n_ptB = new decimal[2];
+    readonly decimal[] n_pt1A = new decimal[2], n_pt1B = new decimal[2];
 
     static void Fill(D[] a, string s) { a[0] = D.Parse(s); a[1] = D.Parse(s); }
     static void Fill(decimal[] a, string s) { a[0] = decimal.Parse(s); a[1] = decimal.Parse(s); }
@@ -70,7 +72,8 @@ public class D128VsSystemDecimal
         Fill(fqA, "123456789000000000000"); Fill(fqB, "0.0000000987654321");       // FQ swamped, in range
         Fill(cpA, "12345.678");  Fill(cpB, "9876.54321");                          // CP compact product
         Fill(cdA, "1234567890123456789012.3456"); Fill(cdB, "98.76");              // CD 4-digit divisor
-        Fill(ptA, "1234567890123456789012.3456"); Fill(ptB, "1000");               // PT power-of-ten divisor
+        Fill(ptA, "1234567890123456789012.3456"); Fill(ptB, "1000");               // PT power-of-ten divisor (coeff-1000 strip form)
+        Fill(pt1A, "1234567890123456789012.3456"); Fill(pt1B, "1E3");               // PT1 power-of-ten divisor (coeff-1 trivial form)
 
         Fill(n_sqA, "123456.789"); Fill(n_sqB, "987654.321");
         Fill(n_nqA, "12345.678");  Fill(n_nqB, "9876.54321");
@@ -79,6 +82,9 @@ public class D128VsSystemDecimal
         Fill(n_cpA, "12345.678");  Fill(n_cpB, "9876.54321");
         Fill(n_cdA, "1234567890123456789012.3456"); Fill(n_cdB, "98.76");
         Fill(n_ptA, "1234567890123456789012.3456"); Fill(n_ptB, "1000");
+        // System.Decimal: 1E3 ≡ 1000 (mantissa 1000, scale 0) — and decimal.Parse rejects
+        // "1E3" without NumberStyles.Float, so fill the identical value via "1000".
+        Fill(n_pt1A, "1234567890123456789012.3456"); Fill(n_pt1B, "1000");
 
         // Wide bands — d128-only (>28 digits ⇒ System.Decimal would overflow/throw).
         Fill(wpA, "123456789.012345678"); Fill(wpB, "987654321.098765432");        // WP product ~36 digits
@@ -119,6 +125,8 @@ public class D128VsSystemDecimal
     [BenchmarkCategory("div_CD")] [Benchmark(Baseline = true)] public decimal Div_CD_net() { int i = tick++ & 1; return n_cdA[i] / n_cdB[i]; }
     [BenchmarkCategory("div_PT")] [Benchmark] public D  Div_PT_d128() { int i = tick++ & 1; return ptA[i].Quo(ptB[i]); }
     [BenchmarkCategory("div_PT")] [Benchmark(Baseline = true)] public decimal Div_PT_net() { int i = tick++ & 1; return n_ptA[i] / n_ptB[i]; }
+    [BenchmarkCategory("div_PT1")] [Benchmark] public D  Div_PT1_d128() { int i = tick++ & 1; return pt1A[i].Quo(pt1B[i]); }
+    [BenchmarkCategory("div_PT1")] [Benchmark(Baseline = true)] public decimal Div_PT1_net() { int i = tick++ & 1; return n_pt1A[i] / n_pt1B[i]; }
     [BenchmarkCategory("div_WD")] [Benchmark] public D  Div_WD_d128() { int i = tick++ & 1; return wdA[i].Quo(wdB[i]); }   // d128-only
     [BenchmarkCategory("div_XD")] [Benchmark] public D  Div_XD_d128() { int i = tick++ & 1; return xdA[i].Quo(xdB[i]); }   // d128-only
     [BenchmarkCategory("div_ET")] [Benchmark] public D  Div_ET_d128() { int i = tick++ & 1; return etA[i].Quo(etB[i]); }   // d128-only (exact)
