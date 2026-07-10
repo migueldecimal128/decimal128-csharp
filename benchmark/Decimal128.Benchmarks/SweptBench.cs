@@ -54,18 +54,22 @@ public class SweptBench
     // only the wide-path bands.
     internal static string[] ProfileBands(string profile) => profile switch
     {
-        "P-gen" => new[] { "SQ", "NQ", "OQ", "FQ", "CP", "WP", "XP", "CD", "WD", "XD", "ET", "PT" },
+        "P-gen" => new[] { "SQ", "NQ", "MQ", "OQ", "FQ", "CP", "WP", "XP", "CD", "WD", "XD", "ET", "PT" },
         "P-fin" => new[] { "MIX", "CP", "WP", "CD", "WD", "ET", "PT" },
         "P-max" => new[] { "SQ", "OQ", "FQ", "XP", "XD" },
-        _ => throw new System.ArgumentException($"unknown SWEPT_PROFILE '{profile}' (expect P-gen|P-fin|P-max)"),
+        // FMA is regime-based (3-operand self+lhs*rhs): FN (near ⇒ Barrett), FF (far ⇒ fits-128).
+        "FMA" => new[] { "FN", "FF" },
+        _ => throw new System.ArgumentException($"unknown SWEPT_PROFILE '{profile}' (expect P-gen|P-fin|P-max|FMA)"),
     };
 
     D[] sqX = default!, sqY = default!, nqX = default!, nqY = default!;
+    D[] mqX = default!, mqY = default!;
     D[] oqX = default!, oqY = default!, fqX = default!, fqY = default!;
     D[] mixX = default!, mixY = default!;
     D[] cpX = default!, cpY = default!, wpX = default!, wpY = default!, xpX = default!, xpY = default!;
     D[] cdX = default!, cdY = default!, wdX = default!, wdY = default!, xdX = default!, xdY = default!;
     D[] etX = default!, etY = default!, ptX = default!, ptY = default!;
+    D[] fnS = default!, fnL = default!, fnR = default!, ffS = default!, ffL = default!, ffR = default!;
 
     static string ResourcesDir([CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "resources"));
@@ -91,6 +95,26 @@ public class SweptBench
         return (xs.ToArray(), ys.ToArray());
     }
 
+    // Load one FMA band file (3 space-separated canonical strings per line: self
+    // lhs rhs) into three parallel arrays for self + lhs*rhs.
+    static (D[] s, D[] l, D[] r) LoadBand3(string profile, string band)
+    {
+        string path = Path.Combine(ResourcesDir(), "swept", profile, band + ".txt");
+        var ss = new System.Collections.Generic.List<D>(4096);
+        var ls = new System.Collections.Generic.List<D>(4096);
+        var rs = new System.Collections.Generic.List<D>(4096);
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            var f = line.Split(' ');
+            ss.Add(D.Parse(f[0])); ls.Add(D.Parse(f[1])); rs.Add(D.Parse(f[2]));
+        }
+        if (ss.Count != MASK + 1)
+            throw new System.InvalidOperationException($"{band}: expected {MASK + 1} triples, got {ss.Count}");
+        return (ss.ToArray(), ls.ToArray(), rs.ToArray());
+    }
+
     // Load only the active profile's bands; band-name → field. A band absent from
     // the profile keeps its default-null arrays — its method is category-filtered
     // out, so it never runs.
@@ -100,11 +124,14 @@ public class SweptBench
         string profile = Profile;
         foreach (var band in ProfileBands(profile))
         {
+            if (band == "FN") { (fnS, fnL, fnR) = LoadBand3(profile, band); continue; }
+            if (band == "FF") { (ffS, ffL, ffR) = LoadBand3(profile, band); continue; }
             var (x, y) = LoadBand(profile, band);
             switch (band)
             {
                 case "SQ": (sqX, sqY) = (x, y); break;
                 case "NQ": (nqX, nqY) = (x, y); break;
+                case "MQ": (mqX, mqY) = (x, y); break;
                 case "OQ": (oqX, oqY) = (x, y); break;
                 case "FQ": (fqX, fqY) = (x, y); break;
                 case "MIX": (mixX, mixY) = (x, y); break;
@@ -123,11 +150,13 @@ public class SweptBench
     // ===== Add / Sub — SQ/NQ/OQ/FQ (P-gen), SQ/OQ/FQ (P-max), MIX (P-fin) =====
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_SQ() { int i = tick++ & MASK; return sqX[i].Add(sqY[i]); }
     [BenchmarkCategory("P-gen")]          [Benchmark] public D Add_NQ() { int i = tick++ & MASK; return nqX[i].Add(nqY[i]); }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public D Add_MQ() { int i = tick++ & MASK; return mqX[i].Add(mqY[i]); }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_OQ() { int i = tick++ & MASK; return oqX[i].Add(oqY[i]); }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_FQ() { int i = tick++ & MASK; return fqX[i].Add(fqY[i]); }
     [BenchmarkCategory("P-fin")]          [Benchmark] public D Add_MIX() { int i = tick++ & MASK; return mixX[i].Add(mixY[i]); }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_SQ() { int i = tick++ & MASK; return sqX[i].Sub(sqY[i]); }
     [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_NQ() { int i = tick++ & MASK; return nqX[i].Sub(nqY[i]); }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_MQ() { int i = tick++ & MASK; return mqX[i].Sub(mqY[i]); }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_OQ() { int i = tick++ & MASK; return oqX[i].Sub(oqY[i]); }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_FQ() { int i = tick++ & MASK; return fqX[i].Sub(fqY[i]); }
     [BenchmarkCategory("P-fin")]          [Benchmark] public D Sub_MIX() { int i = tick++ & MASK; return mixX[i].Sub(mixY[i]); }
@@ -143,4 +172,8 @@ public class SweptBench
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Div_XD() { int i = tick++ & MASK; return xdX[i].Quo(xdY[i]); }
     [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_ET() { int i = tick++ & MASK; return etX[i].Quo(etY[i]); }
     [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_PT() { int i = tick++ & MASK; return ptX[i].Quo(ptY[i]); }
+
+    // ===== FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs) — FN (Barrett) / FF (fits-128) =====
+    [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FN() { int i = tick++ & MASK; return fnS[i].AddProduct(fnL[i], fnR[i]); }
+    [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FF() { int i = tick++ & MASK; return ffS[i].AddProduct(ffL[i], ffR[i]); }
 }
