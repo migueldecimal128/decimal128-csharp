@@ -41,6 +41,7 @@ public class D128VsSystemDecimal
     // ---- d128 (C# port) operands, duplicated across 2 slots ----
     readonly D[] sqA = new D[2], sqB = new D[2], nqA = new D[2], nqB = new D[2];
     readonly D[] oqA = new D[2], oqB = new D[2], fqA = new D[2], fqB = new D[2];
+    readonly D[] fqTrueA = new D[2], fqTrueB = new D[2];  // true-FQ (gap 60) — d128-only, unrepresentable in System.Decimal
     readonly D[] cpA = new D[2], cpB = new D[2], wpA = new D[2], wpB = new D[2];
     readonly D[] xpA = new D[2], xpB = new D[2];
     readonly D[] cdA = new D[2], cdB = new D[2], wdA = new D[2], wdB = new D[2];
@@ -69,7 +70,11 @@ public class D128VsSystemDecimal
         Fill(sqA, "123456.789"); Fill(sqB, "987654.321");                          // SQ Δexp=0
         Fill(nqA, "12345.678");  Fill(nqB, "9876.54321");                          // NQ near, no round
         Fill(oqA, "9876543210987654321098765.432"); Fill(oqB, "1.2345");           // OQ align + round @28-29
-        Fill(fqA, "123456789000000000000"); Fill(fqB, "0.0000000987654321");       // FQ swamped, in range
+        // NB: this "FQ" pair is NOT fully swamped — constrained to System.Decimal's ±28 range, the
+        // gap is too small, so the smaller operand's MSD lands INSIDE d128's kept 34 digits ⇒ the
+        // heavy OQ-like align+round path, not the swamped fast path (result …987654, not …000000).
+        // A true-FQ (gap-60) pair is unrepresentable in System.Decimal — see add_FQtrue (d128-only).
+        Fill(fqA, "123456789000000000000"); Fill(fqB, "0.0000000987654321");       // "FQ" (actually OQ-overlap), in range
         Fill(cpA, "12345.678");  Fill(cpB, "9876.54321");                          // CP compact product
         Fill(cdA, "1234567890123456789012.3456"); Fill(cdB, "98.76");              // CD 4-digit divisor
         Fill(ptA, "1234567890123456789012.3456"); Fill(ptB, "1000");               // PT power-of-ten divisor (coeff-1000 strip form)
@@ -87,6 +92,7 @@ public class D128VsSystemDecimal
         Fill(n_pt1A, "1234567890123456789012.3456"); Fill(n_pt1B, "1000");
 
         // Wide bands — d128-only (>28 digits ⇒ System.Decimal would overflow/throw).
+        Fill(fqTrueA, "1.23456789E+30"); Fill(fqTrueB, "9.87654321E-30");           // true-FQ gap 60 (swamped) — d128-only
         Fill(wpA, "123456789.012345678"); Fill(wpB, "987654321.098765432");        // WP product ~36 digits
         Fill(xpA, "12345.67890123456789012345678901234"); Fill(xpB, "98765.43210987654321098765432109876"); // XP 34×34
         Fill(wdA, "12345.67890123456789012345678901234"); Fill(wdB, "12345.678");   // WD 34-digit dividend / 8-digit divisor
@@ -103,6 +109,7 @@ public class D128VsSystemDecimal
     [BenchmarkCategory("add_OQ")] [Benchmark(Baseline = true)] public decimal Add_OQ_net() { int i = tick++ & 1; return n_oqA[i] + n_oqB[i]; }
     [BenchmarkCategory("add_FQ")] [Benchmark] public D  Add_FQ_d128() { int i = tick++ & 1; return fqA[i].Add(fqB[i]); }
     [BenchmarkCategory("add_FQ")] [Benchmark(Baseline = true)] public decimal Add_FQ_net() { int i = tick++ & 1; return n_fqA[i] + n_fqB[i]; }
+    [BenchmarkCategory("add_FQtrue")] [Benchmark] public D  Add_FQtrue_d128() { int i = tick++ & 1; return fqTrueA[i].Add(fqTrueB[i]); }  // d128-only (gap 60, swamped fast path); System.Decimal cannot hold the operands
 
     // ===== Sub =====
     [BenchmarkCategory("sub_SQ")] [Benchmark] public D  Sub_SQ_d128() { int i = tick++ & 1; return sqA[i].Sub(sqB[i]); }
