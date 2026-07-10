@@ -24,6 +24,7 @@ using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Engines;
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Filters;
 using D = Decimal128.Decimal128;
 
 [SimpleJob(RunStrategy.Throughput, warmupCount: 4, iterationCount: 8, launchCount: 1)]
@@ -156,5 +157,21 @@ public class D128VsSystemDecimal
 
 public class Program
 {
-    public static void Main(string[] args) => BenchmarkRunner.Run<D128VsSystemDecimal>();
+    // `dotnet run -c Release`          → the fixed-operand vs System.Decimal matrix.
+    // `dotnet run -c Release -- swept` → the cross-port swept sweep (SweptBench),
+    //   over the SWEPT_PROFILE magnitude profile (default P-gen). The profile's
+    //   feasible bands are selected by category (each swept method is tagged with
+    //   the profiles it belongs to); the same env var (inherited by BDN's child
+    //   process) drives [GlobalSetup]'s band loading.
+    public static void Main(string[] args)
+    {
+        if (args.Length > 0 && args[0] == "swept")
+        {
+            string profile = System.Environment.GetEnvironmentVariable("SWEPT_PROFILE") is { Length: > 0 } p ? p : "P-gen";
+            var cfg = DefaultConfig.Instance.AddFilter(new AnyCategoriesFilter(new[] { profile }));
+            BenchmarkRunner.Run<SweptBench>(cfg);
+            return;
+        }
+        BenchmarkRunner.Run<D128VsSystemDecimal>();
+    }
 }

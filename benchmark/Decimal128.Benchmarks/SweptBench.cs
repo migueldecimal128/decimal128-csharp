@@ -1,0 +1,146 @@
+// Cross-port SWEPT microbenchmark: the native decimal128 C# port averaged over a
+// 4096-input operand distribution per op/band (bare `thru`), the headline
+// methodology (www swept cross-port work order). Complements the fixed-operand
+// best-case rows in D128VsSystemDecimal.
+//
+// Operands come from the shared string corpus decimal128-resources/swept/<profile>/
+// (mounted at resources/, resolved from [CallerFilePath]), parsed ONCE in
+// [GlobalSetup] with Decimal128.Parse — the SAME strings every port sweeps, so the
+// numbers run over byte-identical operands (and identical to what the C bench
+// sweeps). A band is a relation between the two operands: SQ/NQ/OQ/FQ (and P-fin's
+// MIX) feed add AND sub, CP/WP/XP feed mul, CD/WD/XD/ET/PT feed div. Ops call the
+// flag-free `_tte` rung (Add/Sub/Mul/Quo) — the same surface the fixed bench times.
+//
+// Each corpus band is exactly 4096 pairs (a power of two), so a loop-carried
+// counter masked by 0xFFF selects the operand slot: this sweeps the whole
+// distribution across BenchmarkDotNet's invocations AND defeats LICM/DCE (the JIT
+// cannot hoist the pure struct op, and each method returns its result). BDN
+// reports ns per single op directly — no divide-by-count needed.
+//
+// The magnitude profile (BenchmarkMatrix.md §2.1) is chosen by the SWEPT_PROFILE
+// env var — P-gen (default, all 12 bands), P-fin (financial 64-bit: MIX + CP/WP +
+// CD/WD/ET/PT), or P-max (wide-path stress: SQ/OQ/FQ + XP + XD). Each per-band
+// method carries the profiles it belongs to as [BenchmarkCategory]; Program.cs
+// filters the run to the active profile (AnyCategoriesFilter) and [GlobalSetup]
+// loads only that profile's bands (from the same env var, inherited by BDN's
+// benchmark child process). Bands whose names collide across profiles (SQ/OQ/FQ/
+// XP/XD in both P-gen and P-max) reuse one method — only one profile runs per
+// launch, so the fields hold the active profile's operands.
+//
+// Build & run:  dotnet run -c Release -- swept          (P-gen)
+//               SWEPT_PROFILE=P-fin dotnet run -c Release -- swept
+
+using System.IO;
+using System.Runtime.CompilerServices;
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Jobs;
+using BenchmarkDotNet.Engines;
+using D = Decimal128.Decimal128;
+
+[SimpleJob(RunStrategy.Throughput, warmupCount: 4, iterationCount: 8, launchCount: 1)]
+public class SweptBench
+{
+    const int MASK = 0xFFF; // 4096 pairs per band ⇒ mask cycles 0..4095
+    int tick;
+
+    // Active magnitude profile — read from SWEPT_PROFILE in the benchmark process
+    // (BDN's child inherits the parent environment), default P-gen.
+    internal static string Profile =>
+        System.Environment.GetEnvironmentVariable("SWEPT_PROFILE") is { Length: > 0 } p ? p : "P-gen";
+
+    // The band set feasible under each magnitude profile (BenchmarkMatrix.md §2.1;
+    // see decimal128-resources/swept/README.md). P-gen = all 12; P-fin folds add/sub
+    // into the single realistic MIX stream and drops the >19-digit XP/XD; P-max keeps
+    // only the wide-path bands.
+    internal static string[] ProfileBands(string profile) => profile switch
+    {
+        "P-gen" => new[] { "SQ", "NQ", "OQ", "FQ", "CP", "WP", "XP", "CD", "WD", "XD", "ET", "PT" },
+        "P-fin" => new[] { "MIX", "CP", "WP", "CD", "WD", "ET", "PT" },
+        "P-max" => new[] { "SQ", "OQ", "FQ", "XP", "XD" },
+        _ => throw new System.ArgumentException($"unknown SWEPT_PROFILE '{profile}' (expect P-gen|P-fin|P-max)"),
+    };
+
+    D[] sqX = default!, sqY = default!, nqX = default!, nqY = default!;
+    D[] oqX = default!, oqY = default!, fqX = default!, fqY = default!;
+    D[] mixX = default!, mixY = default!;
+    D[] cpX = default!, cpY = default!, wpX = default!, wpY = default!, xpX = default!, xpY = default!;
+    D[] cdX = default!, cdY = default!, wdX = default!, wdY = default!, xdX = default!, xdY = default!;
+    D[] etX = default!, etY = default!, ptX = default!, ptY = default!;
+
+    static string ResourcesDir([CallerFilePath] string thisFile = "")
+        => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "resources"));
+
+    // Load one band into parallel operand arrays (outside the timed method). Comment
+    // (`#`) and blank lines are skipped; each data line is two space-separated
+    // canonical decimal strings. Asserts exactly 4096 pairs so the 0xFFF mask holds.
+    static (D[] x, D[] y) LoadBand(string profile, string band)
+    {
+        string path = Path.Combine(ResourcesDir(), "swept", profile, band + ".txt");
+        var xs = new System.Collections.Generic.List<D>(4096);
+        var ys = new System.Collections.Generic.List<D>(4096);
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            int sp = line.IndexOf(' ');
+            xs.Add(D.Parse(line.Substring(0, sp)));
+            ys.Add(D.Parse(line.Substring(sp + 1)));
+        }
+        if (xs.Count != MASK + 1)
+            throw new System.InvalidOperationException($"{band}: expected {MASK + 1} pairs, got {xs.Count}");
+        return (xs.ToArray(), ys.ToArray());
+    }
+
+    // Load only the active profile's bands; band-name → field. A band absent from
+    // the profile keeps its default-null arrays — its method is category-filtered
+    // out, so it never runs.
+    [GlobalSetup]
+    public void Setup()
+    {
+        string profile = Profile;
+        foreach (var band in ProfileBands(profile))
+        {
+            var (x, y) = LoadBand(profile, band);
+            switch (band)
+            {
+                case "SQ": (sqX, sqY) = (x, y); break;
+                case "NQ": (nqX, nqY) = (x, y); break;
+                case "OQ": (oqX, oqY) = (x, y); break;
+                case "FQ": (fqX, fqY) = (x, y); break;
+                case "MIX": (mixX, mixY) = (x, y); break;
+                case "CP": (cpX, cpY) = (x, y); break;
+                case "WP": (wpX, wpY) = (x, y); break;
+                case "XP": (xpX, xpY) = (x, y); break;
+                case "CD": (cdX, cdY) = (x, y); break;
+                case "WD": (wdX, wdY) = (x, y); break;
+                case "XD": (xdX, xdY) = (x, y); break;
+                case "ET": (etX, etY) = (x, y); break;
+                case "PT": (ptX, ptY) = (x, y); break;
+            }
+        }
+    }
+
+    // ===== Add / Sub — SQ/NQ/OQ/FQ (P-gen), SQ/OQ/FQ (P-max), MIX (P-fin) =====
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_SQ() { int i = tick++ & MASK; return sqX[i].Add(sqY[i]); }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public D Add_NQ() { int i = tick++ & MASK; return nqX[i].Add(nqY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_OQ() { int i = tick++ & MASK; return oqX[i].Add(oqY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_FQ() { int i = tick++ & MASK; return fqX[i].Add(fqY[i]); }
+    [BenchmarkCategory("P-fin")]          [Benchmark] public D Add_MIX() { int i = tick++ & MASK; return mixX[i].Add(mixY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_SQ() { int i = tick++ & MASK; return sqX[i].Sub(sqY[i]); }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_NQ() { int i = tick++ & MASK; return nqX[i].Sub(nqY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_OQ() { int i = tick++ & MASK; return oqX[i].Sub(oqY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_FQ() { int i = tick++ & MASK; return fqX[i].Sub(fqY[i]); }
+    [BenchmarkCategory("P-fin")]          [Benchmark] public D Sub_MIX() { int i = tick++ & MASK; return mixX[i].Sub(mixY[i]); }
+
+    // ===== Multiply — CP/WP/XP (P-gen), CP/WP (P-fin), XP (P-max) =====
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Mul_CP() { int i = tick++ & MASK; return cpX[i].Mul(cpY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Mul_WP() { int i = tick++ & MASK; return wpX[i].Mul(wpY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Mul_XP() { int i = tick++ & MASK; return xpX[i].Mul(xpY[i]); }
+
+    // ===== Divide — CD/WD/XD/ET/PT (P-gen), CD/WD/ET/PT (P-fin), XD (P-max) =====
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_CD() { int i = tick++ & MASK; return cdX[i].Quo(cdY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_WD() { int i = tick++ & MASK; return wdX[i].Quo(wdY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Div_XD() { int i = tick++ & MASK; return xdX[i].Quo(xdY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_ET() { int i = tick++ & MASK; return etX[i].Quo(etY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_PT() { int i = tick++ & MASK; return ptX[i].Quo(ptY[i]); }
+}
