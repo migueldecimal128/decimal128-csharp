@@ -48,6 +48,10 @@ public class D128VsSystemDecimal
     readonly D[] xdA = new D[2], xdB = new D[2], ptA = new D[2], ptB = new D[2];
     readonly D[] pt1A = new D[2], pt1B = new D[2];  // PT1: coeff-1 (1E3) form
     readonly D[] etA = new D[2], etB = new D[2];
+    // ---- FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs; self = addend) — d128-only ----
+    // gen/wide reuse xpA/xpB as the A34/B34 34-digit lhs/rhs; near reuses xpA as self=A34.
+    readonly D[] fmaSelfGen = new D[2], fmaSelfWide = new D[2];  // gen self=2.5, wide self=1E20
+    readonly D[] fmaNearLhs = new D[2], fmaNearRhs = new D[2];   // near lhs=12345.678, rhs=9876.54321
 
     // ---- System.Decimal operands (identical values where representable) ----
     readonly decimal[] n_sqA = new decimal[2], n_sqB = new decimal[2];
@@ -98,6 +102,12 @@ public class D128VsSystemDecimal
         Fill(wdA, "12345.67890123456789012345678901234"); Fill(wdB, "12345.678");   // WD 34-digit dividend / 8-digit divisor
         Fill(xdA, "12345.67890123456789012345678901234"); Fill(xdB, "98765.43210987654321098765432109876"); // XD 34-digit divisor
         Fill(etA, "155.25"); Fill(etB, "1.5");                                      // ET exact terminating (103.5)
+
+        // FMA (d128-only; System.Decimal has no fused multiply-add and cannot hold 34-digit operands).
+        // lhs=A34 (xpA), rhs=B34 (xpB) for gen/wide; self=A34 (xpA) for near.
+        Fill(fmaSelfGen, "2.5");                       // gen  self=2.5    ⇒ genuinely-wide q256 add path
+        Fill(fmaSelfWide, "1E20");                     // wide self=1E20   ⇒ result fits 128 ⇒ fast path
+        Fill(fmaNearLhs, "12345.678"); Fill(fmaNearRhs, "9876.54321");  // near small-align product
     }
 
     // ===== Add =====
@@ -137,6 +147,11 @@ public class D128VsSystemDecimal
     [BenchmarkCategory("div_WD")] [Benchmark] public D  Div_WD_d128() { int i = tick++ & 1; return wdA[i].Quo(wdB[i]); }   // d128-only
     [BenchmarkCategory("div_XD")] [Benchmark] public D  Div_XD_d128() { int i = tick++ & 1; return xdA[i].Quo(xdB[i]); }   // d128-only
     [BenchmarkCategory("div_ET")] [Benchmark] public D  Div_ET_d128() { int i = tick++ & 1; return etA[i].Quo(etB[i]); }   // d128-only (exact)
+
+    // ===== FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs) — d128-only, no System.Decimal baseline =====
+    [BenchmarkCategory("fma_gen")]  [Benchmark] public D  Fma_gen_d128()  { int i = tick++ & 1; return fmaSelfGen[i].AddProduct(xpA[i], xpB[i]); }        // self=2.5,  lhs=A34, rhs=B34
+    [BenchmarkCategory("fma_wide")] [Benchmark] public D  Fma_wide_d128() { int i = tick++ & 1; return fmaSelfWide[i].AddProduct(xpA[i], xpB[i]); }       // self=1E20, lhs=A34, rhs=B34
+    [BenchmarkCategory("fma_near")] [Benchmark] public D  Fma_near_d128() { int i = tick++ & 1; return xpA[i].AddProduct(fmaNearLhs[i], fmaNearRhs[i]); } // self=A34,  lhs=12345.678, rhs=9876.54321
 }
 
 public class Program
