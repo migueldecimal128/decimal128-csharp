@@ -61,7 +61,7 @@ internal static class D128ArithMul
                 return d128.d128Pack(prodSignFlag, prodQExp, prod.dw0, prod.dw1);
             }
         }
-        return d128_multiply_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+        return d128_multiply_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -89,7 +89,7 @@ internal static class D128ArithMul
                 return d128.d128Pack(false, prodQExp, prod.dw0, prod.dw1); // a square is non-negative
             }
         }
-        return d128_multiply_rnd_ctxnull(x, x, Round.TIES_TO_EVEN, null);
+        return d128_multiply_rnd_ctxnull(x, x, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -17,7 +17,7 @@ internal static class D128Rootn
     private static readonly d128 D128_ROOTN_ONE = d128.d128_fromInt64(1);
 
     // --- ladder ---
-    public static d128 d128_rootn_tte(d128 x, int n) => d128_rootn_rnd_ctxnull(x, n, Round.TIES_TO_EVEN, null);
+    public static d128 d128_rootn_tte(d128 x, int n) => d128_rootn_rnd_ctxnull(x, n, Round.ROUND_TIES_TO_EVEN, null);
     public static d128 d128_rootn_rnd(d128 x, int n, Round rnd) => d128_rootn_rnd_ctxnull(x, n, rnd, null);
     public static d128 d128_rootn_ctx(d128 x, int n, context ctx) => d128_rootn_rnd_ctxnull(x, n, ctx.round, ctx);
 

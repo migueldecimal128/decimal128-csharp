@@ -31,7 +31,7 @@ namespace Decimal128.Internal;
 internal static class D128ArithDiv
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divide_tte(d128 x, d128 y) => d128_divide_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+    public static d128 d128_divide_tte(d128 x, d128 y) => d128_divide_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_divide_rnd(d128 x, d128 y, Round rnd) => d128_divide_rnd_ctxnull(x, y, rnd, null);
@@ -120,7 +120,7 @@ internal static class D128ArithDiv
 
     private static d128 divIntFnzFnz_rnd_ctx(d128 x, d128 y, context? ctxnull)
     {
-        d128 q1 = d128_divide_rnd_ctxnull(x, y, Round.TOWARD_ZERO, null); // quiet
+        d128 q1 = d128_divide_rnd_ctxnull(x, y, Round.ROUND_TOWARD_ZERO, null); // quiet
         verify("", d128.d128_isFIN(q1));
         d128 q2 = d128_roundToIntegralTowardZeroSignalInexact_ctxnull(q1, null);
         verify("", d128.d128_isFIN(q2));
@@ -212,7 +212,7 @@ internal static class D128ArithDiv
     // remTruncFnzFnz returns (r = x - trunc(x/y)*y, truncQuotientIsOdd).
     private static (d128, bool) remTruncFnzFnz(d128 x, d128 y, context? ctxnull)
     {
-        context truncCtx = newContextRound(Round.TOWARD_ZERO); // scratch: discards flags
+        context truncCtx = newContextRound(Round.ROUND_TOWARD_ZERO); // scratch: discards flags
         d128 n1 = d128_divide_ctx(x, y, truncCtx);
         if (truncCtx.isOverflow())
         {
@@ -259,11 +259,11 @@ internal static class D128ArithDiv
         context truncCtx;
         if (ctxnull != null)
         {
-            truncCtx = ctxnull.withRoundingAndNewFlags(Round.TOWARD_ZERO);
+            truncCtx = ctxnull.withRoundingAndNewFlags(Round.ROUND_TOWARD_ZERO);
         }
         else
         {
-            truncCtx = newContextRound(Round.TOWARD_ZERO);
+            truncCtx = newContextRound(Round.ROUND_TOWARD_ZERO);
         }
         d128 r2;
         if (d128.d128_signFlag(r1))

@@ -156,7 +156,7 @@ internal static class D128Parse
             finiteParseResult r = parseFiniteValueText(sign, ch, ref t, 34);
             if (r.status == ParseStatus.PS_SUCCESS)
             {
-                Round rounding = Round.TIES_TO_EVEN;
+                Round rounding = Round.ROUND_TIES_TO_EVEN;
                 if (ctxnull != null)
                 {
                     rounding = ctxnull.round;

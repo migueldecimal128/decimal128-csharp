@@ -75,7 +75,7 @@ internal class context
 
     public static context newContext()
     {
-        return new context(Round.TIES_TO_EVEN, new flags());
+        return new context(Round.ROUND_TIES_TO_EVEN, new flags());
     }
 
     public static context newContextRound(Round r)
@@ -106,7 +106,7 @@ internal class context
 
     public int exceptionFlagsInt() => flags.raw();
 
-    public static bool isRoundTowardNegative(context? ctx) => ctx != null && ctx.round == Round.TOWARD_NEGATIVE;
+    public static bool isRoundTowardNegative(context? ctx) => ctx != null && ctx.round == Round.ROUND_TOWARD_NEGATIVE;
 
     public static bool isRoundTowardNegative_quiet() => false;
 

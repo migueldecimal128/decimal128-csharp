@@ -17,11 +17,11 @@ internal enum Residue : int
 // Internal tables depend on this exact ordering (§6.4).
 internal enum Round : int
 {
-    TIES_TO_EVEN    = 0,
-    TIES_TO_AWAY    = 1,
-    TOWARD_ZERO     = 2,
-    TOWARD_POSITIVE = 3,
-    TOWARD_NEGATIVE = 4
+    ROUND_TIES_TO_EVEN    = 0,
+    ROUND_TIES_TO_AWAY    = 1,
+    ROUND_TOWARD_ZERO     = 2,
+    ROUND_TOWARD_POSITIVE = 3,
+    ROUND_TOWARD_NEGATIVE = 4
 }
 
 // Exception754 is the five IEEE 754-2019 exceptions (§6.4).

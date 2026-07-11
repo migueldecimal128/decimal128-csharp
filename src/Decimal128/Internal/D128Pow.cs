@@ -28,7 +28,7 @@ internal static class D128Pow
     private const int Q_TINY = -6176;
 
     // --- ladder ---
-    public static d128 d128_pow_tte(d128 x, d128 y) => d128_pow_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+    public static d128 d128_pow_tte(d128 x, d128 y) => d128_pow_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
     public static d128 d128_pow_rnd(d128 x, d128 y, Round rnd) => d128_pow_rnd_ctxnull(x, y, rnd, null);
     public static d128 d128_pow_ctx(d128 x, d128 y, context ctx) => d128_pow_rnd_ctxnull(x, y, ctx.round, ctx);
 

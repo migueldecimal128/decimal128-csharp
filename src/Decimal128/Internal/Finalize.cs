@@ -158,7 +158,7 @@ internal static class Finalize
         {
             return finalizeZero_quiet(sign, qExpIn, residueIn);
         }
-        return finalize_128_nonTrivial_ctxnull(sign, qExpIn, coeffIn, residueIn, Round.TIES_TO_EVEN, null);
+        return finalize_128_nonTrivial_ctxnull(sign, qExpIn, coeffIn, residueIn, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     private static d128 finalize_128_nonTrivial_ctxnull(bool sign, int qExpIn, U128 coeffIn, Residue residueIn, Round rounding, context? ctxnull)
@@ -426,7 +426,7 @@ internal static class Finalize
         {
             return d128.d128Pack(sign, qExp, 1, 0);
         }
-        return finalizeUnderflowRegion_128_ctxnull(sign, qExp, new U128(1), res, Round.TIES_TO_EVEN, null);
+        return finalizeUnderflowRegion_128_ctxnull(sign, qExp, new U128(1), res, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     // --- magnitude limits ---

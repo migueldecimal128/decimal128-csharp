@@ -133,12 +133,12 @@ public class RosettaTests
     {
         return tok switch
         {
-            "TIES_TO_EVEN" => Round.TIES_TO_EVEN,
-            "TIES_TO_AWAY" => Round.TIES_TO_AWAY,
-            "TOWARD_ZERO" => Round.TOWARD_ZERO,
-            "TOWARD_POSITIVE" => Round.TOWARD_POSITIVE,
-            "TOWARD_NEGATIVE" => Round.TOWARD_NEGATIVE,
-            _ => Round.TIES_TO_EVEN
+            "TIES_TO_EVEN" => Round.ROUND_TIES_TO_EVEN,
+            "TIES_TO_AWAY" => Round.ROUND_TIES_TO_AWAY,
+            "TOWARD_ZERO" => Round.ROUND_TOWARD_ZERO,
+            "TOWARD_POSITIVE" => Round.ROUND_TOWARD_POSITIVE,
+            "TOWARD_NEGATIVE" => Round.ROUND_TOWARD_NEGATIVE,
+            _ => Round.ROUND_TIES_TO_EVEN
         };
     }
 

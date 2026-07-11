@@ -75,7 +75,7 @@ internal static class D128LogBScaleB
         {
             int pow10DeltaCapped = Math.Max(Math.Min(pow10Delta, 100_000), -100_000);
             int qNew = d128.d128_qExp(x) + pow10DeltaCapped;
-            Round rounding = Round.TIES_TO_EVEN;
+            Round rounding = Round.ROUND_TIES_TO_EVEN;
             if (ctxnull != null)
             {
                 rounding = ctxnull.round;

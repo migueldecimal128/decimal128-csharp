@@ -39,7 +39,7 @@ internal static class D128ArithFma
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fma_tte(d128 x, d128 y, d128 a) => d128_fma_rnd_ctxnull(x, y, a, Round.TIES_TO_EVEN, null);
+    public static d128 d128_fma_tte(d128 x, d128 y, d128 a) => d128_fma_rnd_ctxnull(x, y, a, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_fma_rnd(d128 x, d128 y, d128 a, Round rnd) => d128_fma_rnd_ctxnull(x, y, a, rnd, null);
@@ -92,7 +92,7 @@ internal static class D128ArithFma
 
         U256 prodU256 = new U256(prodLo.dw0, prodLo.dw1, prodHi.dw0, prodHi.dw1);
         U128 aCoeff = d128.d128_u128(a);
-        bool zeroSign = rounding == Round.TOWARD_NEGATIVE;
+        bool zeroSign = rounding == Round.ROUND_TOWARD_NEGATIVE;
         return addWideAndFinalize_rnd_ctxnull(
             prodSign2, prodQ, prodU256,
             d128.d128_signFlag(a), d128.d128_qExp(a), new U256(aCoeff.dw0, aCoeff.dw1, 0, 0),
@@ -162,7 +162,7 @@ internal static class D128ArithFma
             }
             else
             {
-                fmaSign = rounding == Round.TOWARD_NEGATIVE;
+                fmaSign = rounding == Round.ROUND_TOWARD_NEGATIVE;
             }
             return d128.d128_zero(fmaSign, Math.Min(prodQ, d128.d128_qExp(a)));
         }

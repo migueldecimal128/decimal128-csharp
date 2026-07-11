@@ -21,14 +21,14 @@ namespace Decimal128.Internal;
 internal static class D128Log
 {
     // --- ln ladder ---
-    public static d128 d128_ln_tte(d128 x) => d128_ln_rnd_ctxnull(x, Round.TIES_TO_EVEN, null);
+    public static d128 d128_ln_tte(d128 x) => d128_ln_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
     public static d128 d128_ln_rnd(d128 x, Round rnd) => d128_ln_rnd_ctxnull(x, rnd, null);
     public static d128 d128_ln_ctx(d128 x, context ctx) => d128_ln_rnd_ctxnull(x, ctx.round, ctx);
     public static d128 d128_ln_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
         => logDispatch(x, false, rounding, ctxnull);
 
     // --- log10 ladder ---
-    public static d128 d128_log10_tte(d128 x) => d128_log10_rnd_ctxnull(x, Round.TIES_TO_EVEN, null);
+    public static d128 d128_log10_tte(d128 x) => d128_log10_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
     public static d128 d128_log10_rnd(d128 x, Round rnd) => d128_log10_rnd_ctxnull(x, rnd, null);
     public static d128 d128_log10_ctx(d128 x, context ctx) => d128_log10_rnd_ctxnull(x, ctx.round, ctx);
     public static d128 d128_log10_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)

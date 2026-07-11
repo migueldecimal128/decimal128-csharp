@@ -24,7 +24,7 @@ internal static class D128Quantize
     // factoring as d128_divide_* (D128ArithDiv). quantize is the sole rounding op
     // with a _rnd form; non-rounding neighbours (scaleB/logB/…) keep bare _ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_quantize_tte(d128 x, d128 y) => d128_quantize_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+    public static d128 d128_quantize_tte(d128 x, d128 y) => d128_quantize_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_quantize_rnd(d128 x, d128 y, Round rnd) => d128_quantize_rnd_ctxnull(x, y, rnd, null);

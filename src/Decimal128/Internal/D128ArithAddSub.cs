@@ -43,7 +43,7 @@ internal static class D128ArithAddSub
             if (d128.d128_isZER(y))
             {
                 bool resultSign = (d128.d128_signFlag(x) && d128.d128_signFlag(y)) ||
-                    (d128.d128_signFlag(x) != d128.d128_signFlag(y) && rounding == Round.TOWARD_NEGATIVE);
+                    (d128.d128_signFlag(x) != d128.d128_signFlag(y) && rounding == Round.ROUND_TOWARD_NEGATIVE);
                 return d128.d128_zero(resultSign, Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
             }
             return preferMinimumQExp_exact(y, d128.d128_qExp(x));
@@ -56,7 +56,7 @@ internal static class D128ArithAddSub
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_tte(d128 x, d128 y) => d128_add_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+    public static d128 d128_add_tte(d128 x, d128 y) => d128_add_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_add_rnd(d128 x, d128 y, Round rnd) => d128_add_rnd_ctxnull(x, y, rnd, null);
@@ -103,7 +103,7 @@ internal static class D128ArithAddSub
                 diff128Swap ds = subAbs_d128swap_128x128(xCoeffAligned.dw0, xCoeffAligned.dw1, yCoeffAligned.dw0, yCoeffAligned.dw1);
                 if (isZero_bool_128(ds.diffDw0, ds.diffDw1))
                 {
-                    return d128.d128_zero(rounding == Round.TOWARD_NEGATIVE, qAligned);
+                    return d128.d128_zero(rounding == Round.ROUND_TOWARD_NEGATIVE, qAligned);
                 }
                 resultSign = d128.d128_signFlag(x) != ds.swap;
                 resultCoeff = U128.fromLoHi_128_64x64(ds.diffDw0, ds.diffDw1);
@@ -153,7 +153,7 @@ internal static class D128ArithAddSub
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_tte(d128 x, d128 y) => d128_subtract_rnd_ctxnull(x, y, Round.TIES_TO_EVEN, null);
+    public static d128 d128_subtract_tte(d128 x, d128 y) => d128_subtract_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd) => d128_subtract_rnd_ctxnull(x, y, rnd, null);
@@ -220,7 +220,7 @@ internal static class D128ArithAddSub
         {
             return subMagUnalignedFnzFnz_rnd_ctxnull(d128.d128_signFlag(y), y, x, rounding, ctxnull);
         }
-        return d128.d128_zero(rounding == Round.TOWARD_NEGATIVE, Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
+        return d128.d128_zero(rounding == Round.ROUND_TOWARD_NEGATIVE, Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
     }
 
     private static d128 addNonFinite_rnd_ctxnull(d128 x, d128 y, context? ctxnull)
