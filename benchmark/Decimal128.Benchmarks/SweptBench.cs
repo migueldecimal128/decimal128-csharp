@@ -77,6 +77,8 @@ public class SweptBench
     decimal[] sdMixX = default!, sdMixY = default!;
     decimal[] sdCdX = default!, sdCdY = default!, sdWdX = default!, sdWdY = default!;
     decimal[] sdEtX = default!, sdEtY = default!, sdPtX = default!, sdPtY = default!;
+    // P-gen compact add/sub bands (SQ/NQ/MQ) — fit the 28-digit ceiling (the compact regime).
+    decimal[] sdSqX = default!, sdSqY = default!, sdNqX = default!, sdNqY = default!, sdMqX = default!, sdMqY = default!;
 
     static string ResourcesDir([CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "resources"));
@@ -179,6 +181,12 @@ public class SweptBench
             (sdEtX, sdEtY) = LoadBandDec(profile, "ET");
             (sdPtX, sdPtY) = LoadBandDec(profile, "PT");
         }
+        else if (profile == "P-gen")   // System.Decimal peer on the compact SQ/NQ/MQ bands
+        {
+            (sdSqX, sdSqY) = LoadBandDec(profile, "SQ");
+            (sdNqX, sdNqY) = LoadBandDec(profile, "NQ");
+            (sdMqX, sdMqY) = LoadBandDec(profile, "MQ");
+        }
     }
 
     // ===== Add / Sub — SQ/NQ/OQ/FQ (P-gen), SQ/OQ/FQ (P-max), MIX (P-fin) =====
@@ -221,4 +229,14 @@ public class SweptBench
     [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_WD()  { int i = tick++ & MASK; return sdWdX[i] / sdWdY[i]; }
     [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_ET()  { int i = tick++ & MASK; return sdEtX[i] / sdEtY[i]; }
     [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_PT()  { int i = tick++ & MASK; return sdPtX[i] / sdPtY[i]; }
+
+    // System.Decimal on the P-gen compact add/sub bands (SQ/NQ/MQ fit the 28-digit
+    // ceiling; OQ/FQ are full 34-digit width and overflow). Mirrors rust_decimal's
+    // P-gen coverage so table 4.1 pairs csharp with its idiom peer, not libbid.
+    [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Add_SQ() { int i = tick++ & MASK; return sdSqX[i] + sdSqY[i]; }
+    [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Add_NQ() { int i = tick++ & MASK; return sdNqX[i] + sdNqY[i]; }
+    [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Add_MQ() { int i = tick++ & MASK; return sdMqX[i] + sdMqY[i]; }
+    [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Sub_SQ() { int i = tick++ & MASK; return sdSqX[i] - sdSqY[i]; }
+    [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Sub_NQ() { int i = tick++ & MASK; return sdNqX[i] - sdNqY[i]; }
+    [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Sub_MQ() { int i = tick++ & MASK; return sdMqX[i] - sdMqY[i]; }
 }
