@@ -31,6 +31,7 @@
 //               SWEPT_PROFILE=P-fin dotnet run -c Release -- swept
 
 using System.IO;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
@@ -70,6 +71,12 @@ public class SweptBench
     D[] cdX = default!, cdY = default!, wdX = default!, wdY = default!, xdX = default!, xdY = default!;
     D[] etX = default!, etY = default!, ptX = default!, ptY = default!;
     D[] fnS = default!, fnL = default!, fnR = default!, ffS = default!, ffL = default!, ffR = default!;
+
+    // System.Decimal peer (csharp's idiom baseline; 96-bit/28-digit, ~7.9e28 ceiling ⇒
+    // representable only on the P-fin compact bands; wide products/magnitudes throw).
+    decimal[] sdMixX = default!, sdMixY = default!;
+    decimal[] sdCdX = default!, sdCdY = default!, sdWdX = default!, sdWdY = default!;
+    decimal[] sdEtX = default!, sdEtY = default!, sdPtX = default!, sdPtY = default!;
 
     static string ResourcesDir([CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "resources"));
@@ -115,6 +122,25 @@ public class SweptBench
         return (ss.ToArray(), ls.ToArray(), rs.ToArray());
     }
 
+    // Load one band into System.Decimal arrays (P-fin only; operands use E-notation
+    // ⇒ NumberStyles.Float). Every P-fin band's operands and results fit the 28-digit
+    // ceiling except mul WP (product overflows), which has no System.Decimal method.
+    static (decimal[] x, decimal[] y) LoadBandDec(string profile, string band)
+    {
+        string path = Path.Combine(ResourcesDir(), "swept", profile, band + ".txt");
+        var xs = new System.Collections.Generic.List<decimal>(4096);
+        var ys = new System.Collections.Generic.List<decimal>(4096);
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            int sp = line.IndexOf(' ');
+            xs.Add(decimal.Parse(line.Substring(0, sp), NumberStyles.Float, CultureInfo.InvariantCulture));
+            ys.Add(decimal.Parse(line.Substring(sp + 1), NumberStyles.Float, CultureInfo.InvariantCulture));
+        }
+        return (xs.ToArray(), ys.ToArray());
+    }
+
     // Load only the active profile's bands; band-name → field. A band absent from
     // the profile keeps its default-null arrays — its method is category-filtered
     // out, so it never runs.
@@ -144,6 +170,14 @@ public class SweptBench
                 case "ET": (etX, etY) = (x, y); break;
                 case "PT": (ptX, ptY) = (x, y); break;
             }
+        }
+        if (profile == "P-fin")   // System.Decimal peer runs only where representable
+        {
+            (sdMixX, sdMixY) = LoadBandDec(profile, "MIX");
+            (sdCdX, sdCdY) = LoadBandDec(profile, "CD");
+            (sdWdX, sdWdY) = LoadBandDec(profile, "WD");
+            (sdEtX, sdEtY) = LoadBandDec(profile, "ET");
+            (sdPtX, sdPtY) = LoadBandDec(profile, "PT");
         }
     }
 
@@ -176,4 +210,15 @@ public class SweptBench
     // ===== FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs) — FN (Barrett) / FF (fits-128) =====
     [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FN() { int i = tick++ & MASK; return fnS[i].AddProduct(fnL[i], fnR[i]); }
     [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FF() { int i = tick++ & MASK; return ffS[i].AddProduct(ffL[i], ffR[i]); }
+
+    // ===== System.Decimal peer (P-fin only; the idiom baseline vs the d128 methods
+    // above on identical operands). Mul WP omitted — its 35-38-digit product overflows
+    // System.Decimal's ~7.9e28 ceiling; every other P-fin band fits. =====
+    [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Add_MIX() { int i = tick++ & MASK; return sdMixX[i] + sdMixY[i]; }
+    [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Sub_MIX() { int i = tick++ & MASK; return sdMixX[i] - sdMixY[i]; }
+    // (Mul CP omitted: the swept CP band's product overflows System.Decimal, like rust_decimal.)
+    [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_CD()  { int i = tick++ & MASK; return sdCdX[i] / sdCdY[i]; }
+    [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_WD()  { int i = tick++ & MASK; return sdWdX[i] / sdWdY[i]; }
+    [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_ET()  { int i = tick++ & MASK; return sdEtX[i] / sdEtY[i]; }
+    [BenchmarkCategory("P-fin")] [Benchmark] public decimal SysDec_Div_PT()  { int i = tick++ & MASK; return sdPtX[i] / sdPtY[i]; }
 }

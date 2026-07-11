@@ -168,7 +168,8 @@ public class Program
         if (args.Length > 0 && args[0] == "swept")
         {
             string profile = System.Environment.GetEnvironmentVariable("SWEPT_PROFILE") is { Length: > 0 } p ? p : "P-gen";
-            var cfg = DefaultConfig.Instance.AddFilter(new AnyCategoriesFilter(new[] { profile }));
+            var cfg = DefaultConfig.Instance.AddFilter(new AnyCategoriesFilter(new[] { profile }))
+                .AddExporter(BenchmarkDotNet.Exporters.Json.JsonExporter.Full);   // → Artifacts/results/*-report-full.json for emit_csharp.py
             BenchmarkRunner.Run<SweptBench>(cfg);
             return;
         }
