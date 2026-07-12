@@ -191,4 +191,81 @@ public class WrapperTests
         Assert.True(divByZero.IsInfinite);
         Assert.Equal(DecimalFlags.DivisionByZero, ctx.RaisedFlags);
     }
+
+    private static readonly Rounding[] AllDirections =
+    {
+        Rounding.TiesToEven, Rounding.TiesToAway, Rounding.TowardZero,
+        Rounding.TowardPositive, Rounding.TowardNegative,
+    };
+
+    // The flag-free math surface on Rounding (_rnd) must be bit-identical to the
+    // flag-tracking Context surface (_ctx) in every direction — they forward to the
+    // same core body. (C# has no corpus-driven wrapper rosetta like the sibling ports,
+    // so this stands in for the shared _rnd-vs-_ctx cross-check.)
+    [Fact]
+    public void TestRoundingMathMatchesContext()
+    {
+        Decimal128 two = 2, three = 3, ten = 10, half = Decimal128.Parse("0.5");
+        foreach (Rounding r in AllDirections)
+        {
+            Context ctx = new Context(r);
+            Assert.Equal(ctx.Sqrt(two).ToBid128(), r.Sqrt(two).ToBid128());
+            Assert.Equal(ctx.Square(three).ToBid128(), r.Square(three).ToBid128());
+            Assert.Equal(ctx.Exp(two).ToBid128(), r.Exp(two).ToBid128());
+            Assert.Equal(ctx.Exp10(half).ToBid128(), r.Exp10(half).ToBid128());
+            Assert.Equal(ctx.Ln(ten).ToBid128(), r.Ln(ten).ToBid128());
+            Assert.Equal(ctx.Log10(two).ToBid128(), r.Log10(two).ToBid128());
+            Assert.Equal(ctx.FMA(two, three, half).ToBid128(), r.FMA(two, three, half).ToBid128());
+            Assert.Equal(ctx.Pow(two, half).ToBid128(), r.Pow(two, half).ToBid128());
+            Assert.Equal(ctx.Pow(two, 10).ToBid128(), r.Pow(two, 10).ToBid128());
+            Assert.Equal(ctx.Root(two, 3).ToBid128(), r.Root(two, 3).ToBid128());
+            Assert.Equal(ctx.Compound(half, 3).ToBid128(), r.Compound(half, 3).ToBid128());
+        }
+
+        // Sanity: directed rounding of an inexact result actually diverges, so the
+        // per-direction equalities above have teeth.
+        Assert.NotEqual(
+            Rounding.TowardPositive.Ln(ten).ToBid128(),
+            Rounding.TowardNegative.Ln(ten).ToBid128());
+    }
+
+    // The bare (ties-to-even) instance methods must equal the Rounding.TiesToEven
+    // (_rnd) forms.
+    [Fact]
+    public void TestBareMathIsTiesToEven()
+    {
+        Decimal128 two = 2, three = 3, ten = 10, half = Decimal128.Parse("0.5");
+        Rounding r = Rounding.TiesToEven;
+        Assert.Equal(r.Sqrt(two).ToBid128(), two.Sqrt().ToBid128());
+        Assert.Equal(r.Square(three).ToBid128(), three.Square().ToBid128());
+        Assert.Equal(r.Exp(two).ToBid128(), two.Exp().ToBid128());
+        Assert.Equal(r.Exp10(half).ToBid128(), half.Exp10().ToBid128());
+        Assert.Equal(r.Ln(ten).ToBid128(), ten.Ln().ToBid128());
+        Assert.Equal(r.Log10(two).ToBid128(), two.Log10().ToBid128());
+        Assert.Equal(r.Pow(two, half).ToBid128(), two.Pow(half).ToBid128());
+        Assert.Equal(r.Pow(two, 10).ToBid128(), two.Pow(10).ToBid128());
+        Assert.Equal(r.Root(two, 3).ToBid128(), two.Root(3).ToBid128());
+        Assert.Equal(r.Compound(half, 3).ToBid128(), half.Compound(3).ToBid128());
+        // fma bare: c.AddProduct(a, b) = a*b + c.
+        Assert.Equal(r.FMA(two, three, half).ToBid128(), half.AddProduct(two, three).ToBid128());
+    }
+
+    [Fact]
+    public void TestSquareAllLevels()
+    {
+        Decimal128 x = Decimal128.Parse("1.5");
+        UInt128 want = Decimal128.Parse("2.25").ToBid128();
+        Assert.Equal(want, x.Square().ToBid128());
+        Assert.Equal(want, Rounding.TiesToEven.Square(x).ToBid128());
+        Assert.Equal(want, new Context(Rounding.TiesToEven).Square(x).ToBid128());
+    }
+
+    [Fact]
+    public void TestRoundingRoundToIntegral()
+    {
+        Decimal128 twoPointFive = Decimal128.Parse("2.5");
+        Assert.Equal("2", Rounding.TiesToEven.RoundToIntegral(twoPointFive).ToString());
+        Assert.Equal("2", Rounding.TowardZero.RoundToIntegral(twoPointFive).ToString());
+        Assert.Equal("3", Rounding.TowardPositive.RoundToIntegral(twoPointFive).ToString());
+    }
 }

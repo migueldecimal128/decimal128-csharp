@@ -334,7 +334,16 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public Decimal128 Neg() => new Decimal128(d128.d128_negate(core));
     public Decimal128 Abs() => new Decimal128(d128.d128_abs(core));
     public Decimal128 Sqrt() => new Decimal128(D128Sqrt.d128_sqrt_tte(core));
+    public Decimal128 Square() => new Decimal128(D128ArithMul.d128_square_tte(core));
     public Decimal128 AddProduct(Decimal128 a, Decimal128 b) => new Decimal128(D128ArithFma.d128_fma_tte(a.core, b.core, core));
+    public Decimal128 Exp() => new Decimal128(D128Exp.d128_exp_tte(core));
+    public Decimal128 Exp10() => new Decimal128(D128Exp.d128_exp10_tte(core));
+    public Decimal128 Ln() => new Decimal128(D128Log.d128_ln_tte(core));
+    public Decimal128 Log10() => new Decimal128(D128Log.d128_log10_tte(core));
+    public Decimal128 Pow(Decimal128 exponent) => new Decimal128(D128Pow.d128_pow_tte(core, exponent.core));
+    public Decimal128 Pow(int n) => new Decimal128(D128Pown.d128_pown_tte(core, n));
+    public Decimal128 Root(int n) => new Decimal128(D128Rootn.d128_rootn_tte(core, n));
+    public Decimal128 Compound(int n) => new Decimal128(D128Compound.d128_compound_tte(core, n));
     public Decimal128 TruncatingRemainder(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderTrunc(core, other.core));
     public Decimal128 Remainder(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderNear(core, other.core));
     public Decimal128 IntegerDivide(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divideInteger(core, other.core));

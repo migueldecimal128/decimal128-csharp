@@ -48,4 +48,80 @@ public static class RoundingExtensions
     {
         return new Decimal128(D128Quantize.d128_quantize_rnd(x.core, other.core, r.Core()));
     }
+
+    /// <summary>
+    /// Returns x rounded to an integral (no fractional digits) in this direction. Quiet.
+    /// </summary>
+    public static Decimal128 RoundToIntegral(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128ToIntegral.d128_roundToIntegral_rnd(x.core, r.Core()));
+    }
+
+    // MARK: - Math family on the rounding direction (flag-free)
+
+    /// <summary>Returns the square root of x, rounded in this direction.</summary>
+    public static Decimal128 Sqrt(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Sqrt.d128_sqrt_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>Returns a * b + addend (fused multiply-add) with a single rounding in this direction.</summary>
+    public static Decimal128 FMA(this Rounding r, Decimal128 a, Decimal128 b, Decimal128 addend)
+    {
+        return new Decimal128(D128ArithFma.d128_fma_rnd(a.core, b.core, addend.core, r.Core()));
+    }
+
+    /// <summary>Returns x squared (x * x), rounded in this direction.</summary>
+    public static Decimal128 Square(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128ArithMul.d128_square_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>Returns e^x, rounded in this direction.</summary>
+    public static Decimal128 Exp(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Exp.d128_exp_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>Returns 10^x, rounded in this direction.</summary>
+    public static Decimal128 Exp10(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Exp.d128_exp10_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>Returns ln x, rounded in this direction.</summary>
+    public static Decimal128 Ln(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Log.d128_ln_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>Returns log10 x, rounded in this direction.</summary>
+    public static Decimal128 Log10(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Log.d128_log10_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>Returns x raised to the decimal power y (pow), rounded in this direction.</summary>
+    public static Decimal128 Pow(this Rounding r, Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128Pow.d128_pow_rnd(x.core, y.core, r.Core()));
+    }
+
+    /// <summary>Returns x raised to the integer power n (pown), rounded in this direction.</summary>
+    public static Decimal128 Pow(this Rounding r, Decimal128 x, int n)
+    {
+        return new Decimal128(D128Pown.d128_pown_rnd(x.core, n, r.Core()));
+    }
+
+    /// <summary>Returns the nth root of x (rootn), rounded in this direction.</summary>
+    public static Decimal128 Root(this Rounding r, Decimal128 x, int n)
+    {
+        return new Decimal128(D128Rootn.d128_rootn_rnd(x.core, n, r.Core()));
+    }
+
+    /// <summary>Returns (1 + x)^n (compound), rounded in this direction.</summary>
+    public static Decimal128 Compound(this Rounding r, Decimal128 x, int n)
+    {
+        return new Decimal128(D128Compound.d128_compound_rnd(x.core, n, r.Core()));
+    }
 }

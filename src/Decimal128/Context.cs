@@ -98,6 +98,12 @@ public class Context
         return new Decimal128(D128Sqrt.d128_sqrt_ctx(x.core, core));
     }
 
+    /// <summary>x squared (x * x), flag-tracked through this context.</summary>
+    public Decimal128 Square(Decimal128 x)
+    {
+        return new Decimal128(D128ArithMul.d128_square_ctx(x.core, core));
+    }
+
     /// <summary>x raised to a decimal power y (IEEE 754-2019 §9.2 pow).</summary>
     public Decimal128 Pow(Decimal128 x, Decimal128 y)
     {
