@@ -172,6 +172,10 @@ public class RosettaTests
                 return checkPredicate(c, d128.d128_isSubnormal);
             case "d128_isZero":
                 return checkPredicate(c, d128.d128_isZER);
+            case "d128_fitsInt64":
+                return checkPredicate(c, D128ToIntegral.d128_fitsInt64);
+            case "d128_fitsUInt64":
+                return checkPredicate(c, D128ToIntegral.d128_fitsUInt64);
             case "d128_add_ctx":
             case "add":
                 return checkBinaryCtx(c, d128.d128_add_ctx);
@@ -266,6 +270,8 @@ public class RosettaTests
             case "d128_sqrt_ctx":
             case "squareroot":
                 return checkUnaryCtx(c, D128Sqrt.d128_sqrt_ctx);
+            case "d128_square_ctx":
+                return checkUnaryCtx(c, D128ArithMul.d128_square_ctx);
             case "d128_pow_ctx":
                 return checkBinaryCtx(c, D128Pow.d128_pow_ctx);
             case "d128_pown_ctx":

@@ -150,6 +150,8 @@ public class WrapperRosettaTests
             case "d128_sqrt_ctx":
             case "squareroot":
                 return unCross(c, (x, a) => x.Sqrt(a), (x, a) => x.Sqrt(a));
+            case "d128_square_ctx":
+                return unCross(c, (x, a) => x.Square(a), (x, a) => x.Square(a));
             case "d128_exp_ctx":
                 return unCross(c, (x, a) => x.Exp(a), (x, a) => x.Exp(a));
             case "d128_exp10_ctx":
@@ -257,6 +259,10 @@ public class WrapperRosettaTests
                 return pred(c, a => a.IsNaN && !a.IsSignalingNaN);
             case "d128_isZero":
                 return pred(c, a => a.IsZero);
+            case "d128_fitsInt64":
+                return pred(c, a => a.FitsInt64);
+            case "d128_fitsUInt64":
+                return pred(c, a => a.FitsUInt64);
             case "d128_ieeeClass":
             case "class":
                 return checkClass(c);
