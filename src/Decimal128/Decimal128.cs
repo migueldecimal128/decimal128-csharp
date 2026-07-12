@@ -298,8 +298,11 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     // MARK: - Quiet IEEE Predicates
 
     public bool Equal(Decimal128 other) => D128ArithCompare.d128_isEqual(core, other.core);
+    public bool NotEqual(Decimal128 other) => D128ArithCompare.d128_isNotEqual(core, other.core);
     public bool Less(Decimal128 other) => D128ArithCompare.d128_isLess(core, other.core);
     public bool LessOrEqual(Decimal128 other) => D128ArithCompare.d128_isLessEqual(core, other.core);
+    public bool Greater(Decimal128 other) => D128ArithCompare.d128_isGreater(core, other.core);
+    public bool GreaterOrEqual(Decimal128 other) => D128ArithCompare.d128_isGreaterEqual(core, other.core);
     public bool IsUnordered(Decimal128 other) => D128ArithCompare.d128_isUnordered(core, other.core);
 
     /// <summary>IEEE 754-2019 compareQuiet: three-way partial comparison of this

@@ -116,6 +116,21 @@ public class WrapperTests
         Assert.Equal(DecimalComparison.Equal, two.Compare(Decimal128.Parse("2.0")));
         Assert.Equal(DecimalComparison.Unordered, two.Compare(Decimal128.NaN));
         Assert.Equal(DecimalComparison.Unordered, Decimal128.NaN.Compare(two));
+
+        // Named quiet predicates: NotEqual / Greater / GreaterOrEqual.
+        Assert.True(two.NotEqual(three));
+        Assert.False(two.NotEqual(Decimal128.Parse("2.0")));
+        Assert.True(three.Greater(two));
+        Assert.False(two.Greater(three));
+        Assert.False(two.Greater(Decimal128.Parse("2.0")));
+        Assert.True(three.GreaterOrEqual(two));
+        Assert.True(two.GreaterOrEqual(Decimal128.Parse("2.0")));
+        Assert.False(two.GreaterOrEqual(three));
+
+        // NaN is unordered: not-equal is true, ordering predicates are false.
+        Assert.True(two.NotEqual(Decimal128.NaN));
+        Assert.False(two.Greater(Decimal128.NaN));
+        Assert.False(two.GreaterOrEqual(Decimal128.NaN));
     }
 
     [Fact]
