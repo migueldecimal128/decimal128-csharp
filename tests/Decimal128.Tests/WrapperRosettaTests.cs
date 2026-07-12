@@ -244,6 +244,15 @@ public class WrapperRosettaTests
             case "apply":
                 return dispatchApply(c);
 
+            // decimal64 -> decimal128 widening decode (exact) via the public
+            // static FromBid64 / FromDpd64. Dedicated arm: the operand is a 16-hex
+            // decimal64 word (parsed op-specifically), not the generic decode()
+            // this harness uses elsewhere; the exact subset never signals.
+            case "d128_from_bid64":
+                return fromDecimal64(c, Decimal128.FromBid64);
+            case "d128_from_dpd64":
+                return fromDecimal64(c, Decimal128.FromDpd64);
+
             // Classification predicates (no flags).
             case "d128_isSigned":
                 return pred(c, a => a.IsNegative);
@@ -474,6 +483,21 @@ public class WrapperRosettaTests
         Decimal128 z = op(decode(c.Operands[0]), decode(c.Operands[1]));
         // Public Minimum/Maximum are quiet (no flag-tracking form), so value only.
         return compareValue(c, z, null, false, null);
+    }
+
+    // decimal64 -> decimal128 widening decode through the public static decode.
+    // Operand parsed op-specifically as a 16-hex decimal64 word (RosettaTests
+    // .decode64Hex), NOT the generic decode(); result compared by BID pattern.
+    private static (Outcome, string) fromDecimal64(RosettaCase c, Func<ulong, Decimal128> op)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        Decimal128 z = op(RosettaTests.decode64Hex(c.Operands[0]));
+        Decimal128 expected = decode(c.Result);
+        if (z.ToBid128() == expected.ToBid128() && c.ExpectedFlags == "")
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {z} want {c.Result}");
     }
 
     private static (bool, string) crossCheck(Decimal128 ctxRes, Decimal128 rndRes)

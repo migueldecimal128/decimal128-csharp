@@ -381,6 +381,14 @@ public class RosettaTests
                 return checkToInt64(c, D128ToIntegral.d128_toInt64TowardZeroSignalInexact_ctxnull);
             case "d128_to_uint64_int":
                 return checkToUInt64(c);
+            // decimal64 -> decimal128 widening decode (exact). The operand is a
+            // 16-hex bid64/dpd64 word in brackets, parsed op-specifically (not the
+            // generic decodeOperand, which expects 32-hex bid128 / #dpd128 /
+            // decimal); the exact widening subset never rounds or signals.
+            case "d128_from_bid64":
+                return checkFromDecimal64(c, BidSerde.d128_from_bid64);
+            case "d128_from_dpd64":
+                return checkFromDecimal64(c, DpdSerde.d128_from_dpd64);
             default:
                 return (Outcome.Unsupported, "no dispatch arm for " + c.Operation);
         }
@@ -710,6 +718,30 @@ public class RosettaTests
             return (Outcome.Pass, "");
         }
         return (Outcome.Fail, $"got {got} flags={ctx.exceptionLetters()} want {expected} flags={c.ExpectedFlags}");
+    }
+
+    // Parse a decimal64 operand written as a 16-hex word (optionally bracketed,
+    // "[XXXXXXXXXXXXXXXX]") to its raw ulong bits. Op-specific: the from_bid64 /
+    // from_dpd64 arms carry a 16-hex decimal64 word that the generic
+    // decodeOperand (32-hex bid128 / #dpd128 / decimal) would misparse.
+    internal static ulong decode64Hex(string s)
+    {
+        string t = s;
+        if (t.Length > 0 && t[0] == '[') t = t.Substring(1);
+        if (t.Length > 0 && t[t.Length - 1] == ']') t = t.Substring(0, t.Length - 1);
+        return Convert.ToUInt64(t, 16);
+    }
+
+    private static (Outcome, string) checkFromDecimal64(RosettaCase c, Func<ulong, d128> op)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        d128 z = op(decode64Hex(c.Operands[0]));
+        d128 expected = decodeOperand(c.Result);
+        if (d128.d128_bitwiseEQ(z, expected) && c.ExpectedFlags == "")
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {D128Print.d128_format(z, D128Print.FORMAT_COEFFICIENT_QEXP)} want {D128Print.d128_format(expected, D128Print.FORMAT_COEFFICIENT_QEXP)}");
     }
 
     private static (Outcome, string) checkScaleB(RosettaCase c)
