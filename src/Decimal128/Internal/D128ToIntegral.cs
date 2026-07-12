@@ -231,6 +231,14 @@ internal static class D128ToIntegral
         // t integral in [0, UInt64.MaxValue]; magnitude coeff*10^qExp < 2^64 -> low 64 bits
         U128 cu = d128.d128_u128(t);
         int qExp = d128.d128_qExp(t);
+        // A zero coefficient is zero at any exponent, and a zero can carry a large
+        // qExp (e.g. 0E+100) that fitsUInt64 still accepts -> short-circuit before
+        // scaling, since pow10_128_dw0 is only defined over the coefficient's digit
+        // range. A NONZERO value that fitsUInt64 has qExp <= 19, always in range.
+        if (cu.dw0 == 0 && cu.dw1 == 0)
+        {
+            return 0;
+        }
         long mag = (qExp == 0) ? cu.dw0 : unchecked(cu.dw0 * pow10_128_dw0(qExp));
         return (ulong)mag;
     }
