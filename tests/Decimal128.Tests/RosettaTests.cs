@@ -373,6 +373,8 @@ public class RosettaTests
                 return checkToInt64(c, D128ToIntegral.d128_toInt64TowardNegativeSignalInexact_ctxnull);
             case "d128_to_int64_xint":
                 return checkToInt64(c, D128ToIntegral.d128_toInt64TowardZeroSignalInexact_ctxnull);
+            case "d128_to_uint64_int":
+                return checkToUInt64(c);
             default:
                 return (Outcome.Unsupported, "no dispatch arm for " + c.Operation);
         }
@@ -674,6 +676,30 @@ public class RosettaTests
             expected = long.MinValue;
         }
         if (got == expected && ctx.exceptionLetters() == c.ExpectedFlags)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} flags={ctx.exceptionLetters()} want {expected} flags={c.ExpectedFlags}");
+    }
+
+    // Convert-to-UInt64 toward zero (the only directed unsigned form the core
+    // provides). The expected result can exceed Int64.MaxValue (e.g. Intel's 2^63
+    // invalid sentinel), so parse it as ulong. On an invalid conversion the value
+    // is an implementation-defined sentinel -- our core returns 0, Intel returns
+    // 2^63 -- so once the 'i' flag is raised only the flag is checked.
+    private static (Outcome, string) checkToUInt64(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        var ctx = context.newContextRound(roundingFromToken(c.Rounding));
+        ulong got = D128ToIntegral.d128_toUInt64TowardZero_ctxnull(decodeOperand(c.Operands[0]), ctx);
+        ulong expected;
+        if (!ulong.TryParse(c.Result, out expected))
+        {
+            expected = 0;
+        }
+        bool invalid = ctx.exceptionLetters().Contains('i');
+        bool valueOK = (got == expected) || (invalid && got == 0);
+        if (valueOK && ctx.exceptionLetters() == c.ExpectedFlags)
         {
             return (Outcome.Pass, "");
         }
@@ -1079,7 +1105,7 @@ public class RosettaTests
         "bid128_signaling_not_less", "bid128_sqrt", "bid128_sub", "bid128_to_int64_rnint",
         "bid128_to_int64_rninta", "bid128_to_int64_ceil", "bid128_to_int64_floor", "bid128_to_int64_int",
         "bid128_to_int64_xrnint", "bid128_to_int64_xrninta", "bid128_to_int64_xceil", "bid128_to_int64_xfloor",
-        "bid128_to_int64_xint", "bid128_totalOrder", "bid128_totalOrderMag"
+        "bid128_to_int64_xint", "bid128_to_uint64_int", "bid128_totalOrder", "bid128_totalOrderMag"
     };
 
     private static string intelRoundingToToken(int r)
@@ -1109,7 +1135,7 @@ public class RosettaTests
     private static int getIntelOpCount(string op)
     {
         if (op == "bid128_fma") return 3;
-        if (op == "bid128_abs" || op == "bid128_class" || op.StartsWith("bid128_is") || op.StartsWith("bid128_round_integral_") || op == "bid128_sqrt" || op.StartsWith("bid128_to_int64_") || op == "bid128_quantexp") return 1;
+        if (op == "bid128_abs" || op == "bid128_class" || op.StartsWith("bid128_is") || op.StartsWith("bid128_round_integral_") || op == "bid128_sqrt" || op.StartsWith("bid128_to_int64_") || op.StartsWith("bid128_to_uint64_") || op == "bid128_quantexp") return 1;
         return 2;
     }
 
@@ -1207,6 +1233,7 @@ public class RosettaTests
             "bid128_to_int64_xceil" => "d128_to_int64_xceil",
             "bid128_to_int64_xfloor" => "d128_to_int64_xfloor",
             "bid128_to_int64_xint" => "d128_to_int64_xint",
+            "bid128_to_uint64_int" => "d128_to_uint64_int",
             "bid128_totalOrder" => "d128_totalOrder",
             "bid128_totalOrderMag" => "d128_totalOrderMag",
             _ => op
