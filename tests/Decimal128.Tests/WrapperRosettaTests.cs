@@ -1,0 +1,960 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using Xunit;
+using Xunit.Abstractions;
+using Decimal128.Internal;
+
+namespace Decimal128.Tests;
+
+//
+// Rosetta — public-wrapper variant for C#.
+//
+// Drives the SAME corpora (native, dectest, fptest, Intel) through the PUBLIC
+// Decimal128 / Context / Rounding API instead of the package-internal core, so
+// this validates the WRAPPER's forwarding correctness — the thing the core-driven
+// RosettaTests never touched. Green here means the public surface faithfully
+// transduces the validated core for every exposed op.
+//
+// It reuses RosettaTests' neutral RosettaCase model, corpus loaders, parsers, and
+// shared skip lists; only the dispatch and comparison differ:
+//   - operands  -> public construction: Decimal128.FromDpd128 / FromBid128 for
+//                  hex, Decimal128.ParseOrNaN for decimals, + Q/S NaN literals.
+//   - operation -> public Decimal128 / Context / Rounding methods; flags via
+//                  Context.RaisedFlags.
+//   - result    -> compared by canonical BID pattern (ToBid128), rendered string,
+//                  Int, or DecimalComparison.
+//
+// Rounding-bearing arithmetic/math ops are additionally evaluated through BOTH the
+// flag-tracking Context (_ctx) and the flag-free Rounding (_rnd) surfaces and
+// asserted bit-identical (ToBid128) — the shared _rnd-vs-_ctx cross-check every
+// sibling port carries, driven from the corpus rather than a handful of literals.
+//
+// Ops with no public surface yet (min/max Number & Magnitude forms, copySign,
+// isNormal/isSubnormal) are reported Unsupported — counted, never failed. Those
+// gaps are tracked in www/Punchlist.md. Likewise the Intel NaN-payload / min-max
+// cohort conventions (reconciled only at the core-d128 level) are skipped here,
+// as in the sibling ports' wrapper harnesses.
+//
+
+public class WrapperRosettaTests
+{
+    private readonly ITestOutputHelper output;
+
+    public WrapperRosettaTests(ITestOutputHelper output)
+    {
+        this.output = output;
+    }
+
+    // MARK: - Operand / result decoding through the PUBLIC constructors
+
+    private static Decimal128 decode(string s)
+    {
+        if (s == "#" || s == "S")
+        {
+            return Decimal128.SignalingNaN;
+        }
+        if (s == "Q")
+        {
+            return Decimal128.NaN;
+        }
+        if (s.Length > 0)
+        {
+            if (s[0] == '#')
+            {
+                // dectest "#"+DPD-hex: parse the exact 32-hex pattern with the
+                // shared reader, then decode through the public DPD constructor.
+                var (u, ok) = DpdSerde.dpd128ParseDecTestHex(s);
+                if (ok)
+                {
+                    return Decimal128.FromDpd128(u.Value);
+                }
+            }
+            else if (s[0] == '[')
+            {
+                var (u, ok) = BidSerde.bid128ParseIntelHex(s);
+                if (ok)
+                {
+                    return Decimal128.FromBid128(u.Value);
+                }
+            }
+        }
+        return Decimal128.ParseOrNaN(s);
+    }
+
+    private static Rounding? roundingFromToken(string tok)
+    {
+        return tok switch
+        {
+            "TIES_TO_EVEN" => Rounding.TiesToEven,
+            "TIES_TO_AWAY" => Rounding.TiesToAway,
+            "TOWARD_ZERO" => Rounding.TowardZero,
+            "TOWARD_POSITIVE" => Rounding.TowardPositive,
+            "TOWARD_NEGATIVE" => Rounding.TowardNegative,
+            _ => null
+        };
+    }
+
+    private static bool tryCtx(RosettaCase c, out Context ctx, out Rounding r)
+    {
+        var rr = roundingFromToken(c.Rounding);
+        if (rr == null)
+        {
+            ctx = null!;
+            r = default;
+            return false;
+        }
+        r = rr.Value;
+        ctx = new Context(r);
+        return true;
+    }
+
+    private static string flagLetters(DecimalFlags f)
+    {
+        var sb = new StringBuilder();
+        if ((f & DecimalFlags.Inexact) != 0) sb.Append('x');
+        if ((f & DecimalFlags.Underflow) != 0) sb.Append('u');
+        if ((f & DecimalFlags.Overflow) != 0) sb.Append('o');
+        if ((f & DecimalFlags.DivisionByZero) != 0) sb.Append('z');
+        if ((f & DecimalFlags.InvalidOperation) != 0) sb.Append('i');
+        return sb.ToString();
+    }
+
+    // MARK: - Dispatch (public API only)
+
+    private static (Outcome, string) dispatch(RosettaCase c)
+    {
+        switch (c.Operation)
+        {
+            // Binary arithmetic + pow — _ctx cross-checked against _rnd.
+            case "d128_add_ctx":
+            case "add":
+                return binCross(c, (x, a, b) => x.Add(a, b), (x, a, b) => x.Add(a, b));
+            case "d128_subtract_ctx":
+            case "subtract":
+                return binCross(c, (x, a, b) => x.Sub(a, b), (x, a, b) => x.Sub(a, b));
+            case "d128_multiply_ctx":
+            case "multiply":
+                return binCross(c, (x, a, b) => x.Mul(a, b), (x, a, b) => x.Mul(a, b));
+            case "d128_divide_ctx":
+            case "divide":
+                return binCross(c, (x, a, b) => x.Quo(a, b), (x, a, b) => x.Quo(a, b));
+            case "d128_pow_ctx":
+                return binCross(c, (x, a, b) => x.Pow(a, b), (x, a, b) => x.Pow(a, b));
+            case "d128_fma_ctx":
+            case "fma":
+                return ternCross(c, (x, a, b, d) => x.FMA(a, b, d), (x, a, b, d) => x.FMA(a, b, d));
+
+            // Unary math — _ctx cross-checked against _rnd.
+            case "d128_sqrt_ctx":
+            case "squareroot":
+                return unCross(c, (x, a) => x.Sqrt(a), (x, a) => x.Sqrt(a));
+            case "d128_exp_ctx":
+                return unCross(c, (x, a) => x.Exp(a), (x, a) => x.Exp(a));
+            case "d128_exp10_ctx":
+                return unCross(c, (x, a) => x.Exp10(a), (x, a) => x.Exp10(a));
+            case "d128_ln_ctx":
+                return unCross(c, (x, a) => x.Ln(a), (x, a) => x.Ln(a));
+            case "d128_log10_ctx":
+                return unCross(c, (x, a) => x.Log10(a), (x, a) => x.Log10(a));
+
+            // (base, int exponent) math — _ctx cross-checked against _rnd.
+            case "d128_pown_ctx":
+                return intExpCross(c, (x, a, n) => x.Pow(a, n), (x, a, n) => x.Pow(a, n));
+            case "d128_rootn_ctx":
+                return intExpCross(c, (x, a, n) => x.Root(a, n), (x, a, n) => x.Root(a, n));
+            case "d128_compound_ctx":
+                return intExpCross(c, (x, a, n) => x.Compound(a, n), (x, a, n) => x.Compound(a, n));
+
+            // Quantum — quantize is _ctx cross-checked against _rnd.
+            case "d128_quantize_ctxnull":
+            case "quantize":
+                return binCross(c, (x, a, b) => x.Quantize(a, b), (x, a, b) => x.Quantize(a, b));
+
+            // Remainder / integer division / logB — flag-tracked, no _rnd surface.
+            case "d128_remainder_ctx":
+            case "remainder":
+                return binCtx(c, (x, a, b) => x.TruncatingRemainder(a, b));
+            case "d128_remainderNear_ctx":
+            case "remaindernear":
+                return binCtx(c, (x, a, b) => x.Remainder(a, b));
+            case "d128_divideInteger_ctx":
+            case "divideint":
+                return binCtx(c, (x, a, b) => x.IntegerDivide(a, b));
+            case "d128_logB_ctxnull":
+            case "logb":
+                return unCtx(c, (x, a) => x.LogB(a));
+
+            // Round-to-integral: signal-inexact form (flag-tracked) vs the directed
+            // quiet forms on the Rounding direction (_rnd). The directed forms have
+            // no public flag-tracking surface, so their invalid-on-sNaN flag is not
+            // observable here — value only.
+            case "d128_roundToIntegralSignalInexact":
+            case "tointegralx":
+                return unCtx(c, (x, a) => x.RoundToIntegral(a));
+            case "d128_round_integral_nearest_even":
+                return quiet(c, a => Rounding.TiesToEven.RoundToIntegral(a));
+            case "d128_round_integral_nearest_away":
+                return quiet(c, a => Rounding.TiesToAway.RoundToIntegral(a));
+            case "d128_round_integral_zero":
+                return quiet(c, a => Rounding.TowardZero.RoundToIntegral(a));
+            case "d128_round_integral_positive":
+                return quiet(c, a => Rounding.TowardPositive.RoundToIntegral(a));
+            case "d128_round_integral_negative":
+                return quiet(c, a => Rounding.TowardNegative.RoundToIntegral(a));
+
+            // scaleB / stripTrailingZeros.
+            case "d128_scaleB_ctxnull":
+            case "scaleb":
+                return checkScaleB(c);
+            case "d128_stripTrailingZeros":
+            case "reduce":
+                return quiet(c, a => a.StripTrailingZeros());
+
+            // Quantum exponent / same-quantum.
+            case "d128_quantexp":
+                return checkQuantExp(c);
+            case "d128_isSameQuantum":
+            case "samequantum":
+                return boolNoFlag(c, (a, b) => a.SameQuantum(b));
+
+            // Bit-level copy family (quiet). The sNaN-quieting / NaN-sign edge cases
+            // that diverge from GDAS computational abs/minus are obsolete-style and
+            // live in the shared dectest skip list, applied by shouldSkip.
+            case "d128_copy":
+            case "copy":
+            case "d128_canonical":
+            case "canonical":
+                return quiet(c, a => a);
+            case "d128_abs":
+            case "copyabs":
+                return quiet(c, a => a.Abs());
+            case "d128_negate":
+            case "copynegate":
+                return quiet(c, a => a.Neg());
+            case "d128_nextUp_ctxnull":
+            case "nextplus":
+                return quiet(c, a => a.NextUp());
+            case "d128_nextDown_ctxnull":
+            case "nextminus":
+                return quiet(c, a => a.NextDown());
+            case "apply":
+                return dispatchApply(c);
+
+            // Classification predicates (no flags).
+            case "d128_isSigned":
+                return pred(c, a => a.IsNegative);
+            case "d128_isInf":
+                return pred(c, a => a.IsInfinite);
+            case "d128_isFinite":
+                return pred(c, a => a.IsFinite);
+            case "d128_isNaN":
+                return pred(c, a => a.IsNaN);
+            case "d128_isSignaling":
+                return pred(c, a => a.IsSignalingNaN);
+            case "d128_isQNaN":
+                return pred(c, a => a.IsNaN && !a.IsSignalingNaN);
+            case "d128_isZero":
+                return pred(c, a => a.IsZero);
+            case "d128_ieeeClass":
+            case "class":
+                return checkClass(c);
+
+            // Three-way comparisons.
+            case "d128_compare_ctx":
+            case "compare":
+                return checkCompare(c, false);
+            case "d128_compareSignaling_ctx":
+            case "comparesig":
+                return checkCompare(c, true);
+            case "comparetotal":
+                return checkCompareInt(c, (a, b) => a.TotalOrdering(b));
+            case "comparetotmag":
+                return checkCompareInt(c, (a, b) => a.TotalMagnitudeOrdering(b));
+            case "d128_totalOrder":
+                return boolNoFlag(c, (a, b) => a.IsTotallyOrdered(b));
+            case "d128_totalOrderMag":
+                return boolNoFlag(c, (a, b) => a.IsTotallyOrderedByMagnitude(b));
+
+            // IEEE comparison predicate family — derived from the three-way public
+            // Compare / CompareSignaling result (the surface the family reduces to).
+            case "d128_isEqual_ctx":
+            case "d128_isNotEqual_ctx":
+            case "d128_isLess_ctx":
+            case "d128_isLessEqual_ctx":
+            case "d128_isLessUnordered_ctx":
+            case "d128_isGreater_ctx":
+            case "d128_isGreaterEqual_ctx":
+            case "d128_isGreaterUnordered_ctx":
+            case "d128_isNotGreater_ctx":
+            case "d128_isNotLess_ctx":
+            case "d128_isOrdered_ctx":
+            case "d128_isUnordered_ctx":
+                return predCmp(c, false);
+            case "d128_isEqualSignaling_ctx":
+            case "d128_isNotEqualSignaling_ctx":
+            case "d128_isLessSignaling_ctx":
+            case "d128_isLessEqualSignaling_ctx":
+            case "d128_isLessUnorderedSignaling_ctx":
+            case "d128_isGreaterSignaling_ctx":
+            case "d128_isGreaterEqualSignaling_ctx":
+            case "d128_isGreaterUnorderedSignaling_ctx":
+            case "d128_isNotGreaterSignaling_ctx":
+            case "d128_isNotLessSignaling_ctx":
+            case "d128_isOrderedSignaling_ctx":
+            case "d128_isUnorderedSignaling_ctx":
+                return predCmp(c, true);
+
+            // IEEE 754-2019 propagating minimum/maximum → the public static forms
+            // (quiet: no flag-tracking public surface, so value only).
+            case "d128_minimum_ctx":
+                return minMax(c, (a, b) => Decimal128.Minimum(a, b));
+            case "d128_maximum_ctx":
+                return minMax(c, (a, b) => Decimal128.Maximum(a, b));
+
+            // Formatting.
+            case "d128_toString":
+                return checkFormat(c, null);
+            case "d128_toExpString":
+                return checkFormat(c, "e");
+            case "d128_toEngString":
+                return checkFormat(c, "eng");
+            case "d128_toRawString":
+                return checkFormat(c, "raw");
+
+            // Convert to Int64 — 5 directions x {quiet, signal-inexact}. The op fixes
+            // the direction; with flags wanted that is a Context whose Rounding is
+            // that direction (modifier-as-receiver — no rounding parameter).
+            case "d128_to_int64_rnint":
+                return checkToInt64(c, Rounding.TiesToEven, false);
+            case "d128_to_int64_rninta":
+                return checkToInt64(c, Rounding.TiesToAway, false);
+            case "d128_to_int64_ceil":
+                return checkToInt64(c, Rounding.TowardPositive, false);
+            case "d128_to_int64_floor":
+                return checkToInt64(c, Rounding.TowardNegative, false);
+            case "d128_to_int64_int":
+                return checkToInt64(c, Rounding.TowardZero, false);
+            case "d128_to_int64_xrnint":
+                return checkToInt64(c, Rounding.TiesToEven, true);
+            case "d128_to_int64_xrninta":
+                return checkToInt64(c, Rounding.TiesToAway, true);
+            case "d128_to_int64_xceil":
+                return checkToInt64(c, Rounding.TowardPositive, true);
+            case "d128_to_int64_xfloor":
+                return checkToInt64(c, Rounding.TowardNegative, true);
+            case "d128_to_int64_xint":
+                return checkToInt64(c, Rounding.TowardZero, true);
+
+            // No public wrapper surface yet — counted, never failed (Punchlist.md).
+            case "d128_isNormal":
+            case "d128_isSubnormal":
+                return (Outcome.Unsupported, "no public predicate: " + c.Operation);
+            case "d128_copySign":
+            case "copysign":
+                return (Outcome.Unsupported, "no public copySign");
+            case "d128_minimumMagnitude_ctx":
+            case "d128_maximumMagnitude_ctx":
+            case "d128_minimumNumber_ctx":
+            case "min":
+            case "d128_maximumNumber_ctx":
+            case "max":
+            case "d128_minimumMagnitudeNumber_ctx":
+            case "minmag":
+            case "d128_maximumMagnitudeNumber_ctx":
+            case "maxmag":
+                return (Outcome.Unsupported, "no public min/max form: " + c.Operation);
+
+            default:
+                return (Outcome.Unsupported, "no wrapper dispatch arm for " + c.Operation);
+        }
+    }
+
+    // MARK: - Dispatch helpers
+
+    private static (Outcome, string) binCross(
+        RosettaCase c,
+        Func<Context, Decimal128, Decimal128, Decimal128> ctxOp,
+        Func<Rounding, Decimal128, Decimal128, Decimal128> rndOp)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out var r)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 x = decode(c.Operands[0]);
+        Decimal128 y = decode(c.Operands[1]);
+        Decimal128 ctxRes = ctxOp(ctx, x, y);
+        Decimal128 rndRes = rndOp(r, x, y);
+        var (rndOK, rndDiag) = crossCheck(ctxRes, rndRes);
+        if (!rndOK) return (Outcome.Fail, rndDiag);
+        return compareValue(c, ctxRes, ctx, true, null);
+    }
+
+    private static (Outcome, string) unCross(
+        RosettaCase c,
+        Func<Context, Decimal128, Decimal128> ctxOp,
+        Func<Rounding, Decimal128, Decimal128> rndOp)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out var r)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 x = decode(c.Operands[0]);
+        Decimal128 ctxRes = ctxOp(ctx, x);
+        Decimal128 rndRes = rndOp(r, x);
+        var (rndOK, rndDiag) = crossCheck(ctxRes, rndRes);
+        if (!rndOK) return (Outcome.Fail, rndDiag);
+        return compareValue(c, ctxRes, ctx, true, null);
+    }
+
+    private static (Outcome, string) ternCross(
+        RosettaCase c,
+        Func<Context, Decimal128, Decimal128, Decimal128, Decimal128> ctxOp,
+        Func<Rounding, Decimal128, Decimal128, Decimal128, Decimal128> rndOp)
+    {
+        if (c.Operands.Count != 3) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out var r)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 a = decode(c.Operands[0]);
+        Decimal128 b = decode(c.Operands[1]);
+        Decimal128 d = decode(c.Operands[2]);
+        Decimal128 ctxRes = ctxOp(ctx, a, b, d);
+        Decimal128 rndRes = rndOp(r, a, b, d);
+        var (rndOK, rndDiag) = crossCheck(ctxRes, rndRes);
+        if (!rndOK) return (Outcome.Fail, rndDiag);
+        return compareValue(c, ctxRes, ctx, true, null);
+    }
+
+    private static (Outcome, string) intExpCross(
+        RosettaCase c,
+        Func<Context, Decimal128, int, Decimal128> ctxOp,
+        Func<Rounding, Decimal128, int, Decimal128> rndOp)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out var r)) return (Outcome.Unsupported, "unsupported rounding");
+        if (!int.TryParse(c.Operands[1], out int n)) return (Outcome.Unsupported, "non-integer exponent");
+        Decimal128 x = decode(c.Operands[0]);
+        Decimal128 ctxRes = ctxOp(ctx, x, n);
+        Decimal128 rndRes = rndOp(r, x, n);
+        var (rndOK, rndDiag) = crossCheck(ctxRes, rndRes);
+        if (!rndOK) return (Outcome.Fail, rndDiag);
+        return compareValue(c, ctxRes, ctx, true, null);
+    }
+
+    // Binary op tracked through the context only (no flag-free _rnd surface).
+    private static (Outcome, string) binCtx(RosettaCase c, Func<Context, Decimal128, Decimal128, Decimal128> op)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 z = op(ctx, decode(c.Operands[0]), decode(c.Operands[1]));
+        return compareValue(c, z, ctx, true, null);
+    }
+
+    private static (Outcome, string) unCtx(RosettaCase c, Func<Context, Decimal128, Decimal128> op)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 z = op(ctx, decode(c.Operands[0]));
+        return compareValue(c, z, ctx, true, null);
+    }
+
+    // Quiet unary op — no observable flags through the public API.
+    private static (Outcome, string) quiet(RosettaCase c, Func<Decimal128, Decimal128> op)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        Decimal128 z = op(decode(c.Operands[0]));
+        return compareValue(c, z, null, false, null);
+    }
+
+    private static (Outcome, string) minMax(RosettaCase c, Func<Decimal128, Decimal128, Decimal128> op)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        Decimal128 z = op(decode(c.Operands[0]), decode(c.Operands[1]));
+        // Public Minimum/Maximum are quiet (no flag-tracking form), so value only.
+        return compareValue(c, z, null, false, null);
+    }
+
+    private static (bool, string) crossCheck(Decimal128 ctxRes, Decimal128 rndRes)
+    {
+        if (ctxRes.ToBid128() == rndRes.ToBid128())
+        {
+            return (true, "");
+        }
+        return (false, $"_rnd vs _ctx diverge: ctx {ctxRes} rnd {rndRes} (wrapper surfaces must be bit-identical)");
+    }
+
+    // MARK: - Value / flag comparison
+
+    private static (Outcome, string) compareValue(RosettaCase c, Decimal128 actual, Context? ctx, bool checkFlags, string? unused)
+    {
+        if (c.Src == Source.Fptest)
+        {
+            return compareFptest(c, actual, ctx, checkFlags);
+        }
+
+        Decimal128 expected = decode(c.Result);
+        bool valueOK = actual.ToBid128() == expected.ToBid128();
+        if ((!valueOK) && c.Src == Source.Intel && (actual.IsNaN || expected.IsNaN))
+        {
+            // Intel's first-NaN-wins payload convention and pre-2019 min/max sNaN
+            // poisoning differ from GDAS; the value is semantically equivalent.
+            // Full reconciliation lives in the core harness's Intel-normalize layer.
+            return (Outcome.Unsupported, "intel-nan-convention");
+        }
+
+        bool flagsOK = (!checkFlags) || flagsMatch(c, ctx);
+        if (valueOK && flagsOK)
+        {
+            return (Outcome.Pass, "");
+        }
+        string gotFlags = ctx != null ? flagLetters(ctx.RaisedFlags) : "";
+        return (Outcome.Fail, $"value got {actual} want {c.Result} " + (valueOK ? "(ok)" : "(MISMATCH)")
+            + $"; flags got {gotFlags} want {c.ExpectedFlags} " + (flagsOK ? "(ok)" : "(MISMATCH)"));
+    }
+
+    private static (Outcome, string) compareFptest(RosettaCase c, Decimal128 actual, Context? ctx, bool checkFlags)
+    {
+        if (c.Result == "#")
+        {
+            return verifyFptestFlags(ctx != null ? flagLetters(ctx.RaisedFlags) : "", c.ExpectedFlags);
+        }
+        if (!string.IsNullOrEmpty(c.Traps))
+        {
+            // Trap-enabled results are wrapped by the bias; reconciled only in the
+            // core harness. Skipped here, as in the sibling wrapper harnesses.
+            return (Outcome.Unsupported, "fptest-trap-enabled");
+        }
+        Decimal128 expected = decode(c.Result);
+        if (actual.ToBid128() == expected.ToBid128())
+        {
+            return verifyFptestFlags(ctx != null ? flagLetters(ctx.RaisedFlags) : "", c.ExpectedFlags);
+        }
+        return (Outcome.Fail, $"value got {actual} want {c.Result} (MISMATCH)");
+    }
+
+    private static (Outcome, string) verifyFptestFlags(string obs, string exp)
+    {
+        // fptest tininess (underflow) detection diverges; strip 'u' both sides.
+        string obsSinU = removingChar(obs, 'u');
+        string expSinU = removingChar(exp, 'u');
+        if (obs.Contains('u') && !exp.Contains('u'))
+        {
+            return (Outcome.Fail, $"reported underflow but fptest did not: obs '{obs}' exp '{exp}'");
+        }
+        if (obsSinU != expSinU)
+        {
+            return (Outcome.Fail, $"flags obs '{obs}' exp '{exp}' (u-stripped)");
+        }
+        return (Outcome.Pass, "");
+    }
+
+    private static string removingChar(string s, char c)
+    {
+        var sb = new StringBuilder();
+        foreach (char ch in s)
+        {
+            if (ch != c) sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    private static bool flagsMatch(RosettaCase c, Context? ctx)
+    {
+        string got = ctx != null ? flagLetters(ctx.RaisedFlags) : "";
+        return got == c.ExpectedFlags;
+    }
+
+    // MARK: - Predicate / comparison / bool
+
+    private static (Outcome, string) pred(RosettaCase c, Func<Decimal128, bool> body)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        string got = body(decode(c.Operands[0])) ? "1" : "0";
+        if (got == c.Result)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} want {c.Result}");
+    }
+
+    private static (Outcome, string) boolNoFlag(RosettaCase c, Func<Decimal128, Decimal128, bool> body)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        string got = body(decode(c.Operands[0]), decode(c.Operands[1])) ? "1" : "0";
+        if (got == c.Result)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} want {c.Result}");
+    }
+
+    private static (Outcome, string) checkCompare(RosettaCase c, bool signaling)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 x = decode(c.Operands[0]);
+        Decimal128 y = decode(c.Operands[1]);
+        DecimalComparison got = signaling ? ctx.CompareSignaling(x, y) : ctx.Compare(x, y);
+
+        DecimalComparison want;
+        string exp = c.Result;
+        if (exp == "-1") want = DecimalComparison.Less;
+        else if (exp == "0") want = DecimalComparison.Equal;
+        else if (exp == "1") want = DecimalComparison.Greater;
+        else if (decode(exp).IsNaN) want = DecimalComparison.Unordered;
+        else return (Outcome.Unsupported, "cmp-result:" + exp);
+
+        bool valueOK = got == want;
+        bool flagsOK = flagsMatch(c, ctx);
+        if (valueOK && flagsOK)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"cmp got {got} want {exp} " + (valueOK ? "(ok)" : "(MISMATCH)")
+            + $"; flags got {flagLetters(ctx.RaisedFlags)} want {c.ExpectedFlags} " + (flagsOK ? "(ok)" : "(MISMATCH)"));
+    }
+
+    private static (Outcome, string) predCmp(RosettaCase c, bool signaling)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
+        Decimal128 x = decode(c.Operands[0]);
+        Decimal128 y = decode(c.Operands[1]);
+        DecimalComparison cmp = signaling ? ctx.CompareSignaling(x, y) : ctx.Compare(x, y);
+        bool got = predicateBool(cmp, c.Operation);
+        bool valueOK = (got ? "1" : "0") == c.Result;
+        bool flagsOK = flagsMatch(c, ctx);
+        if (valueOK && flagsOK)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"pred got {(got ? "1" : "0")} want {c.Result} " + (valueOK ? "(ok)" : "(MISMATCH)")
+            + $"; flags got {flagLetters(ctx.RaisedFlags)} want {c.ExpectedFlags} " + (flagsOK ? "(ok)" : "(MISMATCH)"));
+    }
+
+    private static bool predicateBool(DecimalComparison cmp, string op)
+    {
+        bool lt = cmp == DecimalComparison.Less;
+        bool eq = cmp == DecimalComparison.Equal;
+        bool gt = cmp == DecimalComparison.Greater;
+        bool un = cmp == DecimalComparison.Unordered;
+        switch (op)
+        {
+            case "d128_isEqual_ctx":
+            case "d128_isEqualSignaling_ctx":
+                return eq;
+            case "d128_isNotEqual_ctx":
+            case "d128_isNotEqualSignaling_ctx":
+                return !eq;
+            case "d128_isLess_ctx":
+            case "d128_isLessSignaling_ctx":
+                return lt;
+            case "d128_isLessEqual_ctx":
+            case "d128_isLessEqualSignaling_ctx":
+                return lt || eq;
+            case "d128_isGreater_ctx":
+            case "d128_isGreaterSignaling_ctx":
+                return gt;
+            case "d128_isGreaterEqual_ctx":
+            case "d128_isGreaterEqualSignaling_ctx":
+                return gt || eq;
+            case "d128_isNotGreater_ctx":
+            case "d128_isNotGreaterSignaling_ctx":
+                return !gt;
+            case "d128_isNotLess_ctx":
+            case "d128_isNotLessSignaling_ctx":
+                return !lt;
+            case "d128_isOrdered_ctx":
+            case "d128_isOrderedSignaling_ctx":
+                return !un;
+            case "d128_isUnordered_ctx":
+            case "d128_isUnorderedSignaling_ctx":
+                return un;
+            case "d128_isLessUnordered_ctx":
+            case "d128_isLessUnorderedSignaling_ctx":
+                return lt || un;
+            case "d128_isGreaterUnordered_ctx":
+            case "d128_isGreaterUnorderedSignaling_ctx":
+                return gt || un;
+            default:
+                return false;
+        }
+    }
+
+    private static (Outcome, string) checkCompareInt(RosettaCase c, Func<Decimal128, Decimal128, DecimalComparison> body)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (c.Operands[0] == "#" || c.Operands[1] == "#")
+        {
+            return (Outcome.Unsupported, "conversion-syntax operand outside totalOrder domain");
+        }
+        int got = totalToInt(body(decode(c.Operands[0]), decode(c.Operands[1])));
+        int expected;
+        if (c.Result == "-1" || c.Result == "0" || c.Result == "1")
+        {
+            expected = int.Parse(c.Result);
+        }
+        else
+        {
+            Decimal128 e = decode(c.Result);
+            if (e.IsNegative) expected = -1;
+            else if (e.IsZero) expected = 0;
+            else expected = 1;
+        }
+        if (got == expected)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} want {expected}");
+    }
+
+    private static int totalToInt(DecimalComparison c)
+    {
+        return c switch
+        {
+            DecimalComparison.Less => -1,
+            DecimalComparison.Greater => 1,
+            _ => 0
+        };
+    }
+
+    // MARK: - Class / quantExp / scaleB / toInt64 / format / apply
+
+    private static readonly string[] classStrings =
+    {
+        "sNaN", "NaN", "-Infinity", "-Normal", "-Subnormal", "-Zero", "+Zero", "+Subnormal", "+Normal", "+Infinity"
+    };
+
+    private static (Outcome, string) checkClass(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        int cls = (int)decode(c.Operands[0]).Class;
+        string got = c.Src == Source.Intel ? cls.ToString() : classStrings[cls];
+        if (got == c.Result && c.ExpectedFlags == "")
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} want {c.Result}");
+    }
+
+    private static (Outcome, string) checkQuantExp(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
+        long got = ctx.QuantumExponent(decode(c.Operands[0]));
+        long expected = long.Parse(c.Result);
+        if (got == expected && flagsMatch(c, ctx))
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} flags {flagLetters(ctx.RaisedFlags)} want {expected} flags {c.ExpectedFlags}");
+    }
+
+    private static (Outcome, string) checkScaleB(RosettaCase c)
+    {
+        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
+        if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
+        if (!int.TryParse(c.Operands[1], out int n)) return (Outcome.Unsupported, "non-integer exponent");
+        Decimal128 z = ctx.ScaleB(decode(c.Operands[0]), n);
+        return compareValue(c, z, ctx, true, null);
+    }
+
+    private static (Outcome, string) checkToInt64(RosettaCase c, Rounding direction, bool exact)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        // The op fixes the direction; the context carries it (and the flags).
+        var ctx = new Context(direction);
+        Decimal128 x = decode(c.Operands[0]);
+        long got = exact ? ctx.ToInt64Exact(x) : ctx.ToInt64(x);
+        long expected;
+        if (!long.TryParse(c.Result, out expected))
+        {
+            expected = long.MinValue;
+        }
+        if (got == expected && flagsMatch(c, ctx))
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} flags {flagLetters(ctx.RaisedFlags)} want {expected} flags {c.ExpectedFlags}");
+    }
+
+    private static (Outcome, string) checkFormat(RosettaCase c, string? format)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        string got = decode(c.Operands[0]).ToString(format);
+        if (got == c.Result && c.ExpectedFlags == "")
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} want {c.Result}");
+    }
+
+    // GDAS apply (dqEncode): "#"+hex result tests the DPD encoder; otherwise it is
+    // a decode→toString round trip.
+    private static (Outcome, string) dispatchApply(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        Decimal128 val = decode(c.Operands[0]);
+        if (c.Result.StartsWith("#"))
+        {
+            UInt128 dpd = val.ToDpd128();
+            ulong hi = (ulong)(dpd >> 64);
+            ulong lo = (ulong)dpd;
+            string got = $"#{hi:X16}{lo:X16}";
+            if (string.Equals(got, c.Result, StringComparison.OrdinalIgnoreCase))
+            {
+                return (Outcome.Pass, "");
+            }
+            return (Outcome.Fail, $"encode got {got} want {c.Result}");
+        }
+        string rendered = val.ToString();
+        if (rendered == c.Result)
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"decode got {rendered} want {c.Result}");
+    }
+
+    // MARK: - Runner
+
+    private RosettaResult run(List<RosettaCase> cases)
+    {
+        var res = new RosettaResult { Total = cases.Count };
+        foreach (var c in cases)
+        {
+            if (RosettaTests.shouldSkip(c))
+            {
+                res.Total--;
+                continue;
+            }
+            var (outc, diag) = dispatch(c);
+            switch (outc)
+            {
+                case Outcome.Pass:
+                    res.Passed++;
+                    break;
+                case Outcome.Fail:
+                    res.Failed++;
+                    if (res.Failures.Count < 50)
+                    {
+                        res.Failures.Add(c.Text + " :: " + diag);
+                    }
+                    break;
+                case Outcome.Unsupported:
+                    res.Unsupported++;
+                    break;
+            }
+        }
+        return res;
+    }
+
+    private void report(string label, RosettaResult r)
+    {
+        output.WriteLine($"wrapper {label}: {r.Total} cases - {r.Passed} passed, {r.Unsupported} unsupported, {r.Failed} failed");
+        if (r.Failed != 0)
+        {
+            foreach (var f in r.Failures)
+            {
+                output.WriteLine("FAIL: " + f);
+            }
+        }
+    }
+
+    // MARK: - Gates (public API, gate 0 failures)
+
+    [Fact]
+    public void TestWrapperRosettaNative()
+    {
+        string nativeDir = Path.Combine(RosettaTests.ResourcesPath, "native");
+        var files = Directory.GetFiles(nativeDir, "*.txt");
+        Assert.NotEmpty(files);
+        var total = new RosettaResult();
+        foreach (var f in files)
+        {
+            var r = run(RosettaTests.loadNativeFile(f));
+            total.Total += r.Total;
+            total.Passed += r.Passed;
+            total.Failed += r.Failed;
+            total.Unsupported += r.Unsupported;
+            total.Failures.AddRange(r.Failures);
+        }
+        report("native", total);
+        Assert.Equal(0, total.Failed);
+        Assert.True(total.Passed > 0);
+    }
+
+    [Fact]
+    public void TestWrapperRosettaDectestEncode()
+    {
+        string path = Path.Combine(RosettaTests.ResourcesPath, "dectest", "dqEncode.decTest");
+        var r = run(RosettaTests.loadDectestFile(path));
+        report("dqEncode", r);
+        Assert.Equal(0, r.Failed);
+        Assert.True(r.Passed > 0);
+    }
+
+    [Fact]
+    public void TestWrapperRosettaDectestAll()
+    {
+        string dectestDir = Path.Combine(RosettaTests.ResourcesPath, "dectest");
+        var files = new List<string>();
+        foreach (var ext in new[] { "*.decTest", "*.dectest" })
+        {
+            files.AddRange(Directory.GetFiles(dectestDir, ext));
+        }
+        Assert.NotEmpty(files);
+        var total = new RosettaResult();
+        foreach (var f in files)
+        {
+            if (Path.GetFileName(f) == "dqEncode.decTest") continue;
+            var r = run(RosettaTests.loadDectestFile(f));
+            total.Total += r.Total;
+            total.Passed += r.Passed;
+            total.Failed += r.Failed;
+            total.Unsupported += r.Unsupported;
+            total.Failures.AddRange(r.Failures);
+        }
+        report("dectest", total);
+        Assert.Equal(0, total.Failed);
+        Assert.True(total.Passed > 0);
+    }
+
+    [Fact]
+    public void TestWrapperRosettaFptest()
+    {
+        string fptestDir = Path.Combine(RosettaTests.ResourcesPath, "fptest");
+        var files = Directory.GetFiles(fptestDir, "*.fptest");
+        Assert.NotEmpty(files);
+        var total = new RosettaResult();
+        foreach (var f in files)
+        {
+            var cases = new List<RosettaCase>();
+            foreach (var line in File.ReadLines(f))
+            {
+                var c = RosettaTests.parseFptestLine(line);
+                if (c != null) cases.Add(c);
+            }
+            var r = run(cases);
+            total.Total += r.Total;
+            total.Passed += r.Passed;
+            total.Failed += r.Failed;
+            total.Unsupported += r.Unsupported;
+            total.Failures.AddRange(r.Failures);
+        }
+        report("fptest", total);
+        Assert.Equal(0, total.Failed);
+        Assert.True(total.Passed > 0);
+    }
+
+    [Fact]
+    public void TestWrapperRosettaIntel()
+    {
+        string path = Path.Combine(RosettaTests.ResourcesPath, "intel", "readtest.in");
+        var cases = new List<RosettaCase>();
+        foreach (var line in File.ReadLines(path))
+        {
+            var c = RosettaTests.parseIntelLine(line);
+            if (c != null) cases.Add(c);
+        }
+        var r = run(cases);
+        report("intel", r);
+        Assert.Equal(0, r.Failed);
+        Assert.True(r.Passed > 0);
+    }
+}

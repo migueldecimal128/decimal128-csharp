@@ -55,7 +55,7 @@ public class RosettaTests
     // DECIMAL128_TEST_RESOURCES env override (used by CI / relocated checkouts),
     // else derive the repo root from this source file — the .NET analog of rust's
     // CARGO_MANIFEST_DIR (captured at compile time via [CallerFilePath]).
-    private static readonly string ResourcesPath = ResolveResourcesPath();
+    internal static readonly string ResourcesPath = ResolveResourcesPath();
 
     private static string ResolveResourcesPath([CallerFilePath] string thisFile = "")
     {
@@ -858,7 +858,7 @@ public class RosettaTests
         return c;
     }
 
-    private static List<RosettaCase> loadNativeFile(string path)
+    internal static List<RosettaCase> loadNativeFile(string path)
     {
         var list = new List<RosettaCase>();
         foreach (var line in File.ReadLines(path))
@@ -959,7 +959,7 @@ public class RosettaTests
 
     private const string roundingUnsupported = "UNSUPPORTED_ROUNDING";
 
-    private static List<RosettaCase> loadDectestFile(string path)
+    internal static List<RosettaCase> loadDectestFile(string path)
     {
         var list = new List<RosettaCase>();
         string rounding = "TIES_TO_EVEN";
@@ -990,7 +990,7 @@ public class RosettaTests
         return list;
     }
 
-    private static RosettaCase? parseFptestLine(string line)
+    internal static RosettaCase? parseFptestLine(string line)
     {
         string trimmed = line.Trim();
         if (trimmed.Length == 0 || trimmed.StartsWith("--")) return null;
@@ -1113,7 +1113,7 @@ public class RosettaTests
         return 2;
     }
 
-    private static RosettaCase? parseIntelLine(string line)
+    internal static RosettaCase? parseIntelLine(string line)
     {
         string trimmed = line.Trim();
         if (trimmed.Length == 0 || trimmed.StartsWith("--")) return null;
@@ -1438,7 +1438,7 @@ public class RosettaTests
         "bid128_rem 4 [397cdc9a254ff562,99bc2af7b316f57c] [268d807293a0dcac,afddbd631e831cbb] [a68c1d3c3991cbb19eee601c8bdcb12c] 00"
     };
 
-    private static bool shouldSkip(RosettaCase c)
+    internal static bool shouldSkip(RosettaCase c)
     {
         string trimmed = c.Text.Trim();
         if (c.Src == Source.Dectest)
