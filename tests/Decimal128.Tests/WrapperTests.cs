@@ -56,6 +56,80 @@ public class WrapperTests
         Assert.True(Decimal128.MinusZero.IsNegative);
         Assert.False(Decimal128.Infinity.IsFinite);
         Assert.Equal(IeeeClass.PositiveNormal, Decimal128.Parse("1.23").Class);
+
+        // isCanonical / isNormal / isSubnormal
+        Assert.True(Decimal128.Parse("1.23").IsCanonical);
+        Assert.True(Decimal128.NaN.IsCanonical);
+        Assert.True(Decimal128.Infinity.IsCanonical);
+
+        Assert.True(Decimal128.Parse("1.23").IsNormal);
+        Assert.False(Decimal128.Parse("1.23").IsSubnormal);
+
+        Decimal128 sub = Decimal128.Parse("1E-6150");
+        Assert.True(sub.IsSubnormal);
+        Assert.False(sub.IsNormal);
+
+        // Zero, NaN and infinities are neither normal nor subnormal.
+        Assert.False(Decimal128.Zero.IsNormal);
+        Assert.False(Decimal128.Zero.IsSubnormal);
+        Assert.False(Decimal128.NaN.IsNormal);
+        Assert.False(Decimal128.Infinity.IsSubnormal);
+    }
+
+    [Fact]
+    public void TestMinMaxFamily()
+    {
+        Decimal128 neg3 = Decimal128.Parse("-3");
+        Decimal128 pos2 = Decimal128.Parse("2");
+
+        Assert.Equal("-3", Decimal128.Minimum(neg3, pos2).ToString());
+        Assert.Equal("2", Decimal128.Maximum(neg3, pos2).ToString());
+
+        // Magnitude forms compare |x| vs |y|: |2| < |-3|.
+        Assert.Equal("2", Decimal128.MinimumMagnitude(neg3, pos2).ToString());
+        Assert.Equal("-3", Decimal128.MaximumMagnitude(neg3, pos2).ToString());
+
+        // "Number" forms ignore a quiet NaN operand in favor of the number.
+        Decimal128 nan = Decimal128.NaN;
+        Assert.Equal("2", Decimal128.MinimumNumber(nan, pos2).ToString());
+        Assert.Equal("2", Decimal128.MaximumNumber(nan, pos2).ToString());
+        Assert.Equal("-3", Decimal128.MinimumMagnitudeNumber(nan, neg3).ToString());
+        Assert.Equal("-3", Decimal128.MaximumMagnitudeNumber(nan, neg3).ToString());
+        Assert.True(Decimal128.MinimumNumber(nan, nan).IsNaN);
+
+        // Context "number" forms agree with the value-level forms.
+        Context ctx = new Context();
+        Assert.Equal("2", ctx.MinimumNumber(nan, pos2).ToString());
+        Assert.Equal("2", ctx.MaximumNumber(nan, pos2).ToString());
+        Assert.Equal("-3", ctx.MinimumMagnitudeNumber(nan, neg3).ToString());
+        Assert.Equal("-3", ctx.MaximumMagnitudeNumber(nan, neg3).ToString());
+    }
+
+    [Fact]
+    public void TestComparePartial()
+    {
+        Decimal128 two = Decimal128.Parse("2");
+        Decimal128 three = Decimal128.Parse("3");
+
+        Assert.Equal(DecimalComparison.Less, two.Compare(three));
+        Assert.Equal(DecimalComparison.Greater, three.Compare(two));
+        Assert.Equal(DecimalComparison.Equal, two.Compare(Decimal128.Parse("2.0")));
+        Assert.Equal(DecimalComparison.Unordered, two.Compare(Decimal128.NaN));
+        Assert.Equal(DecimalComparison.Unordered, Decimal128.NaN.Compare(two));
+    }
+
+    [Fact]
+    public void TestCopySign()
+    {
+        Decimal128 five = Decimal128.Parse("5");
+        Decimal128 negOne = Decimal128.Parse("-1");
+        Decimal128 posOne = Decimal128.Parse("1");
+
+        // Magnitude of the first operand, sign of the second.
+        Assert.Equal("-5", Decimal128.CopySign(five, negOne).ToString());
+        Assert.Equal("5", Decimal128.CopySign(five, posOne).ToString());
+        Assert.Equal("5", Decimal128.CopySign(Decimal128.Parse("-5"), posOne).ToString());
+        Assert.True(Decimal128.CopySign(Decimal128.Zero, negOne).IsNegative);
     }
 
     [Fact]

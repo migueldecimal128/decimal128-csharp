@@ -202,6 +202,28 @@ public class Context
         return new Decimal128(D128LogBScaleB.d128_logB_ctxnull(x.core, core));
     }
 
+    // --- minimum / maximum "number" forms (flag-raising on signaling NaN) ---
+
+    public Decimal128 MinimumNumber(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_minimumNumber_ctx(x.core, y.core, core));
+    }
+
+    public Decimal128 MaximumNumber(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_maximumNumber_ctx(x.core, y.core, core));
+    }
+
+    public Decimal128 MinimumMagnitudeNumber(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_minimumMagnitudeNumber_ctx(x.core, y.core, core));
+    }
+
+    public Decimal128 MaximumMagnitudeNumber(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_maximumMagnitudeNumber_ctx(x.core, y.core, core));
+    }
+
     // --- comparisons and conversions ---
 
     public DecimalComparison Compare(Decimal128 a, Decimal128 b)

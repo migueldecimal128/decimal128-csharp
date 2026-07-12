@@ -157,6 +157,24 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public bool IsNegative => d128.d128_isNegative(core);
 
     /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is canonical.
+    /// (All Decimal128 encodings produced by this library are canonical.)
+    /// </summary>
+    public bool IsCanonical => d128.d128_isCanonical(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is normal
+    /// (finite, non-zero, and with a magnitude at or above the smallest normal).
+    /// </summary>
+    public bool IsNormal => d128.d128_isNormal(core);
+
+    /// <summary>
+    /// Gets a value indicating whether this Decimal128 value is subnormal
+    /// (finite, non-zero, and with a magnitude below the smallest normal).
+    /// </summary>
+    public bool IsSubnormal => d128.d128_isSubnormal(core);
+
+    /// <summary>
     /// Gets the IEEE 754 class of this Decimal128 value.
     /// </summary>
     public IeeeClass Class => (IeeeClass)d128.d128_ieeeClass(core);
@@ -284,6 +302,15 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public bool LessOrEqual(Decimal128 other) => D128ArithCompare.d128_isLessEqual(core, other.core);
     public bool IsUnordered(Decimal128 other) => D128ArithCompare.d128_isUnordered(core, other.core);
 
+    /// <summary>IEEE 754-2019 compareQuiet: three-way partial comparison of this
+    /// value against <paramref name="other"/>. Returns Unordered when either
+    /// operand is NaN (a quiet NaN does not raise the invalid flag).</summary>
+    public DecimalComparison Compare(Decimal128 other)
+    {
+        // DecimalComparison values match the CMP754_* codes 1:1 (LT=0/EQ=1/GT=2/UNORDERED=3).
+        return (DecimalComparison)D128ArithCompare.d128_comparePartial(core, other.core);
+    }
+
     /// <summary>IEEE 754-2019 minimum(x, y): the lesser numeric value; on a
     /// numeric-value tie between distinct cohorts or signed zeros, totalOrder
     /// breaks the tie. NaN propagates.</summary>
@@ -293,6 +320,30 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// numeric-value tie between distinct cohorts or signed zeros, totalOrder
     /// breaks the tie. NaN propagates.</summary>
     public static Decimal128 Maximum(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_maximum(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 minimumMagnitude(x, y): the operand with the lesser
+    /// magnitude; on a magnitude tie, minimum(x, y) breaks the tie. NaN propagates.</summary>
+    public static Decimal128 MinimumMagnitude(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_minimumMagnitude(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 maximumMagnitude(x, y): the operand with the greater
+    /// magnitude; on a magnitude tie, maximum(x, y) breaks the tie. NaN propagates.</summary>
+    public static Decimal128 MaximumMagnitude(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_maximumMagnitude(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 minimumNumber(x, y): like minimum, but a quiet NaN
+    /// operand is ignored in favor of the numeric operand.</summary>
+    public static Decimal128 MinimumNumber(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_minimumNumber(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 maximumNumber(x, y): like maximum, but a quiet NaN
+    /// operand is ignored in favor of the numeric operand.</summary>
+    public static Decimal128 MaximumNumber(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_maximumNumber(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 minimumMagnitudeNumber(x, y): like minimumMagnitude,
+    /// but a quiet NaN operand is ignored in favor of the numeric operand.</summary>
+    public static Decimal128 MinimumMagnitudeNumber(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_minimumMagnitudeNumber(x.core, y.core));
+
+    /// <summary>IEEE 754-2019 maximumMagnitudeNumber(x, y): like maximumMagnitude,
+    /// but a quiet NaN operand is ignored in favor of the numeric operand.</summary>
+    public static Decimal128 MaximumMagnitudeNumber(Decimal128 x, Decimal128 y) => new Decimal128(D128MinMax.d128_maximumMagnitudeNumber(x.core, y.core));
 
     // MARK: - Total-Order Comparison
 
@@ -333,6 +384,11 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public Decimal128 Quo(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divide_tte(core, other.core));
     public Decimal128 Neg() => new Decimal128(d128.d128_negate(core));
     public Decimal128 Abs() => new Decimal128(d128.d128_abs(core));
+
+    /// <summary>IEEE 754-2019 copySign: returns a value with the magnitude of
+    /// <paramref name="value"/> and the sign of <paramref name="sign"/>.
+    /// (Matches <c>IFloatingPointIeee754&lt;T&gt;.CopySign</c>.)</summary>
+    public static Decimal128 CopySign(Decimal128 value, Decimal128 sign) => new Decimal128(d128.d128_copySign(value.core, sign.core));
     public Decimal128 Sqrt() => new Decimal128(D128Sqrt.d128_sqrt_tte(core));
     public Decimal128 Square() => new Decimal128(D128ArithMul.d128_square_tte(core));
     public Decimal128 AddProduct(Decimal128 a, Decimal128 b) => new Decimal128(D128ArithFma.d128_fma_tte(a.core, b.core, core));
