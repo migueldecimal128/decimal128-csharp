@@ -4,12 +4,10 @@
 // exact: the resulting d128 must be bitwise-equal to the same value built from
 // the Core factories. There is no decimal64 ENCODER (decode-only scope), so each
 // hand case pairs a 64-bit BID pattern with its expected d128 rather than
-// round-tripping. The Intel oracle checks the reference bid64_to_bid128 vectors.
+// round-tripping. (The reference bid64_to_bid128 Intel oracle vectors are covered
+// by the shared native rosetta corpus from_bid64.txt.)
 
-using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Runtime.CompilerServices;
 using Xunit;
 using Decimal128.Internal;
 using static Decimal128.Internal.BidSerde;
@@ -73,69 +71,5 @@ public class Bid64Tests
                 Assert.Equal(d128.d128_qExp(tc.Expected), d128.d128_qExp(decoded));
             }
         }
-    }
-
-    // bid64_to_bid128 operands whose expected result left-justifies the NaN payload
-    // (a suspected libbid bug: convertFormat multiplies the payload by 10^18 when
-    // widening). We preserve the raw payload per the codebase's BID convention.
-    private static readonly HashSet<string> Bid64SkipCases = new()
-    {
-        "[7c00000000000001]",
-        "[7c00000100000000]",
-        "[7c00003b9aca0000]",
-        "[7cf0000000000001]",
-        "[fc00000000000001]",
-        "[fc00000100000000]",
-        "[fcf0000000000001]",
-    };
-
-    [Fact]
-    public void Bid64ToBid128_IntelOracle()
-    {
-        string path = Path.Combine(ResolveResourcesPath(), "intel", "readtest.in");
-        int checkedCount = 0;
-        foreach (string raw in File.ReadLines(path))
-        {
-            string line = raw;
-            int dash = line.IndexOf("--", StringComparison.Ordinal);
-            if (dash >= 0) line = line.Substring(0, dash);
-            line = line.Trim();
-            if (line.Length == 0) continue;
-
-            string[] tok = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length < 5 || tok[0] != "bid64_to_bid128") continue;
-
-            string opHex = tok[2];
-            string resHex = tok[3];
-            int flagRegister = Convert.ToInt32(tok[4], 16);
-
-            // (1) convertFormat signaled (sNaN -> qNaN + invalid): raw decode differs.
-            if (flagRegister != 0) continue;
-            // (2) libbid NaN-payload left-justify bug: preserve raw payload instead.
-            if (Bid64SkipCases.Contains(opHex)) continue;
-
-            var (bid64, ok1) = bid64ParseIntelHex(opHex);
-            if (!ok1) continue;
-            var (expectedBits, ok2) = bid128ParseIntelHex(resHex);
-            if (!ok2) continue;
-
-            d128 expected = d128_from_bid128(expectedBits);
-            d128 decoded = d128_from_bid64(bid64);
-            Assert.True(d128.d128_bitwiseEQ(decoded, expected), $"bid64_to_bid128 mismatch:\n  {line}");
-            checkedCount++;
-        }
-        // 173 bid64_to_bid128 lines minus 14 sNaN (flag 01) minus 7 skipCases
-        // leaves 152 exact widening vectors. Guard against silently checking none.
-        Assert.True(checkedCount >= 150, $"expected ~152 bid64_to_bid128 vectors, only checked {checkedCount}");
-    }
-
-    // Resolve <repo>/resources/rosetta the same way RosettaTests does: honor the
-    // DECIMAL128_TEST_RESOURCES override, else derive from this source file path.
-    private static string ResolveResourcesPath([CallerFilePath] string thisFile = "")
-    {
-        string? env = Environment.GetEnvironmentVariable("DECIMAL128_TEST_RESOURCES");
-        if (!string.IsNullOrEmpty(env)) return env;
-        string testsDir = Path.GetDirectoryName(thisFile)!;
-        return Path.GetFullPath(Path.Combine(testsDir, "..", "..", "resources", "rosetta"));
     }
 }
