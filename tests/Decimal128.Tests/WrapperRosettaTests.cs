@@ -646,8 +646,41 @@ public class WrapperRosettaTests
         if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
         Decimal128 x = decode(c.Operands[0]);
         Decimal128 y = decode(c.Operands[1]);
+
+        // (1) derived = boolean reduced from the three-way public compare. This call
+        // is ALSO the flag source: quiet raises invalid on sNaN, signaling on any
+        // NaN, accumulated into ctx (the surface the corpus flags are pinned to).
         DecimalComparison cmp = signaling ? ctx.CompareSignaling(x, y) : ctx.Compare(x, y);
-        bool got = predicateBool(cmp, c.Operation);
+        bool derived = predicateBool(cmp, c.Operation);
+
+        // (2) actual = the REAL public wrapper predicate method for this op. Quiet
+        // predicates live on the value type (flag-free — they do not touch ctx);
+        // signaling predicates live on the Context receiver and raise into the SAME
+        // ctx (invalid is idempotent, so re-raising after CompareSignaling is fine).
+        bool? actualOpt = predicateActual(c.Operation, x, y, ctx);
+        if (actualOpt == null)
+        {
+            // No mapped wrapper method (e.g. the *Signaling variants absent from the
+            // corpus) — fall back to derived-only validation.
+            return validatePred(c, ctx, derived);
+        }
+        bool actual = actualOpt.Value;
+
+        // Cross-check: the real method MUST agree with the three-way reduction.
+        if (actual != derived)
+        {
+            return (Outcome.Fail,
+                $"pred {c.Operation}: wrapper method returned {(actual ? "1" : "0")} but three-way "
+                + $"reduction derived {(derived ? "1" : "0")} (MISMATCH); case: {c.Text}");
+        }
+
+        // Method agrees with derived — validate it against the corpus + flags exactly
+        // as before, feeding the real method's result.
+        return validatePred(c, ctx, actual);
+    }
+
+    private static (Outcome, string) validatePred(RosettaCase c, Context ctx, bool got)
+    {
         bool valueOK = (got ? "1" : "0") == c.Result;
         bool flagsOK = flagsMatch(c, ctx);
         if (valueOK && flagsOK)
@@ -656,6 +689,38 @@ public class WrapperRosettaTests
         }
         return (Outcome.Fail, $"pred got {(got ? "1" : "0")} want {c.Result} " + (valueOK ? "(ok)" : "(MISMATCH)")
             + $"; flags got {flagLetters(ctx.RaisedFlags)} want {c.ExpectedFlags} " + (flagsOK ? "(ok)" : "(MISMATCH)"));
+    }
+
+    // Invoke the actual public wrapper predicate method for the op. Returns null for
+    // ops with no mapped wrapper surface (the *Signaling variants not in the corpus).
+    private static bool? predicateActual(string op, Decimal128 x, Decimal128 y, Context ctx)
+    {
+        switch (op)
+        {
+            // Quiet — on the value type (flag-free).
+            case "d128_isEqual_ctx": return x.Equal(y);
+            case "d128_isNotEqual_ctx": return x.NotEqual(y);
+            case "d128_isLess_ctx": return x.Less(y);
+            case "d128_isLessEqual_ctx": return x.LessOrEqual(y);
+            case "d128_isGreater_ctx": return x.Greater(y);
+            case "d128_isGreaterEqual_ctx": return x.GreaterOrEqual(y);
+            case "d128_isUnordered_ctx": return x.IsUnordered(y);
+            case "d128_isNotGreater_ctx": return x.NotGreater(y);
+            case "d128_isNotLess_ctx": return x.NotLess(y);
+            case "d128_isOrdered_ctx": return x.IsOrdered(y);
+            case "d128_isGreaterUnordered_ctx": return x.GreaterUnordered(y);
+            case "d128_isLessUnordered_ctx": return x.LessUnordered(y);
+            // Signaling — on the Context receiver (raises into ctx).
+            case "d128_isLessSignaling_ctx": return ctx.LessSignaling(x, y);
+            case "d128_isLessEqualSignaling_ctx": return ctx.LessOrEqualSignaling(x, y);
+            case "d128_isGreaterSignaling_ctx": return ctx.GreaterSignaling(x, y);
+            case "d128_isGreaterEqualSignaling_ctx": return ctx.GreaterOrEqualSignaling(x, y);
+            case "d128_isNotGreaterSignaling_ctx": return ctx.NotGreaterSignaling(x, y);
+            case "d128_isNotLessSignaling_ctx": return ctx.NotLessSignaling(x, y);
+            case "d128_isGreaterUnorderedSignaling_ctx": return ctx.GreaterUnorderedSignaling(x, y);
+            case "d128_isLessUnorderedSignaling_ctx": return ctx.LessUnorderedSignaling(x, y);
+            default: return null;
+        }
     }
 
     private static bool predicateBool(DecimalComparison cmp, string op)
