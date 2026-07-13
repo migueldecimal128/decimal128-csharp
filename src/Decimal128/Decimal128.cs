@@ -304,6 +304,11 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public bool Greater(Decimal128 other) => D128ArithCompare.d128_isGreater(core, other.core);
     public bool GreaterOrEqual(Decimal128 other) => D128ArithCompare.d128_isGreaterEqual(core, other.core);
     public bool IsUnordered(Decimal128 other) => D128ArithCompare.d128_isUnordered(core, other.core);
+    public bool NotGreater(Decimal128 other) => D128ArithCompare.d128_isNotGreater(core, other.core);
+    public bool NotLess(Decimal128 other) => D128ArithCompare.d128_isNotLess(core, other.core);
+    public bool IsOrdered(Decimal128 other) => D128ArithCompare.d128_isOrdered(core, other.core);
+    public bool GreaterUnordered(Decimal128 other) => D128ArithCompare.d128_isGreaterUnordered(core, other.core);
+    public bool LessUnordered(Decimal128 other) => D128ArithCompare.d128_isLessUnordered(core, other.core);
 
     /// <summary>IEEE 754-2019 compareQuiet: three-way partial comparison of this
     /// value against <paramref name="other"/>. Returns Unordered when either

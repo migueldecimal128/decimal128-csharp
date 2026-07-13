@@ -238,6 +238,19 @@ public class Context
         return comparisonFromCode(code);
     }
 
+    public bool EqualSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isEqualSignaling_ctx(a.core, b.core, core);
+    public bool NotEqualSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isNotEqualSignaling_ctx(a.core, b.core, core);
+    public bool LessSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isLessSignaling_ctx(a.core, b.core, core);
+    public bool LessOrEqualSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isLessEqualSignaling_ctx(a.core, b.core, core);
+    public bool GreaterSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isGreaterSignaling_ctx(a.core, b.core, core);
+    public bool GreaterOrEqualSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isGreaterEqualSignaling_ctx(a.core, b.core, core);
+    public bool IsUnorderedSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isUnorderedSignaling_ctx(a.core, b.core, core);
+    public bool NotGreaterSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isNotGreaterSignaling_ctx(a.core, b.core, core);
+    public bool NotLessSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isNotLessSignaling_ctx(a.core, b.core, core);
+    public bool IsOrderedSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isOrderedSignaling_ctx(a.core, b.core, core);
+    public bool GreaterUnorderedSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isGreaterUnorderedSignaling_ctx(a.core, b.core, core);
+    public bool LessUnorderedSignaling(Decimal128 a, Decimal128 b) => D128ArithCompare.d128_isLessUnorderedSignaling_ctx(a.core, b.core, core);
+
     private static DecimalComparison comparisonFromCode(int code)
     {
         // DecimalComparison values match the CMP754_* codes 1:1 (LT=0/EQ=1/GT=2/UNORDERED=3).

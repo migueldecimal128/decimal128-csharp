@@ -281,6 +281,45 @@ public class WrapperTests
         Assert.Equal(DecimalFlags.DivisionByZero, ctx.RaisedFlags);
     }
 
+    [Fact]
+    public void TestCompareFamily()
+    {
+        Decimal128 two = Decimal128.Parse("2");
+        Decimal128 three = Decimal128.Parse("3");
+        Decimal128 nan = Decimal128.NaN;
+
+        // Quiet composite predicates.
+        Assert.True(two.NotGreater(three));
+        Assert.False(three.NotGreater(two));
+        Assert.True(two.NotGreater(nan));      // unordered => not greater
+
+        Assert.True(three.NotLess(two));
+        Assert.False(two.NotLess(three));
+        Assert.True(two.NotLess(nan));         // unordered => not less
+
+        Assert.True(two.IsOrdered(three));
+        Assert.False(two.IsOrdered(nan));
+
+        Assert.True(three.GreaterUnordered(two));
+        Assert.False(two.GreaterUnordered(three));
+        Assert.True(two.GreaterUnordered(nan));   // unordered counts
+
+        Assert.True(two.LessUnordered(three));
+        Assert.False(three.LessUnordered(two));
+        Assert.True(two.LessUnordered(nan));      // unordered counts
+
+        // Signaling predicates on Context.
+        Context ctx = new Context();
+        Assert.True(ctx.GreaterSignaling(three, two));
+        Assert.False(ctx.GreaterSignaling(two, three));
+
+        // Signaling comparison with a NaN operand raises invalid-operation.
+        ctx.ClearFlags();
+        bool eq = ctx.EqualSignaling(two, Decimal128.NaN);
+        Assert.False(eq);
+        Assert.True((ctx.RaisedFlags & DecimalFlags.InvalidOperation) != 0);
+    }
+
     private static readonly Rounding[] AllDirections =
     {
         Rounding.TiesToEven, Rounding.TiesToAway, Rounding.TowardZero,
