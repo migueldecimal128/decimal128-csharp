@@ -16,7 +16,7 @@ namespace Decimal128.Internal;
 
 internal static class D38Finalize
 {
-    public static D38 finalize38_128(bool sign, int qExp, U128 u128, Residue residue)
+    public static D38 d38_finalize_128(bool sign, int qExp, U128 u128, Residue residue)
     {
         if (cmp_int_128x128_pow10(u128.dw0, u128.dw1, 38) < 0)
         {
@@ -40,24 +40,24 @@ internal static class D38Finalize
         // u128 >= POW10_38: scale down by 10, merging residues.
         quot128Residue qr = div1e1_q128res_128_magic(u128.dw0, u128.dw1);
         Residue totalResidue = residueMerge(qr.residue, residue);
-        return scaleDownTailD38(sign, qExp + 1, qr.quotDw0, qr.quotDw1, totalResidue);
+        return d38_scaleDownTail(sign, qExp + 1, qr.quotDw0, qr.quotDw1, totalResidue);
     }
 
-    public static D38 finalize38_256(bool sign, int qExp, U256 u256, Residue residue)
+    public static D38 d38_finalize_256(bool sign, int qExp, U256 u256, Residue residue)
     {
         if (u256.dw2 == 0 && u256.dw3 == 0)
         {
-            return finalize38_128(sign, qExp, U128.fromLoHi_128_64x64(u256.dw0, u256.dw1), residue);
+            return d38_finalize_128(sign, qExp, U128.fromLoHi_128_64x64(u256.dw0, u256.dw1), residue);
         }
         int digitLen = digitLen_int_256(u256.dw0, u256.dw1, u256.dw2, u256.dw3);
         int qDelta = digitLen - 38;
         verify("", qDelta > 0);
         quot128Residue qr = div_256_pow10_q128res(u256, qDelta);
         Residue totalResidue = residueMerge(qr.residue, residue);
-        return scaleDownTailD38(sign, qExp + qDelta, qr.quotDw0, qr.quotDw1, totalResidue);
+        return d38_scaleDownTail(sign, qExp + qDelta, qr.quotDw0, qr.quotDw1, totalResidue);
     }
 
-    private static D38 scaleDownTailD38(bool sign, int qExp, long u128Dw0, long u128Dw1, Residue residue)
+    private static D38 d38_scaleDownTail(bool sign, int qExp, long u128Dw0, long u128Dw1, Residue residue)
     {
         long roundUp = 0;
         if (residue == Residue.GT_HALF || (residue == Residue.HALF && (u128Dw0 & 1) != 0))

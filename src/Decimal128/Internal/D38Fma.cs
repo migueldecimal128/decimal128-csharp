@@ -29,15 +29,15 @@ internal static class D38Fma
         int prodQ = d38_qExp(x) + d38_qExp(y);
         if (d38_isZero(c))
         {
-            return finalize38_256(prodSign, prodQ, prod, Residue.EXACT);
+            return d38_finalize_256(prodSign, prodQ, prod, Residue.EXACT);
         }
-        return addWide38(prodSign, prodQ, prod, d38_signFlag(c), d38_qExp(c),
+        return d38_addWide(prodSign, prodQ, prod, d38_signFlag(c), d38_qExp(c),
                          new U256(c.coeffLo64, c.coeffHi64, 0, 0));
     }
 
     // Adds two wide signed values (sign, qExp, <=77-digit U256 coeff), rounding the
     // sum to a 38-digit D38 (round-half-even). Shared by FMA and exp range reduction.
-    public static D38 addWide38(
+    public static D38 d38_addWide(
         bool prodSign, int prodQ, U256 prodCoeff,
         bool cSign, int cQ, U256 cCoeff)
     {
@@ -56,12 +56,12 @@ internal static class D38Fma
         }
         if (mSign == nSign)
         {
-            return addWide38LikeSign(mSign, mQ, mCoeff, nQ, nCoeff);
+            return d38_addWideLikeSign(mSign, mQ, mCoeff, nQ, nCoeff);
         }
-        return addWide38UnlikeSign(mSign, mQ, mCoeff, nSign, nQ, nCoeff);
+        return d38_addWideUnlikeSign(mSign, mQ, mCoeff, nSign, nQ, nCoeff);
     }
 
-    private static D38 addWide38LikeSign(bool sign, int mQ, U256 mCoeff, int nQ, U256 nCoeff)
+    private static D38 d38_addWideLikeSign(bool sign, int mQ, U256 mCoeff, int nQ, U256 nCoeff)
     {
         int qDelta = mQ - nQ;
         verify("", qDelta >= 0);
@@ -77,10 +77,10 @@ internal static class D38Fma
         var qr = div_256_pow10_checked_q256res(nCoeff, gap);
         U256 nAligned = new U256(qr.quotDw0, qr.quotDw1, qr.quotDw2, qr.quotDw3);
         U256 coeffSum = add_256_256x256(mAligned.dw0, mAligned.dw1, mAligned.dw2, mAligned.dw3, nAligned.dw0, nAligned.dw1, nAligned.dw2, nAligned.dw3);
-        return finalize38_256(sign, qAlign, coeffSum, qr.residue);
+        return d38_finalize_256(sign, qAlign, coeffSum, qr.residue);
     }
 
-    private static D38 addWide38UnlikeSign(
+    private static D38 d38_addWideUnlikeSign(
         bool mSign, int mQ, U256 mCoeff,
         bool nSign, int nQ, U256 nCoeff)
     {
@@ -110,16 +110,16 @@ internal static class D38Fma
         if (ds.swap)
         {
             // |n| > |m|: result takes n's sign; m was exact, no inversion.
-            return finalize38_256(nSign, qAlign, diff, residue);
+            return d38_finalize_256(nSign, qAlign, diff, residue);
         }
         // |m| >= |n|: result takes m's sign; a non-exact n-residue means diff is one
         // ULP too large by a sub-ULP amount -> decrement and invert the residue.
         if (residue == Residue.EXACT)
         {
-            return finalize38_256(mSign, qAlign, diff, Residue.EXACT);
+            return d38_finalize_256(mSign, qAlign, diff, Residue.EXACT);
         }
         U256 one = U256.one();
         U256 dec = sub_256_256x256(diff.dw0, diff.dw1, diff.dw2, diff.dw3, one.dw0, one.dw1, one.dw2, one.dw3);
-        return finalize38_256(mSign, qAlign, dec, residueSubtractionInverse(residue));
+        return d38_finalize_256(mSign, qAlign, dec, residueSubtractionInverse(residue));
     }
 }

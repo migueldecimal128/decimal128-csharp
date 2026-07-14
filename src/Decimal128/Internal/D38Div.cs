@@ -33,6 +33,6 @@ internal static class D38Div
 
         // x/y = quotient * 10^(qExp(x) - qExp(y) - numeratorScale).
         int qExp = d38_qExp(x) - d38_qExp(y) - numeratorScale;
-        return finalize38_256(zSign, qExp, quot, residue);
+        return d38_finalize_256(zSign, qExp, quot, residue);
     }
 }

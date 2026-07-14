@@ -67,7 +67,7 @@ internal static class D128Log
     private static d128 logImplFNZ(d128 x, bool isLog10, Round rounding, context? ctxnull)
     {
         D38 xd = new D38(false, d128.d128_qExp(x), x.ubdLo64, d128.d128_hi49(x));
-        D38 r = logMagnitudeD38(xd, isLog10);
+        D38 r = d38_logMagnitude(xd, isLog10);
 
         d128 result = finalize_128_ctxnull(d38_signFlag(r), d38_qExp(r), d38_u128(r), Residue.EXACT, rounding, ctxnull);
 
@@ -85,7 +85,7 @@ internal static class D128Log
 
     /// The 38-digit ln / log10 of a positive finite-nonzero value, before lowering
     /// to D128. `pow` consumes this directly. `xd` is the sign-stripped operand.
-    public static D38 logMagnitudeD38(D38 xd, bool isLog10)
+    public static D38 d38_logMagnitude(D38 xd, bool isLog10)
     {
         int eExp = d38_sciExp(xd);
         int k = extractKMostSigDigitRounded(xd);
@@ -96,7 +96,7 @@ internal static class D128Log
 
         D38 zArg = d38_subtract(cPrime, D38_ONE);
         int sqrtCount = 0;
-        while (cmpMagD38(zArg, Z_THRESHOLD) >= 0)
+        while (d38_cmpMag(zArg, Z_THRESHOLD) >= 0)
         {
             cPrime = d38_sqrt(cPrime);
             zArg = d38_subtract(cPrime, D38_ONE);
@@ -104,7 +104,7 @@ internal static class D128Log
         }
 
         D38[] pWeights = isLog10 ? padeLog10PWeights : padeLnPWeights;
-        D38 r = padeEval(zArg, pWeights, padeLogQWeights);
+        D38 r = d38_padeEval(zArg, pWeights, padeLogQWeights);
         r = d38_multiply(r, zArg);                        // log(c'^(1/2^N)) ~ z*P(z)/Q(z)
         D38 twoPowN = d38_fromInt32(1 << sqrtCount);      // 2^N
         D38 eVal = d38_fromInt32(eExp);
@@ -126,7 +126,7 @@ internal static class D128Log
 
     /// [9,9] Padé: P(z)/Q(z) via Horner with fused multiply-adds. Shared by
     /// ln/log10 and exp/exp10.
-    public static D38 padeEval(D38 zArg, D38[] P, D38[] Q)
+    public static D38 d38_padeEval(D38 zArg, D38[] P, D38[] Q)
     {
         D38 pAcc = P[P.Length - 1];
         for (int i = P.Length - 2; i >= 0; i--) { pAcc = d38_fma(pAcc, zArg, P[i]); }

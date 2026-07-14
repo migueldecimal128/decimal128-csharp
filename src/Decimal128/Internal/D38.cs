@@ -42,14 +42,14 @@ internal readonly struct D38
         bool zSign = d38_signFlag(x) != d38_signFlag(y);
         int zExp = d38_qExp(x) + d38_qExp(y);
         U256 u256 = mul_256_128x128(x.coeffLo64, x.coeffHi64, y.coeffLo64, y.coeffHi64);
-        return finalize38_256(zSign, zExp, u256, Residue.EXACT);
+        return d38_finalize_256(zSign, zExp, u256, Residue.EXACT);
     }
 
     public static D38 d38_square(D38 x)
     {
         int zExp = d38_qExp(x) + d38_qExp(x);
         U256 u256 = mul_256_128x128(x.coeffLo64, x.coeffHi64, x.coeffLo64, x.coeffHi64);
-        return finalize38_256(false, zExp, u256, Residue.EXACT);
+        return d38_finalize_256(false, zExp, u256, Residue.EXACT);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -21,6 +21,6 @@ internal static class D38Sqrt
 
         // Shared exact-integer floor-root core; D38 finalizes at 38 digits.
         sqrtFloor f = sqrtFloorScaled(d38_u128(x), d38_qExp(x), d38_digitLen(x));
-        return finalize38_256(false, f.resultQExp, f.s, f.residue);
+        return d38_finalize_256(false, f.resultQExp, f.s, f.residue);
     }
 }

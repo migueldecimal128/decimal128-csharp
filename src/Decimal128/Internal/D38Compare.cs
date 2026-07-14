@@ -8,7 +8,7 @@ namespace Decimal128.Internal;
 
 internal static class D38Compare
 {
-    public static int cmpMagD38(D38 x, D38 y)
+    public static int d38_cmpMag(D38 x, D38 y)
     {
         int qDelta = d38_qExp(x) - d38_qExp(y);
         if (qDelta == 0)

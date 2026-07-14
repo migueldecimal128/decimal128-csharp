@@ -133,9 +133,9 @@ internal static class D128Pow
         D38 yd = new D38(d128.d128_signFlag(y), d128.d128_qExp(y), y.ubdLo64, d128.d128_hi49(y));
 
         // x^y = exp10(y * log10(x)), full 38-digit precision through the product.
-        D38 log10X = logMagnitudeD38(xd, true);
+        D38 log10X = d38_logMagnitude(xd, true);
         D38 yLog10X = d38_multiply(yd, log10X);
-        d128 result = exp10FromD38(yLog10X, rounding, ctxnull);
+        d128 result = d128_exp10_from_d38(yLog10X, rounding, ctxnull);
 
         // GDAS preferred exponent floor(y*Q(x)) (only for a finite-nonzero result).
         if (d128.d128_isFNZ(result))

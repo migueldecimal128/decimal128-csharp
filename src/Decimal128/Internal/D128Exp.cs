@@ -78,14 +78,14 @@ internal static class D128Exp
             U256 nLn10 = mul_256_256x256(
                 LN10_50_COEFF.dw0, LN10_50_COEFF.dw1, LN10_50_COEFF.dw2, LN10_50_COEFF.dw3,
                 nMag, 0, 0, 0);
-            r = addWide38(
+            r = d38_addWide(
                 d38_signFlag(xd), d38_qExp(xd), new U256(xd.coeffLo64, xd.coeffHi64, 0, 0),
                 n > 0, LN10_50_QEXP, nLn10);                  // op2 = -(n*ln10)
         }
 
         // exp(r) = exp(r/8)^8 — three squarings.
         D38 rPrime = d38_divide(r, D38_EIGHT);
-        D38 e = padeEval(rPrime, padeExpPWeights, padeExpQWeights);
+        D38 e = d38_padeEval(rPrime, padeExpPWeights, padeExpQWeights);
         e = d38_square(e); e = d38_square(e); e = d38_square(e);
 
         d128 result = finalize_128_ctxnull(false, d38_qExp(e) + n, d38_u128(e), Residue.EXACT, rounding, ctxnull);
@@ -95,12 +95,12 @@ internal static class D128Exp
     private static d128 exp10ImplFNZ(d128 x, Round rounding, context? ctxnull)
     {
         D38 xd = new D38(d128.d128_signFlag(x), d128.d128_qExp(x), x.ubdLo64, d128.d128_hi49(x));
-        return exp10FromD38(xd, rounding, ctxnull);
+        return d128_exp10_from_d38(xd, rounding, ctxnull);
     }
 
     /// 10^xd for a 38-digit argument, lowered to D128 with the caller's rounding.
     /// `pow` feeds the full-precision `y * log10(x)` product directly (rounded once).
-    public static d128 exp10FromD38(D38 xd, Round rounding, context? ctxnull)
+    public static d128 d128_exp10_from_d38(D38 xd, Round rounding, context? ctxnull)
     {
         // Exact fast path: 10^(integer) is exact.
         long l = d38_toLongOrMin(xd);
@@ -125,7 +125,7 @@ internal static class D128Exp
 
         // 10^r = 10^(r/8)^8 — three squarings.
         D38 rPrime = d38_divide(r, D38_EIGHT);
-        D38 z = padeEval(rPrime, padeExp10PWeights, padeExp10QWeights);
+        D38 z = d38_padeEval(rPrime, padeExp10PWeights, padeExp10QWeights);
         z = d38_square(z); z = d38_square(z); z = d38_square(z);
 
         d128 result = finalize_128_ctxnull(false, d38_qExp(z) + n, d38_u128(z), Residue.EXACT, rounding, ctxnull);
