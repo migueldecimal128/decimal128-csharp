@@ -111,7 +111,7 @@ public class RosettaTests
         {
             if (s[0] == '#')
             {
-                var (u, ok) = DpdSerde.dpd128ParseDecTestHex(s);
+                var (u, ok) = SerdeHexParse.dpd128ParseDecTestHex(s);
                 if (ok)
                 {
                     return DpdSerde.d128_from_dpd128(u);
@@ -119,7 +119,7 @@ public class RosettaTests
             }
             else if (s[0] == '[')
             {
-                var (u, ok) = BidSerde.bid128ParseIntelHex(s);
+                var (u, ok) = SerdeHexParse.bid128ParseIntelHex(s);
                 if (ok)
                 {
                     return BidSerde.d128_from_bid128(u);

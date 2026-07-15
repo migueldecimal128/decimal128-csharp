@@ -65,7 +65,7 @@ public class WrapperRosettaTests
             {
                 // dectest "#"+DPD-hex: parse the exact 32-hex pattern with the
                 // shared reader, then decode through the public DPD constructor.
-                var (u, ok) = DpdSerde.dpd128ParseDecTestHex(s);
+                var (u, ok) = SerdeHexParse.dpd128ParseDecTestHex(s);
                 if (ok)
                 {
                     return Decimal128.FromDpd128(u.Value);
@@ -73,7 +73,7 @@ public class WrapperRosettaTests
             }
             else if (s[0] == '[')
             {
-                var (u, ok) = BidSerde.bid128ParseIntelHex(s);
+                var (u, ok) = SerdeHexParse.bid128ParseIntelHex(s);
                 if (ok)
                 {
                     return Decimal128.FromBid128(u.Value);

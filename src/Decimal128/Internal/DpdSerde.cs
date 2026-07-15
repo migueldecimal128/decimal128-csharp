@@ -408,26 +408,4 @@ internal static class DpdSerde
     // unsigned seam of d128_from_dpd128 / d128_from_bid64); dpd64Decode is long.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_from_dpd64(ulong dpd64) => dpd64Decode(unchecked((long)dpd64));
-
-    // dpd128ParseDecTestHex parses an IBM dectest "#" + 32-hex-digit DPD pattern.
-    public static (U128, bool) dpd128ParseDecTestHex(string s)
-    {
-        if (s.Length != 33)
-        {
-            return (default, false);
-        }
-        if (s[0] != '#')
-        {
-            return (default, false);
-        }
-        if (!BidSerde.parseHex16(s, 1, out long hi))
-        {
-            return (default, false);
-        }
-        if (!BidSerde.parseHex16(s, 17, out long lo))
-        {
-            return (default, false);
-        }
-        return (U128.fromLoHi_128_64x64(lo, hi), true);
-    }
 }
