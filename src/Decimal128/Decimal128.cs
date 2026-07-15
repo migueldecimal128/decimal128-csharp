@@ -105,6 +105,16 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public static Decimal128 MinusZero => new Decimal128(d128.d128_zero(true, 0));
 
     /// <summary>
+    /// The value one, with a quantum exponent of 0.
+    /// </summary>
+    public static Decimal128 One => new Decimal128(d128.d128_fromInt64(1));
+
+    /// <summary>
+    /// The value ten, with a quantum exponent of 0.
+    /// </summary>
+    public static Decimal128 Ten => new Decimal128(d128.d128_fromInt64(10));
+
+    /// <summary>
     /// A quiet NaN with no payload.
     /// </summary>
     public static Decimal128 NaN => new Decimal128(d128.D128_QNAN0);

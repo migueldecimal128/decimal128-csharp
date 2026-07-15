@@ -57,6 +57,41 @@ public static class RoundingExtensions
         return new Decimal128(D128ToIntegral.d128_roundToIntegral_rnd(x.core, r.Core()));
     }
 
+    /// <summary>
+    /// Converts x to a signed 64-bit integer, rounding in this direction. Quiet:
+    /// out-of-range or non-finite input clamps/returns per the core contract without
+    /// raising any flag. Use <see cref="Context.ToInt64"/> to observe inexact/invalid.
+    /// </summary>
+    public static long ToInt64(this Rounding r, Decimal128 x)
+    {
+        return r switch
+        {
+            Rounding.TiesToEven => D128ToIntegral.d128_toInt64TiesToEven_ctxnull(x.core, null),
+            Rounding.TiesToAway => D128ToIntegral.d128_toInt64TiesToAway_ctxnull(x.core, null),
+            Rounding.TowardZero => D128ToIntegral.d128_toInt64TowardZero_ctxnull(x.core, null),
+            Rounding.TowardPositive => D128ToIntegral.d128_toInt64TowardPositive_ctxnull(x.core, null),
+            _ => D128ToIntegral.d128_toInt64TowardNegative_ctxnull(x.core, null)
+        };
+    }
+
+    /// <summary>
+    /// Like <see cref="ToInt64"/>, but the signaling form (IEEE convertToIntegerExact*):
+    /// still flag-free here because there is no context sink, but it selects the
+    /// inexact-signaling core entry. Use <see cref="Context.ToInt64Exact"/> to capture
+    /// the raised inexact flag.
+    /// </summary>
+    public static long ToInt64SignalingInexact(this Rounding r, Decimal128 x)
+    {
+        return r switch
+        {
+            Rounding.TiesToEven => D128ToIntegral.d128_toInt64TiesToEvenSignalInexact_ctxnull(x.core, null),
+            Rounding.TiesToAway => D128ToIntegral.d128_toInt64TiesToAwaySignalInexact_ctxnull(x.core, null),
+            Rounding.TowardZero => D128ToIntegral.d128_toInt64TowardZeroSignalInexact_ctxnull(x.core, null),
+            Rounding.TowardPositive => D128ToIntegral.d128_toInt64TowardPositiveSignalInexact_ctxnull(x.core, null),
+            _ => D128ToIntegral.d128_toInt64TowardNegativeSignalInexact_ctxnull(x.core, null)
+        };
+    }
+
     // MARK: - Math family on the rounding direction (flag-free)
 
     /// <summary>Returns the square root of x, rounded in this direction.</summary>
