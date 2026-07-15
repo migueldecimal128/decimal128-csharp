@@ -50,7 +50,7 @@ public class WrapperTests
     {
         Assert.True(Decimal128.NaN.IsNaN);
         Assert.True(Decimal128.SignalingNaN.IsSignalingNaN);
-        Assert.True(Decimal128.Infinity.IsInfinite);
+        Assert.True(Decimal128.Infinity.IsInfinity);
         Assert.True(Decimal128.NegativeInfinity.IsNegative);
         Assert.True(Decimal128.Zero.IsZero);
         Assert.True(Decimal128.MinusZero.IsNegative);
@@ -111,11 +111,11 @@ public class WrapperTests
         Decimal128 two = Decimal128.Parse("2");
         Decimal128 three = Decimal128.Parse("3");
 
-        Assert.Equal(DecimalComparison.Less, two.Compare(three));
-        Assert.Equal(DecimalComparison.Greater, three.Compare(two));
-        Assert.Equal(DecimalComparison.Equal, two.Compare(Decimal128.Parse("2.0")));
-        Assert.Equal(DecimalComparison.Unordered, two.Compare(Decimal128.NaN));
-        Assert.Equal(DecimalComparison.Unordered, Decimal128.NaN.Compare(two));
+        Assert.Equal(DecimalComparison.Less, two.ComparePartial(three));
+        Assert.Equal(DecimalComparison.Greater, three.ComparePartial(two));
+        Assert.Equal(DecimalComparison.Equal, two.ComparePartial(Decimal128.Parse("2.0")));
+        Assert.Equal(DecimalComparison.Unordered, two.ComparePartial(Decimal128.NaN));
+        Assert.Equal(DecimalComparison.Unordered, Decimal128.NaN.ComparePartial(two));
 
         // Named quiet predicates: NotEqual / Greater / GreaterOrEqual.
         Assert.True(two.NotEqual(three));
@@ -157,6 +157,8 @@ public class WrapperTests
         Assert.Equal("7", (a - b).ToString());
         Assert.Equal("30", (a * b).ToString());
         Assert.Equal("3.333333333333333333333333333333333", (a / b).ToString());
+        Assert.Equal((a % b).ToString(), a.RemainderTrunc(b).ToString());
+        Assert.Equal("1", (a % b).ToString());
         Assert.Equal("-10", (-a).ToString());
     }
 
@@ -276,8 +278,8 @@ public class WrapperTests
 
         // Division by zero
         ctx.ClearFlags();
-        Decimal128 divByZero = ctx.Quo(a, Decimal128.Zero);
-        Assert.True(divByZero.IsInfinite);
+        Decimal128 divByZero = ctx.Divide(a, Decimal128.Zero);
+        Assert.True(divByZero.IsInfinity);
         Assert.Equal(DecimalFlags.DivisionByZero, ctx.RaisedFlags);
     }
 
@@ -343,10 +345,10 @@ public class WrapperTests
             Assert.Equal(ctx.Exp10(half).ToBid128(), r.Exp10(half).ToBid128());
             Assert.Equal(ctx.Ln(ten).ToBid128(), r.Ln(ten).ToBid128());
             Assert.Equal(ctx.Log10(two).ToBid128(), r.Log10(two).ToBid128());
-            Assert.Equal(ctx.FMA(two, three, half).ToBid128(), r.FMA(two, three, half).ToBid128());
+            Assert.Equal(ctx.FusedMultiplyAdd(two, three, half).ToBid128(), r.FusedMultiplyAdd(two, three, half).ToBid128());
             Assert.Equal(ctx.Pow(two, half).ToBid128(), r.Pow(two, half).ToBid128());
             Assert.Equal(ctx.Pow(two, 10).ToBid128(), r.Pow(two, 10).ToBid128());
-            Assert.Equal(ctx.Root(two, 3).ToBid128(), r.Root(two, 3).ToBid128());
+            Assert.Equal(ctx.RootN(two, 3).ToBid128(), r.RootN(two, 3).ToBid128());
             Assert.Equal(ctx.Compound(half, 3).ToBid128(), r.Compound(half, 3).ToBid128());
         }
 
@@ -372,10 +374,10 @@ public class WrapperTests
         Assert.Equal(r.Log10(two).ToBid128(), two.Log10().ToBid128());
         Assert.Equal(r.Pow(two, half).ToBid128(), two.Pow(half).ToBid128());
         Assert.Equal(r.Pow(two, 10).ToBid128(), two.Pow(10).ToBid128());
-        Assert.Equal(r.Root(two, 3).ToBid128(), two.Root(3).ToBid128());
+        Assert.Equal(r.RootN(two, 3).ToBid128(), two.RootN(3).ToBid128());
         Assert.Equal(r.Compound(half, 3).ToBid128(), half.Compound(3).ToBid128());
-        // fma bare: c.AddProduct(a, b) = a*b + c.
-        Assert.Equal(r.FMA(two, three, half).ToBid128(), half.AddProduct(two, three).ToBid128());
+        // fma bare: c.FusedMultiplyAdd(a, b) = a*b + c.
+        Assert.Equal(r.FusedMultiplyAdd(two, three, half).ToBid128(), half.FusedMultiplyAdd(two, three).ToBid128());
     }
 
     [Fact]

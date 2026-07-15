@@ -78,17 +78,17 @@ public class Context
         return new Decimal128(D128ArithAddSub.d128_add_ctx(a.core, b.core, core));
     }
 
-    public Decimal128 Sub(Decimal128 a, Decimal128 b)
+    public Decimal128 Subtract(Decimal128 a, Decimal128 b)
     {
         return new Decimal128(D128ArithAddSub.d128_subtract_ctx(a.core, b.core, core));
     }
 
-    public Decimal128 Mul(Decimal128 a, Decimal128 b)
+    public Decimal128 Multiply(Decimal128 a, Decimal128 b)
     {
         return new Decimal128(D128ArithMul.d128_multiply_ctx(a.core, b.core, core));
     }
 
-    public Decimal128 Quo(Decimal128 a, Decimal128 b)
+    public Decimal128 Divide(Decimal128 a, Decimal128 b)
     {
         return new Decimal128(D128ArithDiv.d128_divide_ctx(a.core, b.core, core));
     }
@@ -117,7 +117,7 @@ public class Context
     }
 
     /// <summary>The n-th root x^(1/n) for integer n != 0 (IEEE 754-2019 §9.2 rootn).</summary>
-    public Decimal128 Root(Decimal128 x, int n)
+    public Decimal128 RootN(Decimal128 x, int n)
     {
         return new Decimal128(D128Rootn.d128_rootn_ctx(x.core, n, core));
     }
@@ -152,7 +152,7 @@ public class Context
         return new Decimal128(D128Log.d128_log10_ctx(x.core, core));
     }
 
-    public Decimal128 FMA(Decimal128 a, Decimal128 b, Decimal128 addend)
+    public Decimal128 FusedMultiplyAdd(Decimal128 a, Decimal128 b, Decimal128 addend)
     {
         return new Decimal128(D128ArithFma.d128_fma_ctx(a.core, b.core, addend.core, core));
     }
@@ -182,12 +182,12 @@ public class Context
         return new Decimal128(D128StripTrailingZeros.d128_stripTrailingZeros_ctx(x.core, 99, core));
     }
 
-    public Decimal128 TruncatingRemainder(Decimal128 a, Decimal128 b)
+    public Decimal128 RemainderTrunc(Decimal128 a, Decimal128 b)
     {
         return new Decimal128(D128ArithDiv.d128_remainderTrunc_ctx(a.core, b.core, core));
     }
 
-    public Decimal128 Remainder(Decimal128 a, Decimal128 b)
+    public Decimal128 RemainderNear(Decimal128 a, Decimal128 b)
     {
         return new Decimal128(D128ArithDiv.d128_remainderNear_ctx(a.core, b.core, core));
     }
@@ -197,7 +197,7 @@ public class Context
         return new Decimal128(D128ArithDiv.d128_divideInteger_ctx(a.core, b.core, core));
     }
 
-    public Decimal128 LogB(Decimal128 x)
+    public Decimal128 ILogB(Decimal128 x)
     {
         return new Decimal128(D128LogBScaleB.d128_logB_ctxnull(x.core, core));
     }
@@ -226,13 +226,13 @@ public class Context
 
     // --- comparisons and conversions ---
 
-    public DecimalComparison Compare(Decimal128 a, Decimal128 b)
+    public DecimalComparison ComparePartial(Decimal128 a, Decimal128 b)
     {
         int code = D128ArithCompare.d128_comparePartial_ctx(a.core, b.core, core);
         return comparisonFromCode(code);
     }
 
-    public DecimalComparison CompareSignaling(Decimal128 a, Decimal128 b)
+    public DecimalComparison ComparePartialSignaling(Decimal128 a, Decimal128 b)
     {
         int code = D128ArithCompare.d128_comparePartialSignaling_ctx(a.core, b.core, core);
         return comparisonFromCode(code);

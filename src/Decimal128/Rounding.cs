@@ -20,7 +20,7 @@ public static class RoundingExtensions
     /// <summary>
     /// Returns a - b rounded in this direction.
     /// </summary>
-    public static Decimal128 Sub(this Rounding r, Decimal128 a, Decimal128 b)
+    public static Decimal128 Subtract(this Rounding r, Decimal128 a, Decimal128 b)
     {
         return new Decimal128(d128.d128_subtract_rnd(a.core, b.core, r.Core()));
     }
@@ -28,7 +28,7 @@ public static class RoundingExtensions
     /// <summary>
     /// Returns a * b rounded in this direction.
     /// </summary>
-    public static Decimal128 Mul(this Rounding r, Decimal128 a, Decimal128 b)
+    public static Decimal128 Multiply(this Rounding r, Decimal128 a, Decimal128 b)
     {
         return new Decimal128(d128.d128_multiply_rnd(a.core, b.core, r.Core()));
     }
@@ -36,7 +36,7 @@ public static class RoundingExtensions
     /// <summary>
     /// Returns a / b rounded in this direction.
     /// </summary>
-    public static Decimal128 Quo(this Rounding r, Decimal128 a, Decimal128 b)
+    public static Decimal128 Divide(this Rounding r, Decimal128 a, Decimal128 b)
     {
         return new Decimal128(d128.d128_divide_rnd(a.core, b.core, r.Core()));
     }
@@ -66,7 +66,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>Returns a * b + addend (fused multiply-add) with a single rounding in this direction.</summary>
-    public static Decimal128 FMA(this Rounding r, Decimal128 a, Decimal128 b, Decimal128 addend)
+    public static Decimal128 FusedMultiplyAdd(this Rounding r, Decimal128 a, Decimal128 b, Decimal128 addend)
     {
         return new Decimal128(D128ArithFma.d128_fma_rnd(a.core, b.core, addend.core, r.Core()));
     }
@@ -114,7 +114,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>Returns the nth root of x (rootn), rounded in this direction.</summary>
-    public static Decimal128 Root(this Rounding r, Decimal128 x, int n)
+    public static Decimal128 RootN(this Rounding r, Decimal128 x, int n)
     {
         return new Decimal128(D128Rootn.d128_rootn_rnd(x.core, n, r.Core()));
     }

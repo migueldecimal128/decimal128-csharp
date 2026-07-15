@@ -144,7 +144,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// <summary>
     /// Gets a value indicating whether this Decimal128 value is infinite.
     /// </summary>
-    public bool IsInfinite => d128.d128_isINF(core);
+    public bool IsInfinity => d128.d128_isINF(core);
 
     /// <summary>
     /// Gets a value indicating whether this Decimal128 value is zero.
@@ -282,10 +282,11 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     // MARK: - Arithmetic Operators
 
     public static Decimal128 operator +(Decimal128 a, Decimal128 b) => a.Add(b);
-    public static Decimal128 operator -(Decimal128 a, Decimal128 b) => a.Sub(b);
-    public static Decimal128 operator *(Decimal128 a, Decimal128 b) => a.Mul(b);
-    public static Decimal128 operator /(Decimal128 a, Decimal128 b) => a.Quo(b);
-    public static Decimal128 operator -(Decimal128 a) => a.Neg();
+    public static Decimal128 operator -(Decimal128 a, Decimal128 b) => a.Subtract(b);
+    public static Decimal128 operator *(Decimal128 a, Decimal128 b) => a.Multiply(b);
+    public static Decimal128 operator /(Decimal128 a, Decimal128 b) => a.Divide(b);
+    public static Decimal128 operator %(Decimal128 a, Decimal128 b) => a.RemainderTrunc(b);
+    public static Decimal128 operator -(Decimal128 a) => a.Negate();
     public static Decimal128 operator +(Decimal128 a) => a;
 
     public static bool operator ==(Decimal128 a, Decimal128 b) => a.Equal(b);
@@ -313,7 +314,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// <summary>IEEE 754-2019 compareQuiet: three-way partial comparison of this
     /// value against <paramref name="other"/>. Returns Unordered when either
     /// operand is NaN (a quiet NaN does not raise the invalid flag).</summary>
-    public DecimalComparison Compare(Decimal128 other)
+    public DecimalComparison ComparePartial(Decimal128 other)
     {
         // DecimalComparison values match the CMP754_* codes 1:1 (LT=0/EQ=1/GT=2/UNORDERED=3).
         return (DecimalComparison)D128ArithCompare.d128_comparePartial(core, other.core);
@@ -387,10 +388,10 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     // MARK: - Computational Math Methods (ties-to-even, quiet)
 
     public Decimal128 Add(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_add_tte(core, other.core));
-    public Decimal128 Sub(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_subtract_tte(core, other.core));
-    public Decimal128 Mul(Decimal128 other) => new Decimal128(D128ArithMul.d128_multiply_tte(core, other.core));
-    public Decimal128 Quo(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divide_tte(core, other.core));
-    public Decimal128 Neg() => new Decimal128(d128.d128_negate(core));
+    public Decimal128 Subtract(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_subtract_tte(core, other.core));
+    public Decimal128 Multiply(Decimal128 other) => new Decimal128(D128ArithMul.d128_multiply_tte(core, other.core));
+    public Decimal128 Divide(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divide_tte(core, other.core));
+    public Decimal128 Negate() => new Decimal128(d128.d128_negate(core));
     public Decimal128 Abs() => new Decimal128(d128.d128_abs(core));
 
     /// <summary>IEEE 754-2019 copySign: returns a value with the magnitude of
@@ -399,19 +400,19 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public static Decimal128 CopySign(Decimal128 value, Decimal128 sign) => new Decimal128(d128.d128_copySign(value.core, sign.core));
     public Decimal128 Sqrt() => new Decimal128(D128Sqrt.d128_sqrt_tte(core));
     public Decimal128 Square() => new Decimal128(D128ArithMul.d128_square_tte(core));
-    public Decimal128 AddProduct(Decimal128 a, Decimal128 b) => new Decimal128(D128ArithFma.d128_fma_tte(a.core, b.core, core));
+    public Decimal128 FusedMultiplyAdd(Decimal128 a, Decimal128 b) => new Decimal128(D128ArithFma.d128_fma_tte(a.core, b.core, core));
     public Decimal128 Exp() => new Decimal128(D128Exp.d128_exp_tte(core));
     public Decimal128 Exp10() => new Decimal128(D128Exp.d128_exp10_tte(core));
     public Decimal128 Ln() => new Decimal128(D128Log.d128_ln_tte(core));
     public Decimal128 Log10() => new Decimal128(D128Log.d128_log10_tte(core));
     public Decimal128 Pow(Decimal128 exponent) => new Decimal128(D128Pow.d128_pow_tte(core, exponent.core));
     public Decimal128 Pow(int n) => new Decimal128(D128Pown.d128_pown_tte(core, n));
-    public Decimal128 Root(int n) => new Decimal128(D128Rootn.d128_rootn_tte(core, n));
+    public Decimal128 RootN(int n) => new Decimal128(D128Rootn.d128_rootn_tte(core, n));
     public Decimal128 Compound(int n) => new Decimal128(D128Compound.d128_compound_tte(core, n));
-    public Decimal128 TruncatingRemainder(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderTrunc(core, other.core));
-    public Decimal128 Remainder(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderNear(core, other.core));
+    public Decimal128 RemainderTrunc(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderTrunc(core, other.core));
+    public Decimal128 RemainderNear(Decimal128 other) => new Decimal128(D128ArithDiv.d128_remainderNear(core, other.core));
     public Decimal128 IntegerDivide(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divideInteger(core, other.core));
-    public Decimal128 LogB() => new Decimal128(D128LogBScaleB.d128_logB_ctxnull(core, null));
+    public Decimal128 ILogB() => new Decimal128(D128LogBScaleB.d128_logB_ctxnull(core, null));
 
     // MARK: - Quantum & Rounding Methods
 

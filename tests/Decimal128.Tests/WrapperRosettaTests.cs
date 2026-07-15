@@ -133,18 +133,18 @@ public class WrapperRosettaTests
                 return binCross(c, (x, a, b) => x.Add(a, b), (x, a, b) => x.Add(a, b));
             case "d128_subtract_ctx":
             case "subtract":
-                return binCross(c, (x, a, b) => x.Sub(a, b), (x, a, b) => x.Sub(a, b));
+                return binCross(c, (x, a, b) => x.Subtract(a, b), (x, a, b) => x.Subtract(a, b));
             case "d128_multiply_ctx":
             case "multiply":
-                return binCross(c, (x, a, b) => x.Mul(a, b), (x, a, b) => x.Mul(a, b));
+                return binCross(c, (x, a, b) => x.Multiply(a, b), (x, a, b) => x.Multiply(a, b));
             case "d128_divide_ctx":
             case "divide":
-                return binCross(c, (x, a, b) => x.Quo(a, b), (x, a, b) => x.Quo(a, b));
+                return binCross(c, (x, a, b) => x.Divide(a, b), (x, a, b) => x.Divide(a, b));
             case "d128_pow_ctx":
                 return binCross(c, (x, a, b) => x.Pow(a, b), (x, a, b) => x.Pow(a, b));
             case "d128_fma_ctx":
             case "fma":
-                return ternCross(c, (x, a, b, d) => x.FMA(a, b, d), (x, a, b, d) => x.FMA(a, b, d));
+                return ternCross(c, (x, a, b, d) => x.FusedMultiplyAdd(a, b, d), (x, a, b, d) => x.FusedMultiplyAdd(a, b, d));
 
             // Unary math — _ctx cross-checked against _rnd.
             case "d128_sqrt_ctx":
@@ -165,7 +165,7 @@ public class WrapperRosettaTests
             case "d128_pown_ctx":
                 return intExpCross(c, (x, a, n) => x.Pow(a, n), (x, a, n) => x.Pow(a, n));
             case "d128_rootn_ctx":
-                return intExpCross(c, (x, a, n) => x.Root(a, n), (x, a, n) => x.Root(a, n));
+                return intExpCross(c, (x, a, n) => x.RootN(a, n), (x, a, n) => x.RootN(a, n));
             case "d128_compound_ctx":
                 return intExpCross(c, (x, a, n) => x.Compound(a, n), (x, a, n) => x.Compound(a, n));
 
@@ -177,16 +177,16 @@ public class WrapperRosettaTests
             // Remainder / integer division / logB — flag-tracked, no _rnd surface.
             case "d128_remainder_ctx":
             case "remainder":
-                return binCtx(c, (x, a, b) => x.TruncatingRemainder(a, b));
+                return binCtx(c, (x, a, b) => x.RemainderTrunc(a, b));
             case "d128_remainderNear_ctx":
             case "remaindernear":
-                return binCtx(c, (x, a, b) => x.Remainder(a, b));
+                return binCtx(c, (x, a, b) => x.RemainderNear(a, b));
             case "d128_divideInteger_ctx":
             case "divideint":
                 return binCtx(c, (x, a, b) => x.IntegerDivide(a, b));
             case "d128_logB_ctxnull":
             case "logb":
-                return unCtx(c, (x, a) => x.LogB(a));
+                return unCtx(c, (x, a) => x.ILogB(a));
 
             // Round-to-integral: signal-inexact form (flag-tracked) vs the directed
             // quiet forms on the Rounding direction (_rnd). The directed forms have
@@ -234,7 +234,7 @@ public class WrapperRosettaTests
                 return quiet(c, a => a.Abs());
             case "d128_negate":
             case "copynegate":
-                return quiet(c, a => a.Neg());
+                return quiet(c, a => a.Negate());
             case "d128_nextUp_ctxnull":
             case "nextplus":
                 return quiet(c, a => a.NextUp());
@@ -257,7 +257,7 @@ public class WrapperRosettaTests
             case "d128_isSigned":
                 return pred(c, a => a.IsNegative);
             case "d128_isInf":
-                return pred(c, a => a.IsInfinite);
+                return pred(c, a => a.IsInfinity);
             case "d128_isFinite":
                 return pred(c, a => a.IsFinite);
             case "d128_isNaN":
@@ -620,7 +620,7 @@ public class WrapperRosettaTests
         if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
         Decimal128 x = decode(c.Operands[0]);
         Decimal128 y = decode(c.Operands[1]);
-        DecimalComparison got = signaling ? ctx.CompareSignaling(x, y) : ctx.Compare(x, y);
+        DecimalComparison got = signaling ? ctx.ComparePartialSignaling(x, y) : ctx.ComparePartial(x, y);
 
         DecimalComparison want;
         string exp = c.Result;
@@ -650,7 +650,7 @@ public class WrapperRosettaTests
         // (1) derived = boolean reduced from the three-way public compare. This call
         // is ALSO the flag source: quiet raises invalid on sNaN, signaling on any
         // NaN, accumulated into ctx (the surface the corpus flags are pinned to).
-        DecimalComparison cmp = signaling ? ctx.CompareSignaling(x, y) : ctx.Compare(x, y);
+        DecimalComparison cmp = signaling ? ctx.ComparePartialSignaling(x, y) : ctx.ComparePartial(x, y);
         bool derived = predicateBool(cmp, c.Operation);
 
         // (2) actual = the REAL public wrapper predicate method for this op. Quiet

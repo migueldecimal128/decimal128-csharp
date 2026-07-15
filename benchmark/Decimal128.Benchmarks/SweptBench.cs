@@ -204,28 +204,28 @@ public class SweptBench
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_OQ() { int i = tick++ & MASK; return Opaque(oqX[i]).Add(oqY[i]); }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Add_FQ() { int i = tick++ & MASK; return Opaque(fqX[i]).Add(fqY[i]); }
     [BenchmarkCategory("P-fin")]          [Benchmark] public D Add_MIX() { int i = tick++ & MASK; return Opaque(mixX[i]).Add(mixY[i]); }
-    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_SQ() { int i = tick++ & MASK; return Opaque(sqX[i]).Sub(sqY[i]); }
-    [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_NQ() { int i = tick++ & MASK; return Opaque(nqX[i]).Sub(nqY[i]); }
-    [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_MQ() { int i = tick++ & MASK; return Opaque(mqX[i]).Sub(mqY[i]); }
-    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_OQ() { int i = tick++ & MASK; return Opaque(oqX[i]).Sub(oqY[i]); }
-    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_FQ() { int i = tick++ & MASK; return Opaque(fqX[i]).Sub(fqY[i]); }
-    [BenchmarkCategory("P-fin")]          [Benchmark] public D Sub_MIX() { int i = tick++ & MASK; return Opaque(mixX[i]).Sub(mixY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_SQ() { int i = tick++ & MASK; return Opaque(sqX[i]).Subtract(sqY[i]); }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_NQ() { int i = tick++ & MASK; return Opaque(nqX[i]).Subtract(nqY[i]); }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public D Sub_MQ() { int i = tick++ & MASK; return Opaque(mqX[i]).Subtract(mqY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_OQ() { int i = tick++ & MASK; return Opaque(oqX[i]).Subtract(oqY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Sub_FQ() { int i = tick++ & MASK; return Opaque(fqX[i]).Subtract(fqY[i]); }
+    [BenchmarkCategory("P-fin")]          [Benchmark] public D Sub_MIX() { int i = tick++ & MASK; return Opaque(mixX[i]).Subtract(mixY[i]); }
 
     // ===== Multiply — CP/WP/XP (P-gen), CP/WP (P-fin), XP (P-max) =====
-    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Mul_CP() { int i = tick++ & MASK; return Opaque(cpX[i]).Mul(cpY[i]); }
-    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Mul_WP() { int i = tick++ & MASK; return Opaque(wpX[i]).Mul(wpY[i]); }
-    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Mul_XP() { int i = tick++ & MASK; return Opaque(xpX[i]).Mul(xpY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Mul_CP() { int i = tick++ & MASK; return Opaque(cpX[i]).Multiply(cpY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Mul_WP() { int i = tick++ & MASK; return Opaque(wpX[i]).Multiply(wpY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Mul_XP() { int i = tick++ & MASK; return Opaque(xpX[i]).Multiply(xpY[i]); }
 
     // ===== Divide — CD/WD/XD/ET/PT (P-gen), CD/WD/ET/PT (P-fin), XD (P-max) =====
-    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_CD() { int i = tick++ & MASK; return Opaque(cdX[i]).Quo(cdY[i]); }
-    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_WD() { int i = tick++ & MASK; return Opaque(wdX[i]).Quo(wdY[i]); }
-    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Div_XD() { int i = tick++ & MASK; return Opaque(xdX[i]).Quo(xdY[i]); }
-    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_ET() { int i = tick++ & MASK; return Opaque(etX[i]).Quo(etY[i]); }
-    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_PT() { int i = tick++ & MASK; return Opaque(ptX[i]).Quo(ptY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_CD() { int i = tick++ & MASK; return Opaque(cdX[i]).Divide(cdY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_WD() { int i = tick++ & MASK; return Opaque(wdX[i]).Divide(wdY[i]); }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public D Div_XD() { int i = tick++ & MASK; return Opaque(xdX[i]).Divide(xdY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_ET() { int i = tick++ & MASK; return Opaque(etX[i]).Divide(etY[i]); }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public D Div_PT() { int i = tick++ & MASK; return Opaque(ptX[i]).Divide(ptY[i]); }
 
-    // ===== FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs) — FN (Barrett) / FF (fits-128) =====
-    [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FN() { int i = tick++ & MASK; return Opaque(fnS[i]).AddProduct(fnL[i], fnR[i]); }
-    [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FF() { int i = tick++ & MASK; return Opaque(ffS[i]).AddProduct(ffL[i], ffR[i]); }
+    // ===== FMA (self.FusedMultiplyAdd(lhs, rhs) = self + lhs*rhs) — FN (Barrett) / FF (fits-128) =====
+    [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FN() { int i = tick++ & MASK; return Opaque(fnS[i]).FusedMultiplyAdd(fnL[i], fnR[i]); }
+    [BenchmarkCategory("FMA")] [Benchmark] public D Fma_FF() { int i = tick++ & MASK; return Opaque(ffS[i]).FusedMultiplyAdd(ffL[i], ffR[i]); }
 
     // ===== System.Decimal peer (P-fin only; the idiom baseline vs the d128 methods
     // above on identical operands). Mul WP omitted — its 35-38-digit product overflows

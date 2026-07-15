@@ -49,7 +49,7 @@ public class D128VsSystemDecimal
     readonly D[] xdA = new D[2], xdB = new D[2], ptA = new D[2], ptB = new D[2];
     readonly D[] pt1A = new D[2], pt1B = new D[2];  // PT1: coeff-1 (1E3) form
     readonly D[] etA = new D[2], etB = new D[2];
-    // ---- FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs; self = addend) — d128-only ----
+    // ---- FMA (self.FusedMultiplyAdd(lhs, rhs) = self + lhs*rhs; self = addend) — d128-only ----
     // gen/wide reuse xpA/xpB as the A34/B34 34-digit lhs/rhs; near reuses xpA as self=A34.
     readonly D[] fmaSelfGen = new D[2], fmaSelfWide = new D[2];  // gen self=2.5, wide self=1E20
     readonly D[] fmaNearLhs = new D[2], fmaNearRhs = new D[2];   // near lhs=12345.678, rhs=9876.54321
@@ -123,36 +123,36 @@ public class D128VsSystemDecimal
     [BenchmarkCategory("add_FQtrue")] [Benchmark] public D  Add_FQtrue_d128() { int i = tick++ & 1; return fqTrueA[i].Add(fqTrueB[i]); }  // d128-only (gap 60, swamped fast path); System.Decimal cannot hold the operands
 
     // ===== Sub =====
-    [BenchmarkCategory("sub_SQ")] [Benchmark] public D  Sub_SQ_d128() { int i = tick++ & 1; return sqA[i].Sub(sqB[i]); }
+    [BenchmarkCategory("sub_SQ")] [Benchmark] public D  Sub_SQ_d128() { int i = tick++ & 1; return sqA[i].Subtract(sqB[i]); }
     [BenchmarkCategory("sub_SQ")] [Benchmark(Baseline = true)] public decimal Sub_SQ_net() { int i = tick++ & 1; return n_sqA[i] - n_sqB[i]; }
-    [BenchmarkCategory("sub_NQ")] [Benchmark] public D  Sub_NQ_d128() { int i = tick++ & 1; return nqA[i].Sub(nqB[i]); }
+    [BenchmarkCategory("sub_NQ")] [Benchmark] public D  Sub_NQ_d128() { int i = tick++ & 1; return nqA[i].Subtract(nqB[i]); }
     [BenchmarkCategory("sub_NQ")] [Benchmark(Baseline = true)] public decimal Sub_NQ_net() { int i = tick++ & 1; return n_nqA[i] - n_nqB[i]; }
-    [BenchmarkCategory("sub_OQ")] [Benchmark] public D  Sub_OQ_d128() { int i = tick++ & 1; return oqA[i].Sub(oqB[i]); }
+    [BenchmarkCategory("sub_OQ")] [Benchmark] public D  Sub_OQ_d128() { int i = tick++ & 1; return oqA[i].Subtract(oqB[i]); }
     [BenchmarkCategory("sub_OQ")] [Benchmark(Baseline = true)] public decimal Sub_OQ_net() { int i = tick++ & 1; return n_oqA[i] - n_oqB[i]; }
-    [BenchmarkCategory("sub_FQ")] [Benchmark] public D  Sub_FQ_d128() { int i = tick++ & 1; return fqA[i].Sub(fqB[i]); }
+    [BenchmarkCategory("sub_FQ")] [Benchmark] public D  Sub_FQ_d128() { int i = tick++ & 1; return fqA[i].Subtract(fqB[i]); }
     [BenchmarkCategory("sub_FQ")] [Benchmark(Baseline = true)] public decimal Sub_FQ_net() { int i = tick++ & 1; return n_fqA[i] - n_fqB[i]; }
 
     // ===== Multiply =====
-    [BenchmarkCategory("mul_CP")] [Benchmark] public D  Mul_CP_d128() { int i = tick++ & 1; return cpA[i].Mul(cpB[i]); }
+    [BenchmarkCategory("mul_CP")] [Benchmark] public D  Mul_CP_d128() { int i = tick++ & 1; return cpA[i].Multiply(cpB[i]); }
     [BenchmarkCategory("mul_CP")] [Benchmark(Baseline = true)] public decimal Mul_CP_net() { int i = tick++ & 1; return n_cpA[i] * n_cpB[i]; }
-    [BenchmarkCategory("mul_WP")] [Benchmark] public D  Mul_WP_d128() { int i = tick++ & 1; return wpA[i].Mul(wpB[i]); }   // d128-only
-    [BenchmarkCategory("mul_XP")] [Benchmark] public D  Mul_XP_d128() { int i = tick++ & 1; return xpA[i].Mul(xpB[i]); }   // d128-only
+    [BenchmarkCategory("mul_WP")] [Benchmark] public D  Mul_WP_d128() { int i = tick++ & 1; return wpA[i].Multiply(wpB[i]); }   // d128-only
+    [BenchmarkCategory("mul_XP")] [Benchmark] public D  Mul_XP_d128() { int i = tick++ & 1; return xpA[i].Multiply(xpB[i]); }   // d128-only
 
     // ===== Divide =====
-    [BenchmarkCategory("div_CD")] [Benchmark] public D  Div_CD_d128() { int i = tick++ & 1; return cdA[i].Quo(cdB[i]); }
+    [BenchmarkCategory("div_CD")] [Benchmark] public D  Div_CD_d128() { int i = tick++ & 1; return cdA[i].Divide(cdB[i]); }
     [BenchmarkCategory("div_CD")] [Benchmark(Baseline = true)] public decimal Div_CD_net() { int i = tick++ & 1; return n_cdA[i] / n_cdB[i]; }
-    [BenchmarkCategory("div_PT")] [Benchmark] public D  Div_PT_d128() { int i = tick++ & 1; return ptA[i].Quo(ptB[i]); }
+    [BenchmarkCategory("div_PT")] [Benchmark] public D  Div_PT_d128() { int i = tick++ & 1; return ptA[i].Divide(ptB[i]); }
     [BenchmarkCategory("div_PT")] [Benchmark(Baseline = true)] public decimal Div_PT_net() { int i = tick++ & 1; return n_ptA[i] / n_ptB[i]; }
-    [BenchmarkCategory("div_PT1")] [Benchmark] public D  Div_PT1_d128() { int i = tick++ & 1; return pt1A[i].Quo(pt1B[i]); }
+    [BenchmarkCategory("div_PT1")] [Benchmark] public D  Div_PT1_d128() { int i = tick++ & 1; return pt1A[i].Divide(pt1B[i]); }
     [BenchmarkCategory("div_PT1")] [Benchmark(Baseline = true)] public decimal Div_PT1_net() { int i = tick++ & 1; return n_pt1A[i] / n_pt1B[i]; }
-    [BenchmarkCategory("div_WD")] [Benchmark] public D  Div_WD_d128() { int i = tick++ & 1; return wdA[i].Quo(wdB[i]); }   // d128-only
-    [BenchmarkCategory("div_XD")] [Benchmark] public D  Div_XD_d128() { int i = tick++ & 1; return xdA[i].Quo(xdB[i]); }   // d128-only
-    [BenchmarkCategory("div_ET")] [Benchmark] public D  Div_ET_d128() { int i = tick++ & 1; return etA[i].Quo(etB[i]); }   // d128-only (exact)
+    [BenchmarkCategory("div_WD")] [Benchmark] public D  Div_WD_d128() { int i = tick++ & 1; return wdA[i].Divide(wdB[i]); }   // d128-only
+    [BenchmarkCategory("div_XD")] [Benchmark] public D  Div_XD_d128() { int i = tick++ & 1; return xdA[i].Divide(xdB[i]); }   // d128-only
+    [BenchmarkCategory("div_ET")] [Benchmark] public D  Div_ET_d128() { int i = tick++ & 1; return etA[i].Divide(etB[i]); }   // d128-only (exact)
 
-    // ===== FMA (self.AddProduct(lhs, rhs) = self + lhs*rhs) — d128-only, no System.Decimal baseline =====
-    [BenchmarkCategory("fma_gen")]  [Benchmark] public D  Fma_gen_d128()  { int i = tick++ & 1; return fmaSelfGen[i].AddProduct(xpA[i], xpB[i]); }        // self=2.5,  lhs=A34, rhs=B34
-    [BenchmarkCategory("fma_wide")] [Benchmark] public D  Fma_wide_d128() { int i = tick++ & 1; return fmaSelfWide[i].AddProduct(xpA[i], xpB[i]); }       // self=1E20, lhs=A34, rhs=B34
-    [BenchmarkCategory("fma_near")] [Benchmark] public D  Fma_near_d128() { int i = tick++ & 1; return xpA[i].AddProduct(fmaNearLhs[i], fmaNearRhs[i]); } // self=A34,  lhs=12345.678, rhs=9876.54321
+    // ===== FMA (self.FusedMultiplyAdd(lhs, rhs) = self + lhs*rhs) — d128-only, no System.Decimal baseline =====
+    [BenchmarkCategory("fma_gen")]  [Benchmark] public D  Fma_gen_d128()  { int i = tick++ & 1; return fmaSelfGen[i].FusedMultiplyAdd(xpA[i], xpB[i]); }        // self=2.5,  lhs=A34, rhs=B34
+    [BenchmarkCategory("fma_wide")] [Benchmark] public D  Fma_wide_d128() { int i = tick++ & 1; return fmaSelfWide[i].FusedMultiplyAdd(xpA[i], xpB[i]); }       // self=1E20, lhs=A34, rhs=B34
+    [BenchmarkCategory("fma_near")] [Benchmark] public D  Fma_near_d128() { int i = tick++ & 1; return xpA[i].FusedMultiplyAdd(fmaNearLhs[i], fmaNearRhs[i]); } // self=A34,  lhs=12345.678, rhs=9876.54321
 }
 
 public class Program
