@@ -177,7 +177,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// <summary>
     /// Gets the IEEE 754 class of this Decimal128 value.
     /// </summary>
-    public IeeeClass Class => (IeeeClass)d128.d128_ieeeClass(core);
+    public DecimalClass DecimalClass => (DecimalClass)d128.d128_ieeeClass(core);
 
     // MARK: - Formatting & ToString
 

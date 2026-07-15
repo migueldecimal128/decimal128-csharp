@@ -55,7 +55,7 @@ public class WrapperTests
         Assert.True(Decimal128.Zero.IsZero);
         Assert.True(Decimal128.MinusZero.IsNegative);
         Assert.False(Decimal128.Infinity.IsFinite);
-        Assert.Equal(IeeeClass.PositiveNormal, Decimal128.Parse("1.23").Class);
+        Assert.Equal(DecimalClass.PositiveNormal, Decimal128.Parse("1.23").DecimalClass);
 
         // isCanonical / isNormal / isSubnormal
         Assert.True(Decimal128.Parse("1.23").IsCanonical);

@@ -37,7 +37,7 @@ public enum Rounding : int
 /// <summary>
 /// Specifies the IEEE 754-2019 §5.7.2 class of a Decimal128 value.
 /// </summary>
-public enum IeeeClass : int
+public enum DecimalClass : int
 {
     SignalingNaN = 0,
     QuietNaN = 1,

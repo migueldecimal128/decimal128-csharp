@@ -819,7 +819,7 @@ public class WrapperRosettaTests
     private static (Outcome, string) checkClass(RosettaCase c)
     {
         if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
-        int cls = (int)decode(c.Operands[0]).Class;
+        int cls = (int)decode(c.Operands[0]).DecimalClass;
         string got = c.Src == Source.Intel ? cls.ToString() : classStrings[cls];
         if (got == c.Result && c.ExpectedFlags == "")
         {
