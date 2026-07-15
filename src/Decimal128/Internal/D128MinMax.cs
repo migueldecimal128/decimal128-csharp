@@ -79,7 +79,7 @@ internal static class D128MinMax
         }
         if (cmp == 0)
         {
-            cmp = compareTotalOrder(x, y);
+            cmp = d128_compareTotal(x, y);
         }
         // cmp >= 0 means x >= y. For max we want x; for min we want y.
         bool pickX = (cmp >= 0) == ((op & maxMask) != 0);

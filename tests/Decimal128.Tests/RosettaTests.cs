@@ -328,9 +328,9 @@ public class RosettaTests
             case "d128_totalOrderMag":
                 return checkBinaryBoolCtx(c, (x, y, _) => D128TotalOrder.d128_isTotallyOrderedMag(x, y));
             case "comparetotal":
-                return checkCompareInt(c, D128TotalOrder.compareTotalOrder);
+                return checkCompareInt(c, D128TotalOrder.d128_compareTotal);
             case "comparetotmag":
-                return checkCompareInt(c, D128TotalOrder.compareTotalOrderMag);
+                return checkCompareInt(c, D128TotalOrder.d128_compareTotalMag);
             case "d128_nextUp_ctxnull":
             case "nextplus":
                 return checkUnaryCtx(c, D128NextUpDown.d128_nextUp_ctxnull);
