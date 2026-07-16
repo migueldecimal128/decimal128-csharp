@@ -26,6 +26,7 @@ internal static class D128ArithSub
 {
     // Fast entry: same exponent with a magnitude add/subtract that fits in 112
     // bits (and is non-zero) returns inline; every other case tail-calls slow.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_subtract_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         long xHi49 = d128.d128_hi49(x);
@@ -49,6 +50,7 @@ internal static class D128ArithSub
     }
 
     // Cold entry: NaN, then negate-y and delegate to add's non-finite/zero/FNZ paths.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_subtract_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         if (d128.d128_isNAN(x) || d128.d128_isNAN(y))

@@ -26,6 +26,7 @@ internal static class D128ArithAdd
 {
     // Fast entry: same sign and exponent with a sum that fits in 112 bits returns
     // inline (no rounding); every other case tail-calls the cold slow entry.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_add_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         long xHi49 = d128.d128_hi49(x);
@@ -40,6 +41,7 @@ internal static class D128ArithAdd
     }
 
     // Cold entry: non-finite, zero, and unaligned/rounding cases.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_add_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
