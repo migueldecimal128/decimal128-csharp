@@ -379,8 +379,26 @@ public class RosettaTests
                 return checkToInt64(c, D128ToIntegral.d128_toInt64TowardNegativeSignalInexact_ctxnull);
             case "d128_to_int64_xint":
                 return checkToInt64(c, D128ToIntegral.d128_toInt64TowardZeroSignalInexact_ctxnull);
+            case "d128_to_uint64_rnint":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TiesToEven_ctxnull);
+            case "d128_to_uint64_rninta":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TiesToAway_ctxnull);
+            case "d128_to_uint64_ceil":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TowardPositive_ctxnull);
+            case "d128_to_uint64_floor":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TowardNegative_ctxnull);
             case "d128_to_uint64_int":
-                return checkToUInt64(c);
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TowardZero_ctxnull);
+            case "d128_to_uint64_xrnint":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TiesToEvenSignalInexact_ctxnull);
+            case "d128_to_uint64_xrninta":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TiesToAwaySignalInexact_ctxnull);
+            case "d128_to_uint64_xceil":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TowardPositiveSignalInexact_ctxnull);
+            case "d128_to_uint64_xfloor":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TowardNegativeSignalInexact_ctxnull);
+            case "d128_to_uint64_xint":
+                return checkToUInt64(c, D128ToIntegral.d128_toUInt64TowardZeroSignalInexact_ctxnull);
             // decimal64 -> decimal128 widening decode (exact). The operand is a
             // 16-hex bid64/dpd64 word in brackets, parsed op-specifically (not the
             // generic decodeOperand, which expects 32-hex bid128 / #dpd128 /
@@ -703,16 +721,16 @@ public class RosettaTests
         return (Outcome.Fail, $"got {got} flags={ctx.exceptionLetters()} want {expected} flags={c.ExpectedFlags}");
     }
 
-    // Convert-to-UInt64 toward zero (the only directed unsigned form the core
-    // provides). The expected result can exceed Int64.MaxValue (e.g. Intel's 2^63
-    // invalid sentinel), so parse it as ulong. On an invalid conversion the value
-    // is an implementation-defined sentinel -- our core returns 0, Intel returns
-    // 2^63 -- so once the 'i' flag is raised only the flag is checked.
-    private static (Outcome, string) checkToUInt64(RosettaCase c)
+    // Convert-to-UInt64 (directed, 5 directions x {quiet, signal-inexact}). The
+    // expected result can exceed Int64.MaxValue (e.g. Intel's 2^63 invalid
+    // sentinel), so parse it as ulong. On an invalid conversion the value is an
+    // implementation-defined sentinel -- our core returns 0, Intel returns 2^63 --
+    // so once the 'i' flag is raised only the flag is checked.
+    private static (Outcome, string) checkToUInt64(RosettaCase c, Func<d128, context, ulong> op)
     {
         if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
         var ctx = context.newContextRound(roundingFromToken(c.Rounding));
-        ulong got = D128ToIntegral.d128_toUInt64TowardZero_ctxnull(decodeOperand(c.Operands[0]), ctx);
+        ulong got = op(decodeOperand(c.Operands[0]), ctx);
         ulong expected;
         if (!ulong.TryParse(c.Result, out expected))
         {
@@ -1177,7 +1195,10 @@ public class RosettaTests
         "bid128_signaling_not_less", "bid128_sqrt", "bid128_sub", "bid128_to_int64_rnint",
         "bid128_to_int64_rninta", "bid128_to_int64_ceil", "bid128_to_int64_floor", "bid128_to_int64_int",
         "bid128_to_int64_xrnint", "bid128_to_int64_xrninta", "bid128_to_int64_xceil", "bid128_to_int64_xfloor",
-        "bid128_to_int64_xint", "bid128_to_uint64_int", "bid128_totalOrder", "bid128_totalOrderMag"
+        "bid128_to_int64_xint", "bid128_to_uint64_int", "bid128_to_uint64_rnint", "bid128_to_uint64_rninta",
+        "bid128_to_uint64_ceil", "bid128_to_uint64_floor", "bid128_to_uint64_xrnint", "bid128_to_uint64_xrninta",
+        "bid128_to_uint64_xceil", "bid128_to_uint64_xfloor", "bid128_to_uint64_xint",
+        "bid128_totalOrder", "bid128_totalOrderMag"
     };
 
     private static string intelRoundingToToken(int r)
@@ -1306,6 +1327,15 @@ public class RosettaTests
             "bid128_to_int64_xfloor" => "d128_to_int64_xfloor",
             "bid128_to_int64_xint" => "d128_to_int64_xint",
             "bid128_to_uint64_int" => "d128_to_uint64_int",
+            "bid128_to_uint64_rnint" => "d128_to_uint64_rnint",
+            "bid128_to_uint64_rninta" => "d128_to_uint64_rninta",
+            "bid128_to_uint64_ceil" => "d128_to_uint64_ceil",
+            "bid128_to_uint64_floor" => "d128_to_uint64_floor",
+            "bid128_to_uint64_xrnint" => "d128_to_uint64_xrnint",
+            "bid128_to_uint64_xrninta" => "d128_to_uint64_xrninta",
+            "bid128_to_uint64_xceil" => "d128_to_uint64_xceil",
+            "bid128_to_uint64_xfloor" => "d128_to_uint64_xfloor",
+            "bid128_to_uint64_xint" => "d128_to_uint64_xint",
             "bid128_totalOrder" => "d128_totalOrder",
             "bid128_totalOrderMag" => "d128_totalOrderMag",
             _ => op

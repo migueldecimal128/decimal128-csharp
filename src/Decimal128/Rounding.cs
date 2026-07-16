@@ -92,6 +92,41 @@ public static class RoundingExtensions
         };
     }
 
+    /// <summary>
+    /// Converts x to an unsigned 64-bit integer, rounding in this direction. The
+    /// unsigned twin of <see cref="ToInt64"/>: quiet (no flag sink here). NaN,
+    /// infinity, a negative value rounding to a nonzero magnitude, or a magnitude
+    /// &gt;= 2^64 return 0. Use <see cref="Context.ToUInt64"/> to observe invalid.
+    /// </summary>
+    public static ulong ToUInt64(this Rounding r, Decimal128 x)
+    {
+        return r switch
+        {
+            Rounding.TiesToEven => D128ToIntegral.d128_toUInt64TiesToEven_ctxnull(x.core, null),
+            Rounding.TiesToAway => D128ToIntegral.d128_toUInt64TiesToAway_ctxnull(x.core, null),
+            Rounding.TowardZero => D128ToIntegral.d128_toUInt64TowardZero_ctxnull(x.core, null),
+            Rounding.TowardPositive => D128ToIntegral.d128_toUInt64TowardPositive_ctxnull(x.core, null),
+            _ => D128ToIntegral.d128_toUInt64TowardNegative_ctxnull(x.core, null)
+        };
+    }
+
+    /// <summary>
+    /// Like <see cref="ToUInt64"/>, but the signaling form (IEEE convertToIntegerExact*):
+    /// still flag-free here, but selects the inexact-signaling core entry. Use
+    /// <see cref="Context.ToUInt64Exact"/> to capture the raised inexact flag.
+    /// </summary>
+    public static ulong ToUInt64SignalingInexact(this Rounding r, Decimal128 x)
+    {
+        return r switch
+        {
+            Rounding.TiesToEven => D128ToIntegral.d128_toUInt64TiesToEvenSignalInexact_ctxnull(x.core, null),
+            Rounding.TiesToAway => D128ToIntegral.d128_toUInt64TiesToAwaySignalInexact_ctxnull(x.core, null),
+            Rounding.TowardZero => D128ToIntegral.d128_toUInt64TowardZeroSignalInexact_ctxnull(x.core, null),
+            Rounding.TowardPositive => D128ToIntegral.d128_toUInt64TowardPositiveSignalInexact_ctxnull(x.core, null),
+            _ => D128ToIntegral.d128_toUInt64TowardNegativeSignalInexact_ctxnull(x.core, null)
+        };
+    }
+
     // MARK: - Math family on the rounding direction (flag-free)
 
     /// <summary>Returns the square root of x, rounded in this direction.</summary>

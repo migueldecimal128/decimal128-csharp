@@ -216,17 +216,31 @@ internal static class D128ToIntegral
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, false, ctxnull);
     }
 
-    // convertToUInt64 (toward zero): roundToIntegralTowardZero + fitsUInt64.
-    // Truncate first (exact range test); fitsUInt64 guarantees the integral
-    // magnitude coeff*10^qExp < 2^64, so it fits the low 64 bits. NaN/inf/
-    // negative/overflow -> 0 + invalidOperation; quiet on a discarded fraction.
-    public static ulong d128_toUInt64TowardZero_ctxnull(d128 x, context? ctxnull)
+    // convertToUInt64 core. Unlike the signed kernel's inline range logic, the
+    // unsigned kernel is round-first-then-fits-on-result: round QUIETLY in the
+    // requested direction, then range-check the rounded value with fitsUInt64.
+    // NaN/infinity survive rounding as non-finite and are rejected by fitsUInt64,
+    // so the out-of-range branch is the single INVALID signal (an sNaN is quieted
+    // by the round without a separate signal -- the invalid it deserves is raised
+    // below). Rounding first makes the range test exact AND direction-dependent:
+    // a value in (-1, 0] rounds to 0 (valid) while -0.7 toward-negative rounds to
+    // -1 (invalid), and 2^64-0.5 fits toward-zero but overflows toward-positive.
+    // Invalid and inexact are mutually exclusive (IEEE): inexact is never raised
+    // on the out-of-range/non-finite path.
+    public static ulong d128ConvertToUInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
     {
-        d128 t = d128_roundToIntegralTowardZero(x);
+        d128 t = d128_roundToIntegral_rnd(x, rounding);
         if (!d128_fitsUInt64(t))
         {
             ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_CONVERT_NON_FINITE_TO_INTEGER);
             return 0;
+        }
+        // In range. For the SignalInexact variants, signal inexact iff a fraction
+        // was discarded -- i.e. the integral result differs in value from the
+        // operand. isEqual compares values (not cohorts), so 5.00 -> 5 is exact.
+        if (!suppressInexact && ctxnull != null && !D128ArithCompare.d128_isEqual(t, x))
+        {
+            ctxSignalInexact_ctxnull(ctxnull, x);
         }
         // t integral in [0, UInt64.MaxValue]; magnitude coeff*10^qExp < 2^64 -> low 64 bits
         U128 cu = d128.d128_u128(t);
@@ -241,6 +255,69 @@ internal static class D128ToIntegral
         }
         long mag = (qExp == 0) ? cu.dw0 : unchecked(cu.dw0 * pow10_128_dw0(qExp));
         return (ulong)mag;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TiesToEven_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_EVEN, true, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TiesToAway_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_AWAY, true, ctxnull);
+    }
+
+    // convertToUInt64 (toward zero): truncate first (exact range test); fitsUInt64
+    // guarantees the integral magnitude coeff*10^qExp < 2^64. NaN/inf/negative/
+    // overflow -> 0 + invalidOperation; quiet on a discarded fraction.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TowardZero_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_ZERO, true, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TowardPositive_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, true, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TowardNegative_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, true, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_EVEN, false, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_AWAY, false, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_ZERO, false, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, false, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong d128_toUInt64TowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
+    {
+        return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, false, ctxnull);
     }
 
     public static long d128ConvertToInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)

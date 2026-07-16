@@ -382,6 +382,29 @@ public class WrapperRosettaTests
             case "d128_to_int64_xint":
                 return checkToInt64(c, Rounding.TowardZero, true);
 
+            // Convert to UInt64 — the unsigned twin, same 5 directions x
+            // {quiet, signal-inexact}, driven through Context.ToUInt64 / ToUInt64Exact.
+            case "d128_to_uint64_rnint":
+                return checkToUInt64(c, Rounding.TiesToEven, false);
+            case "d128_to_uint64_rninta":
+                return checkToUInt64(c, Rounding.TiesToAway, false);
+            case "d128_to_uint64_ceil":
+                return checkToUInt64(c, Rounding.TowardPositive, false);
+            case "d128_to_uint64_floor":
+                return checkToUInt64(c, Rounding.TowardNegative, false);
+            case "d128_to_uint64_int":
+                return checkToUInt64(c, Rounding.TowardZero, false);
+            case "d128_to_uint64_xrnint":
+                return checkToUInt64(c, Rounding.TiesToEven, true);
+            case "d128_to_uint64_xrninta":
+                return checkToUInt64(c, Rounding.TiesToAway, true);
+            case "d128_to_uint64_xceil":
+                return checkToUInt64(c, Rounding.TowardPositive, true);
+            case "d128_to_uint64_xfloor":
+                return checkToUInt64(c, Rounding.TowardNegative, true);
+            case "d128_to_uint64_xint":
+                return checkToUInt64(c, Rounding.TowardZero, true);
+
             // No public wrapper surface yet — counted, never failed (Punchlist.md).
             case "d128_isNormal":
             case "d128_isSubnormal":
@@ -893,6 +916,31 @@ public class WrapperRosettaTests
             expected = long.MinValue;
         }
         if (got == expected && flagsMatch(c, ctx))
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {got} flags {flagLetters(ctx.RaisedFlags)} want {expected} flags {c.ExpectedFlags}");
+    }
+
+    // Convert-to-UInt64 through the public Context.ToUInt64 / ToUInt64Exact. Expected
+    // can exceed Int64.MaxValue (reaches 2^64-1 and Intel's 2^63 invalid sentinel),
+    // so parse as ulong. On an invalid conversion the value is implementation-defined
+    // (our wrapper returns 0, Intel a sentinel), so once 'i' is raised only the flag
+    // is checked.
+    private static (Outcome, string) checkToUInt64(RosettaCase c, Rounding direction, bool exact)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        var ctx = new Context(direction);
+        Decimal128 x = decode(c.Operands[0]);
+        ulong got = exact ? ctx.ToUInt64Exact(x) : ctx.ToUInt64(x);
+        ulong expected;
+        if (!ulong.TryParse(c.Result, out expected))
+        {
+            expected = 0;
+        }
+        bool invalid = flagLetters(ctx.RaisedFlags).Contains('i');
+        bool valueOK = (got == expected) || (invalid && got == 0);
+        if (valueOK && flagsMatch(c, ctx))
         {
             return (Outcome.Pass, "");
         }

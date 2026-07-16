@@ -318,4 +318,37 @@ public class Context
             _ => D128ToIntegral.d128_toInt64TowardNegative_ctxnull(x.core, ctx)
         };
     }
+
+    public ulong ToUInt64(Decimal128 x)
+    {
+        return toUInt64Mode_ctxnull(x, Rounding, core, false);
+    }
+
+    public ulong ToUInt64Exact(Decimal128 x)
+    {
+        return toUInt64Mode_ctxnull(x, Rounding, core, true);
+    }
+
+    private static ulong toUInt64Mode_ctxnull(Decimal128 x, Rounding r, context ctx, bool exact)
+    {
+        if (exact)
+        {
+            return r switch
+            {
+                Rounding.TiesToEven => D128ToIntegral.d128_toUInt64TiesToEvenSignalInexact_ctxnull(x.core, ctx),
+                Rounding.TiesToAway => D128ToIntegral.d128_toUInt64TiesToAwaySignalInexact_ctxnull(x.core, ctx),
+                Rounding.TowardZero => D128ToIntegral.d128_toUInt64TowardZeroSignalInexact_ctxnull(x.core, ctx),
+                Rounding.TowardPositive => D128ToIntegral.d128_toUInt64TowardPositiveSignalInexact_ctxnull(x.core, ctx),
+                _ => D128ToIntegral.d128_toUInt64TowardNegativeSignalInexact_ctxnull(x.core, ctx)
+            };
+        }
+        return r switch
+        {
+            Rounding.TiesToEven => D128ToIntegral.d128_toUInt64TiesToEven_ctxnull(x.core, ctx),
+            Rounding.TiesToAway => D128ToIntegral.d128_toUInt64TiesToAway_ctxnull(x.core, ctx),
+            Rounding.TowardZero => D128ToIntegral.d128_toUInt64TowardZero_ctxnull(x.core, ctx),
+            Rounding.TowardPositive => D128ToIntegral.d128_toUInt64TowardPositive_ctxnull(x.core, ctx),
+            _ => D128ToIntegral.d128_toUInt64TowardNegative_ctxnull(x.core, ctx)
+        };
+    }
 }
