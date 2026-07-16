@@ -327,12 +327,26 @@ public class WrapperRosettaTests
             case "d128_isUnorderedSignaling_ctx":
                 return predCmp(c, true);
 
-            // IEEE 754-2019 propagating minimum/maximum → the public static forms
-            // (quiet: no flag-tracking public surface, so value only).
+            // IEEE 754-2019 minimum/maximum families → the flag-tracking Context
+            // forms. Propagating (Minimum/Maximum/…Magnitude) and the "Number"
+            // siblings all raise invalidOperation on a signaling NaN; both route
+            // through the context so raised flags are validated against the corpus.
             case "d128_minimum_ctx":
-                return minMax(c, (a, b) => Decimal128.Minimum(a, b));
+                return binCtx(c, (ctx, a, b) => ctx.Minimum(a, b));
             case "d128_maximum_ctx":
-                return minMax(c, (a, b) => Decimal128.Maximum(a, b));
+                return binCtx(c, (ctx, a, b) => ctx.Maximum(a, b));
+            case "d128_minimumMagnitude_ctx":
+                return binCtx(c, (ctx, a, b) => ctx.MinimumMagnitude(a, b));
+            case "d128_maximumMagnitude_ctx":
+                return binCtx(c, (ctx, a, b) => ctx.MaximumMagnitude(a, b));
+            case "d128_minimumNumber_ctx":
+                return binCtx(c, (ctx, a, b) => ctx.MinimumNumber(a, b));
+            case "d128_maximumNumber_ctx":
+                return binCtx(c, (ctx, a, b) => ctx.MaximumNumber(a, b));
+            case "d128_minimumMagnitudeNumber_ctx":
+                return binCtx(c, (ctx, a, b) => ctx.MinimumMagnitudeNumber(a, b));
+            case "d128_maximumMagnitudeNumber_ctx":
+                return binCtx(c, (ctx, a, b) => ctx.MaximumMagnitudeNumber(a, b));
 
             // Formatting.
             case "d128_toString":
@@ -375,15 +389,11 @@ public class WrapperRosettaTests
             case "d128_copySign":
             case "copysign":
                 return (Outcome.Unsupported, "no public copySign");
-            case "d128_minimumMagnitude_ctx":
-            case "d128_maximumMagnitude_ctx":
-            case "d128_minimumNumber_ctx":
+            // Bare decTest min/max tokens: sNaN handling diverges (754-2019
+            // minimumNumber vs decNumber minNum), so left unsupported here.
             case "min":
-            case "d128_maximumNumber_ctx":
             case "max":
-            case "d128_minimumMagnitudeNumber_ctx":
             case "minmag":
-            case "d128_maximumMagnitudeNumber_ctx":
             case "maxmag":
                 return (Outcome.Unsupported, "no public min/max form: " + c.Operation);
 
@@ -480,14 +490,6 @@ public class WrapperRosettaTests
     {
         if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
         Decimal128 z = op(decode(c.Operands[0]));
-        return compareValue(c, z, null, false, null);
-    }
-
-    private static (Outcome, string) minMax(RosettaCase c, Func<Decimal128, Decimal128, Decimal128> op)
-    {
-        if (c.Operands.Count != 2) return (Outcome.Unsupported, "bad operand count");
-        Decimal128 z = op(decode(c.Operands[0]), decode(c.Operands[1]));
-        // Public Minimum/Maximum are quiet (no flag-tracking form), so value only.
         return compareValue(c, z, null, false, null);
     }
 

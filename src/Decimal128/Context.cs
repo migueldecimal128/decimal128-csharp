@@ -224,6 +224,35 @@ public class Context
         return new Decimal128(D128MinMax.d128_maximumMagnitudeNumber_ctx(x.core, y.core, core));
     }
 
+    // --- minimum / maximum propagating forms (flag-tracking) ---
+    //
+    // These are the flag-tracking propagating forms. On a signaling NaN they
+    // raise invalidOperation into this context and return a quieted NaN,
+    // identically to the "Number" forms above; the two families differ only in
+    // QUIET-NaN handling (propagate the NaN vs. return the other operand). The
+    // flag-free static forms live on Decimal128 (Decimal128.Minimum, etc.), so
+    // these instance methods on Context do not collide with them.
+
+    public Decimal128 Minimum(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_minimum_ctx(x.core, y.core, core));
+    }
+
+    public Decimal128 Maximum(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_maximum_ctx(x.core, y.core, core));
+    }
+
+    public Decimal128 MinimumMagnitude(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_minimumMagnitude_ctx(x.core, y.core, core));
+    }
+
+    public Decimal128 MaximumMagnitude(Decimal128 x, Decimal128 y)
+    {
+        return new Decimal128(D128MinMax.d128_maximumMagnitude_ctx(x.core, y.core, core));
+    }
+
     // --- comparisons and conversions ---
 
     public DecimalComparison ComparePartial(Decimal128 a, Decimal128 b)
