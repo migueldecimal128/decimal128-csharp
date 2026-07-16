@@ -253,6 +253,12 @@ public class WrapperRosettaTests
             case "d128_from_dpd64":
                 return fromDecimal64(c, Decimal128.FromDpd64);
 
+            // Strict decimal-string -> Decimal128 parse through the public failable
+            // TryParse. Native-only; the operand is the RAW string (NOT the generic
+            // decode), and a FAIL result asserts TryParse returns false.
+            case "d128_parse":
+                return checkParse(c);
+
             // Classification predicates (no flags).
             case "d128_isSigned":
                 return pred(c, a => a.IsNegative);
@@ -498,6 +504,28 @@ public class WrapperRosettaTests
             return (Outcome.Pass, "");
         }
         return (Outcome.Fail, $"got {z} want {c.Result}");
+    }
+
+    // Strict parse through the public failable TryParse. RAW operand; a FAIL result
+    // is an UNCONDITIONAL pass when the parse correctly rejects (parse-failed), else
+    // a hard fail; a success line compares the parsed value (flags not checked).
+    private static (Outcome, string) checkParse(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        bool ok = Decimal128.TryParse(c.Operands[0], out Decimal128 v);
+        if (c.Result == "FAIL")
+        {
+            if (!ok)
+            {
+                return (Outcome.Pass, "");
+            }
+            return (Outcome.Fail, $"'{c.Operands[0]}' should have failed to parse but got {v}");
+        }
+        if (!ok)
+        {
+            return (Outcome.Fail, $"'{c.Operands[0]}' unexpectedly failed to parse");
+        }
+        return compareValue(c, v, null, false, null);
     }
 
     private static (bool, string) crossCheck(Decimal128 ctxRes, Decimal128 rndRes)

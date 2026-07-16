@@ -389,6 +389,13 @@ public class RosettaTests
                 return checkFromDecimal64(c, BidSerde.d128_from_bid64);
             case "d128_from_dpd64":
                 return checkFromDecimal64(c, DpdSerde.d128_from_dpd64);
+            // decimal character sequence -> decimal128 (strict parse). Native-only.
+            // The operand is the RAW string, taken verbatim (NOT the generic
+            // decodeOperand, whose failure case is deliberately un-parseable). A
+            // FAIL result asserts the strict parser rejects it; otherwise the parsed
+            // value is compared bitwise against the decoded expected.
+            case "d128_parse":
+                return checkParse(c);
             default:
                 return (Outcome.Unsupported, "no dispatch arm for " + c.Operation);
         }
@@ -742,6 +749,33 @@ public class RosettaTests
             return (Outcome.Pass, "");
         }
         return (Outcome.Fail, $"got {D128Print.d128_format(z, D128Print.FORMAT_COEFFICIENT_QEXP)} want {D128Print.d128_format(expected, D128Print.FORMAT_COEFFICIENT_QEXP)}");
+    }
+
+    // Strict decimal-string -> decimal128 parse. The operand is the RAW input,
+    // passed verbatim to the strict (failable) core entry d128_parse, which returns
+    // (value, ok). A FAIL result asserts the parser rejects the input (ok==false);
+    // otherwise the parsed value is compared bitwise to the decoded expected.
+    private static (Outcome, string) checkParse(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
+        var (v, ok) = D128Parse.d128_parse(c.Operands[0]);
+        if (c.Result == "FAIL")
+        {
+            // Reject expected: observed did-parse-succeed must be false.
+            if (!ok)
+            {
+                return (Outcome.Pass, "");
+            }
+            return (Outcome.Fail, $"expected FAIL but parsed {D128Print.d128_format(v, D128Print.FORMAT_COEFFICIENT_QEXP)}");
+        }
+        // Success expected: poison sNaN0 on an impossible failure so it mismatches.
+        d128 got = ok ? v : d128.D128_SNAN0;
+        d128 expected = decodeOperand(c.Result);
+        if (d128.d128_bitwiseEQ(got, expected) && c.ExpectedFlags == "")
+        {
+            return (Outcome.Pass, "");
+        }
+        return (Outcome.Fail, $"got {D128Print.d128_format(got, D128Print.FORMAT_COEFFICIENT_QEXP)} want {D128Print.d128_format(expected, D128Print.FORMAT_COEFFICIENT_QEXP)}");
     }
 
     private static (Outcome, string) checkScaleB(RosettaCase c)
