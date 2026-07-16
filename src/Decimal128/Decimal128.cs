@@ -397,8 +397,8 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
 
     // MARK: - Computational Math Methods (ties-to-even, quiet)
 
-    public Decimal128 Add(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_add_tte(core, other.core));
-    public Decimal128 Subtract(Decimal128 other) => new Decimal128(D128ArithAddSub.d128_subtract_tte(core, other.core));
+    public Decimal128 Add(Decimal128 other) => new Decimal128(D128ArithAdd.d128_add_tte(core, other.core));
+    public Decimal128 Subtract(Decimal128 other) => new Decimal128(D128ArithSub.d128_subtract_tte(core, other.core));
     public Decimal128 Multiply(Decimal128 other) => new Decimal128(D128ArithMul.d128_multiply_tte(core, other.core));
     public Decimal128 Divide(Decimal128 other) => new Decimal128(D128ArithDiv.d128_divide_tte(core, other.core));
     public Decimal128 Negate() => new Decimal128(d128.d128_negate(core));

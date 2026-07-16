@@ -75,12 +75,12 @@ public class Context
 
     public Decimal128 Add(Decimal128 a, Decimal128 b)
     {
-        return new Decimal128(D128ArithAddSub.d128_add_ctx(a.core, b.core, core));
+        return new Decimal128(D128ArithAdd.d128_add_ctx(a.core, b.core, core));
     }
 
     public Decimal128 Subtract(Decimal128 a, Decimal128 b)
     {
-        return new Decimal128(D128ArithAddSub.d128_subtract_ctx(a.core, b.core, core));
+        return new Decimal128(D128ArithSub.d128_subtract_ctx(a.core, b.core, core));
     }
 
     public Decimal128 Multiply(Decimal128 a, Decimal128 b)

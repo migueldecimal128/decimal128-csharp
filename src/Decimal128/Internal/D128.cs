@@ -321,10 +321,10 @@ internal readonly struct d128
 
     // Placeholder arithmetic/parsing methods for compiling Context/Rounding wrappers
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_ctx(d128 x, d128 y, context ctx) => D128ArithAddSub.d128_add_ctx(x, y, ctx);
+    public static d128 d128_add_ctx(d128 x, d128 y, context ctx) => D128ArithAdd.d128_add_ctx(x, y, ctx);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx) => D128ArithAddSub.d128_subtract_ctx(x, y, ctx);
+    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx) => D128ArithSub.d128_subtract_ctx(x, y, ctx);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx) => D128ArithMul.d128_multiply_ctx(x, y, ctx);
@@ -333,10 +333,10 @@ internal readonly struct d128
     public static d128 d128_divide_ctx(d128 x, d128 y, context ctx) => D128ArithDiv.d128_divide_ctx(x, y, ctx);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd) => D128ArithAddSub.d128_add_rnd(x, y, rnd);
+    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd) => D128ArithAdd.d128_add_rnd(x, y, rnd);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd) => D128ArithAddSub.d128_subtract_rnd(x, y, rnd);
+    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd) => D128ArithSub.d128_subtract_rnd(x, y, rnd);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd) => D128ArithMul.d128_multiply_rnd(x, y, rnd);

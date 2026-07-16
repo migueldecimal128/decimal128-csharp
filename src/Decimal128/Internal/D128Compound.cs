@@ -6,7 +6,8 @@
 
 using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.context;
-using static Decimal128.Internal.D128ArithAddSub;
+using static Decimal128.Internal.D128ArithAdd;
+using static Decimal128.Internal.D128ArithSub;
 using static Decimal128.Internal.D128Pown;
 
 namespace Decimal128.Internal;

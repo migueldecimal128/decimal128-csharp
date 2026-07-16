@@ -16,7 +16,8 @@ using static Decimal128.Internal.MulPow10;
 using static Decimal128.Internal.DivPow10;
 using static Decimal128.Internal.Finalize;
 using static Decimal128.Internal.ResidueCore;
-using static Decimal128.Internal.D128ArithAddSub;
+using static Decimal128.Internal.D128ArithAdd;
+using static Decimal128.Internal.D128ArithSub;
 using static Decimal128.Internal.context;
 
 namespace Decimal128.Internal;

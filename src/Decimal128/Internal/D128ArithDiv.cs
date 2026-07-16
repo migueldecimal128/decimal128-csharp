@@ -22,7 +22,8 @@ using static Decimal128.Internal.CompareMag;
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.D128ToIntegral;
 using static Decimal128.Internal.D128ArithFma;
-using static Decimal128.Internal.D128ArithAddSub;
+using static Decimal128.Internal.D128ArithAdd;
+using static Decimal128.Internal.D128ArithSub;
 using static Decimal128.Internal.U128Strip;
 using static Decimal128.Internal.PrimitiveTables;
 
