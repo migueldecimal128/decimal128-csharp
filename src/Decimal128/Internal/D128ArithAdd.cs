@@ -24,6 +24,8 @@ namespace Decimal128.Internal;
 
 internal static class D128ArithAdd
 {
+    // Fast entry: same sign and exponent with a sum that fits in 112 bits returns
+    // inline (no rounding); every other case tail-calls the cold slow entry.
     public static d128 d128_add_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         long xHi49 = d128.d128_hi49(x);
@@ -31,10 +33,15 @@ internal static class D128ArithAdd
         long hi49Sum = xHi49 + yHi49;
         if (ushr_64_64(hi49Sum, 48) == 0 && d128.d128_qExpAndSignBit(x) == d128.d128_qExpAndSignBit(y))
         {
-            // Fast path: same sign and exponent, sum fits in 112 bits. No rounding.
             U128 coeffSum = add_128_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
             return d128.d128FromQExpSignBit(d128.d128_qExpAndSignBit(x), coeffSum.dw0, coeffSum.dw1);
         }
+        return d128_add_slow_rnd_ctxnull(x, y, rounding, ctxnull);
+    }
+
+    // Cold entry: non-finite, zero, and unaligned/rounding cases.
+    private static d128 d128_add_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    {
         if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
         {
             return addNonFinite_rnd_ctxnull(x, y, ctxnull);
