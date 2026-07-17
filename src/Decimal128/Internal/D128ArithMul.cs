@@ -1,6 +1,9 @@
-// Multiply and square. d128_multiply_rnd_ctxnull is the general body; the bare
-// _tte forms keep a cheaper 64×64 fast-path prologue. A square forwards to
-// multiply (x·x), inheriting the same fast path and finalization.
+// Multiply and square. The compact 64×64 hot path lives inline in
+// d128_multiply_rnd_ctxnull (AggressiveInlining) so it collapses into the caller;
+// every other case tail-calls the out-of-line cold body
+// d128_multiply_slow_rnd_ctxnull (NoInlining). The bare _tte / _rnd / _ctx forms
+// are thin inline specializations that all share the compact fast path. Square's
+// fast entry carries an x²-specialized guard and tail-calls the same cold body.
 
 using System;
 using System.Runtime.CompilerServices;
@@ -16,7 +19,33 @@ namespace Decimal128.Internal;
 
 internal static class D128ArithMul
 {
+    // Fast entry: both coefficients fit in 64 bits, exponent sum in range, and
+    // the 64×64 product fits in 112 bits (canonical significand) -> return inline,
+    // no rounding, no flags. Otherwise tail-call the cold body.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    {
+        U128 x128 = d128.d128_u128(x);
+        U128 y128 = d128.d128_u128(y);
+        long allHiBits = x128.dw1 | y128.dw1;
+        int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
+        if (allHiBits == 0 && prodQExp >= -6176 && prodQExp <= 6111)
+        {
+            bool prodSignFlag = d128.d128_signFlag(x) != d128.d128_signFlag(y);
+            U128 prod = mul_128_64x64(x128.dw0, y128.dw0);
+            if (ushr_64_64(prod.dw1, 48) == 0)
+            {
+                return d128.d128Pack(prodSignFlag, prodQExp, prod.dw0, prod.dw1);
+            }
+        }
+        return d128_multiply_slow_rnd_ctxnull(x, y, rounding, ctxnull);
+    }
+
+    // Cold entry: wide 128×128->256 product (with its own fits-in-112 early-out
+    // before finalize), plus the FNZ and non-finite cases. Also called by
+    // square's fast entry.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 d128_multiply_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         long xHi49 = d128.d128_hi49(x);
         long yHi49 = d128.d128_hi49(y);
@@ -27,6 +56,8 @@ internal static class D128ArithMul
         if (ushr_64_64(hi49Sum, 48) == 0 && prodQExp >= -6176 && prodQExp <= 6111 &&
             (prod.dw3 | prod.dw2) == 0 && ushr_64_64(prod.dw1, 48) == 0)
         {
+            // Secondary fast return: coefficients too wide for the 64×64 guard,
+            // but the full product still fits in 112 bits canonical -> skip finalize.
             U128 lo = new U128(prod.lo);
             return d128.d128Pack(prodSignFlag, prodQExp, lo.dw0, lo.dw1);
         }
@@ -46,23 +77,8 @@ internal static class D128ArithMul
         return d128.d128_infinity(prodSignFlag);
     }
 
-    public static d128 d128_multiply_tte(d128 x, d128 y)
-    {
-        U128 x128 = d128.d128_u128(x);
-        U128 y128 = d128.d128_u128(y);
-        long allHiBits = x128.dw1 | y128.dw1;
-        int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
-        if (allHiBits == 0 && prodQExp >= -6176 && prodQExp <= 6111)
-        {
-            bool prodSignFlag = d128.d128_signFlag(x) != d128.d128_signFlag(y);
-            U128 prod = mul_128_64x64(x128.dw0, y128.dw0);
-            if (ushr_64_64(prod.dw1, 48) == 0)
-            {
-                return d128.d128Pack(prodSignFlag, prodQExp, prod.dw0, prod.dw1);
-            }
-        }
-        return d128_multiply_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_multiply_tte(d128 x, d128 y) => d128_multiply_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd) => d128_multiply_rnd_ctxnull(x, y, rnd, null);
@@ -70,13 +86,11 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx) => d128_multiply_rnd_ctxnull(x, y, ctx.round, ctx);
 
+    // Square: x*x. The fast entry carries an x²-specialized compact guard (single
+    // operand check, sign always non-negative) and tail-calls the shared multiply
+    // cold body for everything else.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_square_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
-    {
-        return d128_multiply_rnd_ctxnull(x, x, rounding, ctxnull);
-    }
-
-    public static d128 d128_square_tte(d128 x)
     {
         U128 x128 = d128.d128_u128(x);
         int xQ = d128.d128_qExp(x);
@@ -86,17 +100,20 @@ internal static class D128ArithMul
             U128 prod = mul_128_64x64(x128.dw0, x128.dw0);
             if (ushr_64_64(prod.dw1, 48) == 0)
             {
-                return d128.d128Pack(false, prodQExp, prod.dw0, prod.dw1); // a square is non-negative
+                return d128.d128Pack(false, prodQExp, prod.dw0, prod.dw1); // a square is always non-negative
             }
         }
-        return d128_multiply_rnd_ctxnull(x, x, Round.ROUND_TIES_TO_EVEN, null);
+        return d128_multiply_slow_rnd_ctxnull(x, x, rounding, ctxnull);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_rnd(d128 x, Round rnd) => d128_multiply_rnd_ctxnull(x, x, rnd, null);
+    public static d128 d128_square_tte(d128 x) => d128_square_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_ctx(d128 x, context ctx) => d128_multiply_rnd_ctxnull(x, x, ctx.round, ctx);
+    public static d128 d128_square_rnd(d128 x, Round rnd) => d128_square_rnd_ctxnull(x, rnd, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_square_ctx(d128 x, context ctx) => d128_square_rnd_ctxnull(x, ctx.round, ctx);
 
     private static d128 mulFnzFnz_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
