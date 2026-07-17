@@ -34,8 +34,10 @@ internal static class D128ArithAdd
         long hi49Sum = xHi49 + yHi49;
         if (ushr_64_64(hi49Sum, 48) == 0 && d128.d128_qExpAndSignBit(x) == d128.d128_qExpAndSignBit(y))
         {
-            U128 coeffSum = add_128_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
-            return d128.d128FromQExpSignBit(d128.d128_qExpAndSignBit(x), coeffSum.dw0, coeffSum.dw1);
+            // Add y's coefficient straight onto x's full UBD word: x's qExp/sign
+            // ride along untouched (equal to y's), so no re-extract/rebuild.
+            U128 coeffSum = add_128_128x128(x.ubdLo64, x.ubdHi64, y.ubdLo64, yHi49);
+            return new d128(coeffSum.dw0, coeffSum.dw1);
         }
         return d128_add_slow_rnd_ctxnull(x, y, rounding, ctxnull);
     }
