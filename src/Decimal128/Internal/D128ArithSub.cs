@@ -36,8 +36,10 @@ internal static class D128ArithSub
         {
             if (d128.d128_qExpAndSignBit(x) != d128.d128_qExpAndSignBit(y))
             {
-                U128 coeffSum = add_128_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
-                return d128.d128FromQExpSignBit(d128.d128_qExpAndSignBit(x), coeffSum.dw0, coeffSum.dw1);
+                // Opposite sign at equal qExp is a magnitude add: add y's coefficient
+                // straight onto x's full UBD word (x's qExp/sign ride along untouched).
+                U128 coeffSum = add_128_128x128(x.ubdLo64, x.ubdHi64, y.ubdLo64, yHi49);
+                return new d128(coeffSum.dw0, coeffSum.dw1);
             }
             diff128Swap ds = subAbs_d128swap_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
             if (!isZero_bool_128(ds.diffDw0, ds.diffDw1))
