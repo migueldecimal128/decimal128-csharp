@@ -38,7 +38,10 @@ using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Engines;
 using D = Decimal128.Decimal128;
 
-[SimpleJob(RunStrategy.Throughput, warmupCount: 4, iterationCount: 8, launchCount: 1)]
+// 15 measurement iterations so the reported statistic is a 15-sample MEDIAN (read by
+// emit_csharp.py), matching the manual harnesses' odd 15-rep median — the cross-port
+// estimator (robust to the one-sided right tail; a true single order statistic).
+[SimpleJob(RunStrategy.Throughput, warmupCount: 4, iterationCount: 15, launchCount: 1)]
 public class SweptBench
 {
     const int MASK = 0xFFF; // 4096 pairs per band ⇒ mask cycles 0..4095
