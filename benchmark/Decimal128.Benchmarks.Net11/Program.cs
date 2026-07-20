@@ -19,7 +19,7 @@
 // (operands parsed in [GlobalSetup], never literals) and times at steady state.
 //
 // Build & run (needs the .NET 11 preview SDK — SDK 10 cannot target net11.0):
-//     DOTNET_ROOT="$HOME/.dotnet11" ~/.dotnet11/dotnet run -c Release
+//     DOTNET_ROOT="$HOME/dotnet/current" ~/dotnet/current/dotnet run -c Release
 //   `-- validate`  parse every operand with both types & print (no timing)
 //   `-- filter <glob>`  pass a BenchmarkDotNet filter (e.g. '*Mul*')
 

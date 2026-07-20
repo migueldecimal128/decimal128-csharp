@@ -10,7 +10,7 @@
     reference, hence SuppressTfmSupportBuildWarnings.
 
     Build/run with the .NET 11 preview SDK ONLY (SDK 10 cannot target net11.0):
-        DOTNET_ROOT="$HOME/.dotnet11" ~/.dotnet11/dotnet run -c Release
+        DOTNET_ROOT="$HOME/dotnet/current" ~/dotnet/current/dotnet run -c Release
     or just:  ./run.sh          (validates operands, then runs the matrix)
   -->
 
