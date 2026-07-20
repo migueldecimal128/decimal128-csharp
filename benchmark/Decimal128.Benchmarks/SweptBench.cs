@@ -37,12 +37,23 @@ using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Engines;
 using D = Decimal128.Decimal128;
+#if NET11_0_OR_GREATER
+using Sys = System.Numerics.Decimal128;   // .NET 11 conformant IEEE 754-2019 decimal128 peer
+#endif
 
 // 15 measurement iterations so the reported statistic is a 15-sample MEDIAN (read by
 // emit_csharp.py), matching the manual harnesses' odd 15-rep median — the cross-port
 // estimator (robust to the one-sided right tail; a true single order statistic).
+#if NET11_0_OR_GREATER
+// Under net11 the run config (job + InProcess toolchain) is supplied by the net11
+// runner's `swept` branch: BenchmarkDotNet 0.15.8 does not recognize the net11.0
+// runtime moniker, so its default out-of-process CsProj toolchain throws — see the
+// net11 Program. The 15-iteration median settings are applied there.
+public class SweptBench
+#else
 [SimpleJob(RunStrategy.Throughput, warmupCount: 4, iterationCount: 15, launchCount: 1)]
 public class SweptBench
+#endif
 {
     const int MASK = 0xFFF; // 4096 pairs per band ⇒ mask cycles 0..4095
     int tick;
@@ -54,6 +65,9 @@ public class SweptBench
     // negligible on the heavy bands; the point is cross-port comparability.
     [MethodImpl(MethodImplOptions.NoInlining)] static D Opaque(D x) => x;
     [MethodImpl(MethodImplOptions.NoInlining)] static decimal Opaque(decimal x) => x;
+#if NET11_0_OR_GREATER
+    [MethodImpl(MethodImplOptions.NoInlining)] static Sys Opaque(Sys x) => x;
+#endif
 
     // Active magnitude profile — read from SWEPT_PROFILE in the benchmark process
     // (BDN's child inherits the parent environment), default P-gen.
@@ -90,6 +104,17 @@ public class SweptBench
     decimal[] sdEtX = default!, sdEtY = default!, sdPtX = default!, sdPtY = default!;
     // P-gen compact add/sub bands (SQ/NQ/MQ) — fit the 28-digit ceiling (the compact regime).
     decimal[] sdSqX = default!, sdSqY = default!, sdNqX = default!, sdNqY = default!, sdMqX = default!, sdMqY = default!;
+
+#if NET11_0_OR_GREATER
+    // System.Numerics.Decimal128 peer (.NET 11) — CONFORMANT 34-digit, so it parallels the
+    // d128 arm across EVERY band (no representability gaps like System.Decimal). Same corpus,
+    // parsed with Sys.Parse; timed with the built-in + - * / operators.
+    Sys[] sySqX = default!, sySqY = default!, syNqX = default!, syNqY = default!, syMqX = default!, syMqY = default!;
+    Sys[] syOqX = default!, syOqY = default!, syFqX = default!, syFqY = default!, syMixX = default!, syMixY = default!;
+    Sys[] syCpX = default!, syCpY = default!, syWpX = default!, syWpY = default!, syXpX = default!, syXpY = default!;
+    Sys[] syCdX = default!, syCdY = default!, syWdX = default!, syWdY = default!, syXdX = default!, syXdY = default!;
+    Sys[] syEtX = default!, syEtY = default!, syPtX = default!, syPtY = default!;
+#endif
 
     static string ResourcesDir([CallerFilePath] string thisFile = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "resources"));
@@ -154,6 +179,29 @@ public class SweptBench
         return (xs.ToArray(), ys.ToArray());
     }
 
+#if NET11_0_OR_GREATER
+    // Load one band into System.Numerics.Decimal128 arrays. Conformant 34-digit ⇒ every
+    // band's operands are representable; parse the SAME corpus strings (E-notation ⇒ the
+    // IParsable Parse accepts it) so the peer sweeps byte-identical operands to d128.
+    static (Sys[] x, Sys[] y) LoadBandSys(string profile, string band)
+    {
+        string path = Path.Combine(ResourcesDir(), "swept", profile, band + ".txt");
+        var xs = new System.Collections.Generic.List<Sys>(4096);
+        var ys = new System.Collections.Generic.List<Sys>(4096);
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            int sp = line.IndexOf(' ');
+            xs.Add(Sys.Parse(line.Substring(0, sp), CultureInfo.InvariantCulture));
+            ys.Add(Sys.Parse(line.Substring(sp + 1), CultureInfo.InvariantCulture));
+        }
+        if (xs.Count != MASK + 1)
+            throw new System.InvalidOperationException($"{band}: expected {MASK + 1} pairs, got {xs.Count}");
+        return (xs.ToArray(), ys.ToArray());
+    }
+#endif
+
     // Load only the active profile's bands; band-name → field. A band absent from
     // the profile keeps its default-null arrays — its method is category-filtered
     // out, so it never runs.
@@ -198,6 +246,32 @@ public class SweptBench
             (sdNqX, sdNqY) = LoadBandDec(profile, "NQ");
             (sdMqX, sdMqY) = LoadBandDec(profile, "MQ");
         }
+#if NET11_0_OR_GREATER
+        // System.Numerics.Decimal128 (conformant) parallels d128 on EVERY non-FMA band of
+        // the active profile — no representability gaps, so no per-profile subsetting.
+        foreach (var band in ProfileBands(profile))
+        {
+            if (band is "FN" or "FF") continue;   // Decimal128 has no FusedMultiplyAdd
+            var (sx, sy) = LoadBandSys(profile, band);
+            switch (band)
+            {
+                case "SQ": (sySqX, sySqY) = (sx, sy); break;
+                case "NQ": (syNqX, syNqY) = (sx, sy); break;
+                case "MQ": (syMqX, syMqY) = (sx, sy); break;
+                case "OQ": (syOqX, syOqY) = (sx, sy); break;
+                case "FQ": (syFqX, syFqY) = (sx, sy); break;
+                case "MIX": (syMixX, syMixY) = (sx, sy); break;
+                case "CP": (syCpX, syCpY) = (sx, sy); break;
+                case "WP": (syWpX, syWpY) = (sx, sy); break;
+                case "XP": (syXpX, syXpY) = (sx, sy); break;
+                case "CD": (syCdX, syCdY) = (sx, sy); break;
+                case "WD": (syWdX, syWdY) = (sx, sy); break;
+                case "XD": (syXdX, syXdY) = (sx, sy); break;
+                case "ET": (syEtX, syEtY) = (sx, sy); break;
+                case "PT": (syPtX, syPtY) = (sx, sy); break;
+            }
+        }
+#endif
     }
 
     // ===== Add / Sub — SQ/NQ/OQ/FQ (P-gen), SQ/OQ/FQ (P-max), MIX (P-fin) =====
@@ -250,4 +324,31 @@ public class SweptBench
     [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Sub_SQ() { int i = tick++ & MASK; return Opaque(sdSqX[i]) - sdSqY[i]; }
     [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Sub_NQ() { int i = tick++ & MASK; return Opaque(sdNqX[i]) - sdNqY[i]; }
     [BenchmarkCategory("P-gen")] [Benchmark] public decimal SysDec_Sub_MQ() { int i = tick++ & MASK; return Opaque(sdMqX[i]) - sdMqY[i]; }
+
+#if NET11_0_OR_GREATER
+    // ===== System.Numerics.Decimal128 peer (.NET 11) — the CONFORMANT idiom peer, swept on
+    // the SAME operands as the d128 methods above via the built-in + - * / operators. Parallels
+    // d128 across EVERY band and profile (no FMA: Decimal128 has no FusedMultiplyAdd). The
+    // emitter tags these `System.Numerics.Decimal128` by the SysD128_ prefix. =====
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Add_SQ()  { int i = tick++ & MASK; return Opaque(sySqX[i])  + sySqY[i]; }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public Sys SysD128_Add_NQ()  { int i = tick++ & MASK; return Opaque(syNqX[i])  + syNqY[i]; }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public Sys SysD128_Add_MQ()  { int i = tick++ & MASK; return Opaque(syMqX[i])  + syMqY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Add_OQ()  { int i = tick++ & MASK; return Opaque(syOqX[i])  + syOqY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Add_FQ()  { int i = tick++ & MASK; return Opaque(syFqX[i])  + syFqY[i]; }
+    [BenchmarkCategory("P-fin")]          [Benchmark] public Sys SysD128_Add_MIX() { int i = tick++ & MASK; return Opaque(syMixX[i]) + syMixY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Sub_SQ()  { int i = tick++ & MASK; return Opaque(sySqX[i])  - sySqY[i]; }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public Sys SysD128_Sub_NQ()  { int i = tick++ & MASK; return Opaque(syNqX[i])  - syNqY[i]; }
+    [BenchmarkCategory("P-gen")]          [Benchmark] public Sys SysD128_Sub_MQ()  { int i = tick++ & MASK; return Opaque(syMqX[i])  - syMqY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Sub_OQ()  { int i = tick++ & MASK; return Opaque(syOqX[i])  - syOqY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Sub_FQ()  { int i = tick++ & MASK; return Opaque(syFqX[i])  - syFqY[i]; }
+    [BenchmarkCategory("P-fin")]          [Benchmark] public Sys SysD128_Sub_MIX() { int i = tick++ & MASK; return Opaque(syMixX[i]) - syMixY[i]; }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Mul_CP()  { int i = tick++ & MASK; return Opaque(syCpX[i])  * syCpY[i]; }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Mul_WP()  { int i = tick++ & MASK; return Opaque(syWpX[i])  * syWpY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Mul_XP()  { int i = tick++ & MASK; return Opaque(syXpX[i])  * syXpY[i]; }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Div_CD()  { int i = tick++ & MASK; return Opaque(syCdX[i])  / syCdY[i]; }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Div_WD()  { int i = tick++ & MASK; return Opaque(syWdX[i])  / syWdY[i]; }
+    [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Div_XD()  { int i = tick++ & MASK; return Opaque(syXdX[i])  / syXdY[i]; }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Div_ET()  { int i = tick++ & MASK; return Opaque(syEtX[i])  / syEtY[i]; }
+    [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Div_PT()  { int i = tick++ & MASK; return Opaque(syPtX[i])  / syPtY[i]; }
+#endif
 }
