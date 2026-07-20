@@ -1,0 +1,46 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Decimal128.Internal;
+using Sys = System.Numerics.Decimal128;   // MS type — MUST be aliased: the port also
+                                          // exports a `Decimal128` in namespace Decimal128,
+                                          // which otherwise shadows System.Numerics.Decimal128.
+
+namespace Decimal128.Net11.Rosetta;
+
+// The bit-bridge between .NET 11's System.Numerics.Decimal128 and the port's
+// internal d128 value.
+//
+// Phase-1 finding (empirically verified): System.Numerics.Decimal128 is 16 bytes
+// and its in-memory layout IS the IEEE 754 BID128 interchange encoding — e.g.
+// BitCast(Parse("1")) == 0x3040_0000_0000_0000_0000_0000_0000_0001, the canonical
+// BID128 of 1. The port's d128, by contrast, is the library's internal UBD form
+// (two int64 limbs), NOT BID — so we must NOT reinterpret d128 bits directly.
+//
+// The bridge therefore routes through BID interchange, which the port already
+// owns both directions of (BidSerde.d128_to_bid128 / d128_from_bid128):
+//
+//     d128  --d128_to_bid128-->  U128(=UInt128)  --BitCast-->  Decimal128
+//     Decimal128  --BitCast-->  UInt128  --d128_from_bid128-->  d128
+//
+// The port stays purely a codec/oracle: operands are decoded to d128 by the
+// existing Rosetta dialects, bridged into Decimal128 for the operation under
+// test, then bridged back and compared with d128_bitwiseEQ. Only the operation
+// itself runs on Microsoft's type.
+internal static class MsBits
+{
+    // port d128  ->  MS Decimal128  (via canonical BID128 interchange)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Sys toMs(d128 x)
+    {
+        UInt128 bid = BidSerde.d128_to_bid128(x).Value;
+        return Unsafe.BitCast<UInt128, Sys>(bid);
+    }
+
+    // MS Decimal128  ->  port d128  (via canonical BID128 interchange)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 toD128(Sys d)
+    {
+        UInt128 bid = Unsafe.BitCast<Sys, UInt128>(d);
+        return BidSerde.d128_from_bid128(new U128(bid));
+    }
+}
