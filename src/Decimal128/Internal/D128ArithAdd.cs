@@ -168,6 +168,19 @@ internal static class D128ArithAdd
         }
         int qAlign = mQ - shiftLeft;
         int shiftRight = qAlign - nQ;
+        // MQ fast tail: gap fully absorbed into m's headroom (shiftRight == 0) ⇒ n
+        // already sits at the result scale, same sign, so the sum is EXACT. Mirrors
+        // the NQ near-path tail; skips div-by-0 + residue-bearing finalize.
+        if (shiftRight == 0)
+        {
+            U128 nCoeff = d128.d128_u128(n);
+            U128 sum = add_128_128x128(zCoeff.dw0, zCoeff.dw1, nCoeff.dw0, nCoeff.dw1);
+            if (isLt_pow10_34_bool_128(sum.dw0, sum.dw1))
+            {
+                return d128.d128Pack(d128.d128_signFlag(m), qAlign, sum.dw0, sum.dw1);
+            }
+            return finalize_128_ctxnull(d128.d128_signFlag(m), qAlign, sum, Residue.EXACT, rounding, ctxnull);
+        }
         // Swamped fast path: n lies strictly below the result's LSD (LT_HALF residue).
         if (shiftRight >= 35 || shiftRight > d128.d128_digitLen(n))
         {
@@ -267,9 +280,25 @@ internal static class D128ArithAdd
             return finalize_128_ctxnull(zSign, mQ, diff, Residue.EXACT, rounding, ctxnull);
         }
         verify("", mDigitLen <= 34);
+        int headroom = 34 - mDigitLen;
+
+        // MQ fast tail (unlike-sign / magnitude subtraction): gap fully absorbed
+        // into m's headroom ⇒ s already sits at the result scale, so m·10^gap − s is
+        // EXACT — no guard digit, no div-by-0, no residue finalize. Mirror of the
+        // like-sign add fast tail. diff < 10^34 since m>s in magnitude and m·10^gap
+        // has ≤34 digits (gap ≤ headroom); result qExp = sQ = the preferred exponent.
+        if (gap <= headroom)
+        {
+            U128 mScaled = mulPow10_128_128(mCoeff.dw0, mCoeff.dw1, gap);
+            U128 diff = sub_128_128x128(mScaled.dw0, mScaled.dw1, sCoeff.dw0, sCoeff.dw1);
+            if (isLt_pow10_34_bool_128(diff.dw0, diff.dw1))
+            {
+                return d128.d128Pack(zSign, sQ, diff.dw0, diff.dw1);
+            }
+            return finalize_128_ctxnull(zSign, sQ, diff, Residue.EXACT, rounding, ctxnull);
+        }
 
         // Fully/Borderline swamped fast path at 34-digit scale.
-        int headroom = 34 - mDigitLen;
         int shiftM34 = Math.Min(gap, headroom);
         int qAlign34 = mQ - shiftM34;
         int shiftS34 = qAlign34 - sQ;
