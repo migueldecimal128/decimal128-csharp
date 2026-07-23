@@ -49,7 +49,7 @@ internal static class D128ArithMul
     {
         long xHi49 = d128.d128_hi49(x);
         long yHi49 = d128.d128_hi49(y);
-        U256 prod = mul_256_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
+        U256 prod = mulProduct_256(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
         long hi49Sum = xHi49 + yHi49;
         int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
         bool prodSignFlag = d128.d128_signFlag(x) != d128.d128_signFlag(y);
@@ -63,7 +63,8 @@ internal static class D128ArithMul
         }
         if (d128.bothFinite(x, y))
         {
-            return mulFnzFnz_rnd_ctxnull(x, y, rounding, ctxnull);
+            // Reuse the product already computed above (no recompute) and round.
+            return finalize_256_ctxnull(prodSignFlag, prodQExp, prod, Residue.EXACT, rounding, ctxnull);
         }
         if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
         {
@@ -115,11 +116,24 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_square_ctx(d128 x, context ctx) => d128_square_rnd_ctxnull(x, ctx.round, ctx);
 
-    private static d128 mulFnzFnz_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    // Full 128×128->256 coefficient product, dispatching to the narrower 128×64
+    // kernel when one operand fits in 64 bits (high half zero). On the multiply
+    // bands at most one operand can exceed 64 bits (two >64-bit operands imply a
+    // >38-digit product = XP, still handled here), so this halves the partial-
+    // product count for the common wide×narrow case. The returned U256 is
+    // bit-identical to mul_256_128x128 for every input — a pure dispatch, no
+    // behavioral change.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static U256 mulProduct_256(long xLo, long xHi, long yLo, long yHi)
     {
-        U256 prod = mul_256_128x128(x.ubdLo64, d128.d128_hi49(x), y.ubdLo64, d128.d128_hi49(y));
-        bool prodSign = d128.d128_signFlag(x) != d128.d128_signFlag(y);
-        int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
-        return finalize_256_ctxnull(prodSign, prodQExp, prod, Residue.EXACT, rounding, ctxnull);
+        if (yHi == 0)
+        {
+            return mul_256_128x64(U128.fromLoHi_128_64x64(xLo, xHi), (ulong)yLo);
+        }
+        if (xHi == 0)
+        {
+            return mul_256_128x64(U128.fromLoHi_128_64x64(yLo, yHi), (ulong)xLo);
+        }
+        return mul_256_128x128(xLo, xHi, yLo, yHi);
     }
 }
