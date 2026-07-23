@@ -7,6 +7,7 @@ using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.U256;
 using static Decimal128.Internal.DivPow10Barrett;
 using static Decimal128.Internal.DivPow10RecipMul128;
+using static Decimal128.Internal.DivPow10RecipMul192;
 using static Decimal128.Internal.DivPow10RecipMul256;
 using static Decimal128.Internal.DivMagic;
 using static Decimal128.Internal.ResidueCore;
@@ -120,6 +121,14 @@ internal static class DivPow10
         if ((x.dw2 | x.dw3) == 0)
         {
             return div_128_pow10_q128res(new U128(x.lo), pow10);
+        }
+        // 3x3 fast path: when the stripped dividend A = x>>(pow10-1) fits 3 limbs
+        // (A < 2^191) the reciprocal also fits 3 limbs, so the recip multiply is a
+        // 192x192 comba -- 9 macs vs the 4x4's 16 (DivPow10RecipMul192WorkOrder.md).
+        // aBits(A) = bitLen(x)-(pow10-1), so A < 2^191  <=>  bitLen(x) <= 190 + pow10.
+        if (CalcBitLenDigitLen.bitLen_int_256(x.dw0, x.dw1, x.dw2, x.dw3) <= 190 + pow10)
+        {
+            return divPow10_q128res_192_recipmul(x, pow10);
         }
         return divPow10_q128res_256_recipmul(x, pow10);
     }
