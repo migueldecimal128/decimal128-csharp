@@ -25,14 +25,15 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
-        U128 x128 = d128.d128_u128(x);
-        U128 y128 = d128.d128_u128(y);
-        long allHiBits = x128.dw1 | y128.dw1;
+        // ubdHi64 is [ qExp:14 | sign:1 | coeffHi:49 ]; a 15-bit left shift drops
+        // sign+qExp, so the OR is zero iff both coeffHi49 fields are zero (both
+        // coefficients fit in 64 bits) -> no per-operand mask needed.
+        long allHiBits = (x.ubdHi64 | y.ubdHi64) << 15;
         int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
         if (allHiBits == 0 && prodQExp >= -6176 && prodQExp <= 6111)
         {
             bool prodSignFlag = d128.d128_signFlag(x) != d128.d128_signFlag(y);
-            U128 prod = mul_128_64x64(x128.dw0, y128.dw0);
+            U128 prod = mul_128_64x64(x.ubdLo64, y.ubdLo64);
             if (ushr_64_64(prod.dw1, 48) == 0)
             {
                 return d128.d128Pack(prodSignFlag, prodQExp, prod.dw0, prod.dw1);
@@ -93,12 +94,14 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_square_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        U128 x128 = d128.d128_u128(x);
+        // See d128_multiply_rnd_ctxnull: the 15-bit left shift drops sign+qExp, so
+        // this is zero iff x's coeffHi49 is zero (x fits in 64 bits).
+        long allHiBits = x.ubdHi64 << 15;
         int xQ = d128.d128_qExp(x);
         int prodQExp = xQ + xQ;
-        if (x128.dw1 == 0 && prodQExp >= -6176 && prodQExp <= 6111)
+        if (allHiBits == 0 && prodQExp >= -6176 && prodQExp <= 6111)
         {
-            U128 prod = mul_128_64x64(x128.dw0, x128.dw0);
+            U128 prod = mul_128_64x64(x.ubdLo64, x.ubdLo64);
             if (ushr_64_64(prod.dw1, 48) == 0)
             {
                 return d128.d128Pack(false, prodQExp, prod.dw0, prod.dw1); // a square is always non-negative
