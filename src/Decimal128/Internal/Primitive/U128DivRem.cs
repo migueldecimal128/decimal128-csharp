@@ -15,9 +15,8 @@ internal static class U128DivRem
         Verify.demand("division by zero", y != 0);
         UInt128 x = U128.fromLoHi_128_64x64(xDw0, xDw1).Value;
         ulong d = (ulong)y;
-        UInt128 q = x / d;
-        ulong r = (ulong)(x % d);
-        return new quot128Rem64((long)(ulong)q, (long)(ulong)(q >> 64), (long)r);
+        (UInt128 q, UInt128 r) = UInt128.DivRem(x, (UInt128)d);
+        return new quot128Rem64((long)(ulong)q, (long)(ulong)(q >> 64), (long)(ulong)r);
     }
 
     // divRem_q128r128_128x128 returns (x / y, x % y); y nonzero.
@@ -27,8 +26,7 @@ internal static class U128DivRem
         UInt128 x = U128.fromLoHi_128_64x64(xDw0, xDw1).Value;
         UInt128 y = U128.fromLoHi_128_64x64(yDw0, yDw1).Value;
         Verify.demand("division by zero", y != 0);
-        UInt128 q = x / y;
-        UInt128 r = x % y;
+        (UInt128 q, UInt128 r) = UInt128.DivRem(x, y);
         return new quot128Rem128((long)(ulong)q, (long)(ulong)(q >> 64), (long)(ulong)r, (long)(ulong)(r >> 64));
     }
 }
