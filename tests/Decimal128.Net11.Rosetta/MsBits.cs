@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Decimal128.Internal;
+using Decimal128.Tests;                   // shared front-end: RosettaTests + SerdeHexParse
 using Sys = System.Numerics.Decimal128;   // MS type — MUST be aliased: the port also
                                           // exports a `Decimal128` in namespace Decimal128,
                                           // which otherwise shadows System.Numerics.Decimal128.
@@ -26,21 +27,108 @@ namespace Decimal128.Net11.Rosetta;
 // existing Rosetta dialects, bridged into Decimal128 for the operation under
 // test, then bridged back and compared with d128_bitwiseEQ. Only the operation
 // itself runs on Microsoft's type.
+// As of SDK 26376.106 the bridge legs run through the OFFICIAL IEEE 754 clause
+// 5.5.2 re-encoding operations (DecodeBinary / EncodeBinary), cross-checked
+// against the raw BitCast on every call — the Phase-1 empirical finding
+// ("in-memory layout IS BID128") is thereby promoted from assumption to a
+// per-vector verified contract. A divergence is COUNTED (first few captured for
+// the report) and the BitCast value is used, so a systematic API/layout split
+// surfaces as a finding instead of aborting the sweep.
 internal static class MsBits
 {
-    // port d128  ->  MS Decimal128  (via canonical BID128 interchange)
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static long BridgeChecks;
+    internal static long DecodeBinaryDiverged, EncodeBinaryDiverged;
+    internal static string? FirstDivergence;
+
+    // port d128  ->  MS Decimal128  (official DecodeBinary, BitCast-verified)
     public static Sys toMs(d128 x)
     {
         UInt128 bid = BidSerde.d128_to_bid128(x).Value;
-        return Unsafe.BitCast<UInt128, Sys>(bid);
+        Sys viaApi = Sys.DecodeBinary(bid);
+        Sys viaCast = Unsafe.BitCast<UInt128, Sys>(bid);
+        BridgeChecks++;
+        if (Unsafe.BitCast<Sys, UInt128>(viaApi) != Unsafe.BitCast<Sys, UInt128>(viaCast))
+        {
+            DecodeBinaryDiverged++;
+            FirstDivergence ??= $"DecodeBinary({bid:X32}) != BitCast";
+            return viaCast;
+        }
+        return viaApi;
     }
 
-    // MS Decimal128  ->  port d128  (via canonical BID128 interchange)
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    // MS Decimal128  ->  port d128  (official EncodeBinary, BitCast-verified)
     public static d128 toD128(Sys d)
     {
-        UInt128 bid = Unsafe.BitCast<Sys, UInt128>(d);
-        return BidSerde.d128_from_bid128(new U128(bid));
+        UInt128 viaApi = Sys.EncodeBinary(d);
+        UInt128 viaCast = Unsafe.BitCast<Sys, UInt128>(d);
+        BridgeChecks++;
+        if (viaApi != viaCast)
+        {
+            EncodeBinaryDiverged++;
+            FirstDivergence ??= $"EncodeBinary -> {viaApi:X32}, BitCast -> {viaCast:X32}";
+            return BidSerde.d128_from_bid128(new U128(viaCast));
+        }
+        return BidSerde.d128_from_bid128(new U128(viaApi));
+    }
+}
+
+// Serde cross-check on hex-encoded corpus operands: dectest "#"+32-nibble DPD and
+// Intel "[...]" BID operands are decoded by the PORT's codecs for the oracle path
+// (unchanged); here the SAME hex is also pushed through MS's clause 5.5.2 decoders
+// and compared, so DecodeDecimal / EncodeDecimal / DecodeBinary earn sweep
+// coverage — including the NONCANONICAL patterns both suites carry.
+internal static class SerdeXchk
+{
+    internal static long DpdChecked, DpdDecodeDiverged, DpdReencodeDiverged;
+    internal static long BidChecked, BidDecodeDiverged;
+    static readonly System.Collections.Generic.List<string> samples = new();
+
+    public static d128 decode(string s)
+    {
+        d128 v = RosettaTests.decodeOperand(s);
+        if (s.Length > 1 && s[0] == '#')
+        {
+            var (u, ok) = SerdeHexParse.dpd128ParseDecTestHex(s);
+            if (ok)
+            {
+                DpdChecked++;
+                Sys ms = Sys.DecodeDecimal(u.Value);
+                if (Sys.EncodeBinary(ms) != BidSerde.d128_to_bid128(v).Value)
+                {
+                    DpdDecodeDiverged++;
+                    if (samples.Count < 5) samples.Add($"DecodeDecimal {s}");
+                }
+                else if (Sys.EncodeDecimal(ms) != DpdSerde.d128_to_dpd128(v).Value)
+                {
+                    DpdReencodeDiverged++;
+                    if (samples.Count < 5) samples.Add($"EncodeDecimal {s}");
+                }
+            }
+        }
+        else if (s.Length > 1 && s[0] == '[')
+        {
+            var (u, ok) = SerdeHexParse.bid128ParseIntelHex(s);
+            if (ok)
+            {
+                BidChecked++;
+                Sys ms = Sys.DecodeBinary(u.Value);
+                if (Sys.EncodeBinary(ms) != BidSerde.d128_to_bid128(v).Value)
+                {
+                    BidDecodeDiverged++;
+                    if (samples.Count < 5) samples.Add($"DecodeBinary {s}");
+                }
+            }
+        }
+        return v;
+    }
+
+    public static void report()
+    {
+        Console.WriteLine($"serde 5.5.2 cross-check: bridge {MsBits.BridgeChecks} " +
+            $"(DecodeBinary div {MsBits.DecodeBinaryDiverged}, EncodeBinary div {MsBits.EncodeBinaryDiverged}); " +
+            $"DPD operands {DpdChecked} (decode div {DpdDecodeDiverged}, re-encode div {DpdReencodeDiverged}); " +
+            $"BID operands {BidChecked} (decode div {BidDecodeDiverged})");
+        if (MsBits.FirstDivergence != null) Console.WriteLine($"  first bridge divergence: {MsBits.FirstDivergence}");
+        foreach (var x in samples) Console.WriteLine($"  sample: {x}");
     }
 }
