@@ -126,6 +126,8 @@ public class SweptBench
     Sys[] syCpX = default!, syCpY = default!, syWpX = default!, syWpY = default!, syXpX = default!, syXpY = default!;
     Sys[] syCdX = default!, syCdY = default!, syWdX = default!, syWdY = default!, syXdX = default!, syXdY = default!;
     Sys[] syEtX = default!, syEtY = default!, syPtX = default!, syPtY = default!;
+    Sys[] syFnS = default!, syFnL = default!, syFnR = default!;
+    Sys[] syFfS = default!, syFfL = default!, syFfR = default!;
 #endif
 
     static string ResourcesDir([CallerFilePath] string thisFile = "")
@@ -212,6 +214,28 @@ public class SweptBench
             throw new System.InvalidOperationException($"{band}: expected {MASK + 1} pairs, got {xs.Count}");
         return (xs.ToArray(), ys.ToArray());
     }
+
+    // FMA band file (self lhs rhs per line) into Sys triples — Decimal128 gained a true
+    // FusedMultiplyAdd in SDK 26376.106, so the peer now runs the FMA regimes too.
+    static (Sys[] s, Sys[] l, Sys[] r) LoadBandSys3(string profile, string band)
+    {
+        string path = Path.Combine(ResourcesDir(), "swept", profile, band + ".txt");
+        var ss = new System.Collections.Generic.List<Sys>(4096);
+        var ls = new System.Collections.Generic.List<Sys>(4096);
+        var rs = new System.Collections.Generic.List<Sys>(4096);
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            var f = line.Split(' ');
+            ss.Add(Sys.Parse(f[0], CultureInfo.InvariantCulture));
+            ls.Add(Sys.Parse(f[1], CultureInfo.InvariantCulture));
+            rs.Add(Sys.Parse(f[2], CultureInfo.InvariantCulture));
+        }
+        if (ss.Count != MASK + 1)
+            throw new System.InvalidOperationException($"{band}: expected {MASK + 1} triples, got {ss.Count}");
+        return (ss.ToArray(), ls.ToArray(), rs.ToArray());
+    }
 #endif
 
     // Load only the active profile's bands; band-name → field. A band absent from
@@ -271,7 +295,8 @@ public class SweptBench
         // the active profile — no representability gaps, so no per-profile subsetting.
         foreach (var band in ProfileBands(profile))
         {
-            if (band is "FN" or "FF") continue;   // Decimal128 has no FusedMultiplyAdd
+            if (band == "FN") { (syFnS, syFnL, syFnR) = LoadBandSys3(profile, band); continue; }
+            if (band == "FF") { (syFfS, syFfL, syFfR) = LoadBandSys3(profile, band); continue; }
             var (sx, sy) = LoadBandSys(profile, band);
             switch (band)
             {
@@ -369,7 +394,7 @@ public class SweptBench
 #if NET11_0_OR_GREATER
     // ===== System.Numerics.Decimal128 peer (.NET 11) — the CONFORMANT idiom peer, swept on
     // the SAME operands as the d128 methods above via the built-in + - * / operators. Parallels
-    // d128 across EVERY band and profile (no FMA: Decimal128 has no FusedMultiplyAdd). The
+    // d128 across EVERY band and profile, including FMA as of SDK 26376.106. The
     // emitter tags these `System.Numerics.Decimal128` by the SysD128_ prefix. =====
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Add_SQ_ss() { int i = tick++ & MASK; return Opaque(sySqSsX[i]) + sySqSsY[i]; }
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Add_SQ_os() { int i = tick++ & MASK; return Opaque(sySqOsX[i]) + sySqOsY[i]; }
@@ -401,5 +426,7 @@ public class SweptBench
     [BenchmarkCategory("P-gen", "P-max")] [Benchmark] public Sys SysD128_Div_XD()  { int i = tick++ & MASK; return Opaque(syXdX[i])  / syXdY[i]; }
     [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Div_ET()  { int i = tick++ & MASK; return Opaque(syEtX[i])  / syEtY[i]; }
     [BenchmarkCategory("P-gen", "P-fin")] [Benchmark] public Sys SysD128_Div_PT()  { int i = tick++ & MASK; return Opaque(syPtX[i])  / syPtY[i]; }
+    [BenchmarkCategory("FMA")] [Benchmark] public Sys SysD128_Fma_FN() { int i = tick++ & MASK; return Sys.FusedMultiplyAdd(syFnL[i], syFnR[i], Opaque(syFnS[i])); }
+    [BenchmarkCategory("FMA")] [Benchmark] public Sys SysD128_Fma_FF() { int i = tick++ & MASK; return Sys.FusedMultiplyAdd(syFfL[i], syFfR[i], Opaque(syFfS[i])); }
 #endif
 }
