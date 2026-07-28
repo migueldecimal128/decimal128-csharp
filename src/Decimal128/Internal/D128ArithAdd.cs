@@ -46,6 +46,28 @@ internal static class D128ArithAdd
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_add_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
+        // Aligned unlike-sign magnitude subtraction, hoisted ahead of the cold
+        // ladder. hi49Sum fitting in 48 bits proves BOTH operands finite (nonfinite
+        // coefficients are >= 10^34, whose bit 48 is set), and the sole caller is
+        // the inline fast path, which consumed every aligned like-sign pair with
+        // this property — so the signs differ here. Both coefficients are canonical
+        // and unscaled, so the difference is < 10^34 and packs raw; swapped means
+        // |x| < |y|, and the result takes the larger magnitude's sign. Mirror of
+        // the subtract fast path's subAbs arm.
+        long xHi49 = d128.d128_hi49(x);
+        long yHi49 = d128.d128_hi49(y);
+        long hi49Sum = xHi49 + yHi49;
+        if (ushr_64_64(hi49Sum, 48) == 0 && d128.d128_qExp(x) == d128.d128_qExp(y))
+        {
+            verify("", d128.d128_signFlag(x) != d128.d128_signFlag(y));
+            diff128Swap ds = subAbs_d128swap_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
+            if (isZero_bool_128(ds.diffDw0, ds.diffDw1))
+            {
+                return d128.d128_zero(rounding == Round.ROUND_TOWARD_NEGATIVE, d128.d128_qExp(x));
+            }
+            long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ boolToInt64(ds.swap);
+            return d128.d128FromQExpSignBit(resultQExpAndSignBit, ds.diffDw0, ds.diffDw1);
+        }
         if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
         {
             return addNonFinite_rnd_ctxnull(x, y, ctxnull);
