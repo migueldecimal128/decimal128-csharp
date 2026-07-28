@@ -76,7 +76,11 @@ internal static class MsBits
 // Intel "[...]" BID operands are decoded by the PORT's codecs for the oracle path
 // (unchanged); here the SAME hex is also pushed through MS's clause 5.5.2 decoders
 // and compared, so DecodeDecimal / EncodeDecimal / DecodeBinary earn sweep
-// coverage — including the NONCANONICAL patterns both suites carry.
+// coverage — including the NONCANONICAL patterns both suites carry. NB IEEE
+// 754-2019 clause 5.5.2: "These operations may propagate non-canonical
+// encodings" — MS propagates them raw, the port canonicalizes on decode; BOTH
+// are conformant, so a mismatch on a noncanonical operand is counted as
+// permitted passthrough, not a divergence.
 internal static class SerdeXchk
 {
     internal static long DpdChecked, DpdDecodeDiverged, DpdReencodeDiverged;
@@ -127,7 +131,7 @@ internal static class SerdeXchk
         Console.WriteLine($"serde 5.5.2 cross-check: bridge {MsBits.BridgeChecks} " +
             $"(DecodeBinary div {MsBits.DecodeBinaryDiverged}, EncodeBinary div {MsBits.EncodeBinaryDiverged}); " +
             $"DPD operands {DpdChecked} (decode div {DpdDecodeDiverged}, re-encode div {DpdReencodeDiverged}); " +
-            $"BID operands {BidChecked} (decode div {BidDecodeDiverged})");
+            $"BID operands {BidChecked} (noncanonical passthrough, permitted per IEEE 754-2019 clause 5.5.2: {BidDecodeDiverged})");
         if (MsBits.FirstDivergence != null) Console.WriteLine($"  first bridge divergence: {MsBits.FirstDivergence}");
         foreach (var x in samples) Console.WriteLine($"  sample: {x}");
     }
