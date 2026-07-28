@@ -22,10 +22,18 @@ internal enum Verdict
 
 // The stage-2 dispatch for the .NET 11 System.Numerics.Decimal128 target.
 //
-// Pass 1 posture (see rosetta-net11-decimal128-variant memory / Rosetta.md):
+// Posture (see rosetta-net11-decimal128-variant memory / Rosetta.md):
 //   * VALUE-ONLY — MS exposes no exception flags, so ExpectedFlags is never checked.
 //   * TTE-ONLY   — MS has no rounding-mode API; non-ties-to-even vectors are skipped.
-//   * NaN-result vectors are skipped (Pass 2 adds the Intel-first NaN oracle).
+//     (Ops with the mode baked into the NAME — round_integral_*, directed int-convert —
+//     are rounding-independent but still pass through the global TTE line filter.)
+//   * NaN results use the Intel-first quieted-propagation oracle (min/max still deferred).
+//
+// SDK 11.0.100-preview.7.26376.106 made Decimal128 an IFloatingPointIeee754 /
+// IDecimalFloatingPointIeee754: fma (truly fused), sqrt/exp/exp10/ln/log10/pow/rootn,
+// quantize/scaleB/round-integral/nextUp/nextDown/remainderTrunc/remainderNear,
+// GetQuantum/HaveSameQuantum,
+// ConvertToInteger, and (via generic math) IsZero are all driven below.
 //
 // Every corpus operator must be in EXACTLY ONE of {included switch arm, excluded
 // table} — an op in neither returns Undecided (the §9 partition invariant), which
@@ -56,7 +64,76 @@ internal static class MsDispatch
             case "d128_subtract_ctx": case "subtract":  return valueBinary(c, static (a, b) => a - b, Nan.Oracle);
             case "d128_multiply_ctx": case "multiply":  return valueBinary(c, static (a, b) => a * b, Nan.Oracle);
             case "d128_divide_ctx": case "divide":      return valueBinary(c, static (a, b) => a / b, Nan.Oracle);
+            case "d128_fma_ctx": case "fma":            return valueTernary(c, static (a, b, x) => Sys.FusedMultiplyAdd(a, b, x));
             case "d128_copySign": case "copysign":      return valueBinary(c, static (a, b) => Sys.CopySign(a, b), Nan.Direct);
+
+            // ---- unary/binary arithmetic new in preview.7.26376.106 (IFloatingPointIeee754) ----
+            // Spot-probed correctly-rounded with GDAS preferred exponents (sqrt(0.16)=0.4);
+            // the corpus sweep is the real conformance check. Same NaN oracle as add/sub/mul/div.
+            // sqrt/square are §5 required-correctly-rounded ops (hard fail on mismatch); the
+            // rec92 ops are §9.2 recommended — their divergences become counted findings.
+            case "d128_sqrt_ctx": case "squareroot":    return valueUnary(c, static a => Sys.Sqrt(a), Nan.Oracle);
+            case "d128_square_ctx":                     return valueUnary(c, static a => a * a, Nan.Oracle); // square == single-rounded x·x
+            case "d128_exp_ctx": case "exp":            return valueUnary(c, static a => Sys.Exp(a), Nan.Oracle, rec92: true);
+            case "d128_exp10_ctx":                      return valueUnary(c, static a => Sys.Exp10(a), Nan.Oracle, rec92: true);
+            case "d128_ln_ctx": case "ln":              return valueUnary(c, static a => Sys.Log(a), Nan.Oracle, rec92: true);
+            case "d128_log10_ctx": case "log10":        return valueUnary(c, static a => Sys.Log10(a), Nan.Oracle, rec92: true);
+            case "d128_pow_ctx": case "power":          return valueBinary(c, static (a, b) => Sys.Pow(a, b), Nan.Oracle, rec92: true);
+            case "d128_pown_ctx":                       return intExpArm(c, static (a, n) => Sys.Pow(a, n), rec92: true); // int→Decimal128 implicit, exact
+            case "d128_rootn_ctx":                      return intExpArm(c, static (a, n) => Sys.RootN(a, n), rec92: true);
+
+            // ---- round-to-integral (mode baked into the op name, ambient-rounding-free;
+            //      tointegralx = current rounding, which the global filter pins to TTE) ----
+            case "d128_roundToIntegralSignalInexact": case "tointegralx":
+            case "d128_round_integral_nearest_even":    return valueUnary(c, static a => Sys.Round(a), Nan.Oracle);
+            case "d128_round_integral_nearest_away":    return valueUnary(c, static a => Sys.Round(a, System.MidpointRounding.AwayFromZero), Nan.Oracle);
+            case "d128_round_integral_zero":            return valueUnary(c, static a => Sys.Truncate(a), Nan.Oracle);
+            case "d128_round_integral_positive":        return valueUnary(c, static a => Sys.Ceiling(a), Nan.Oracle);
+            case "d128_round_integral_negative":        return valueUnary(c, static a => Sys.Floor(a), Nan.Oracle);
+
+            // ---- quantum / scale / next / remainderTrunc / remainderNear ----
+            case "d128_quantize_ctxnull": case "quantize": return valueBinary(c, static (a, b) => Sys.Quantize(a, b), Nan.Oracle);
+            case "d128_scaleB_ctxnull": case "scaleb":  return intExpArm(c, static (a, n) => Sys.ScaleB(a, n));
+            case "d128_logB_ctxnull": case "logb":      return logBArm(c);
+            case "d128_quantexp":                       return quantExpArm(c);
+            case "d128_isSameQuantum": case "samequantum": return boolCompare(c, static (a, b) => Sys.HaveSameQuantum(a, b));
+            case "d128_nextUp_ctxnull": case "nextplus":    return valueUnary(c, static a => Sys.BitIncrement(a), Nan.Oracle);
+            case "d128_nextDown_ctxnull": case "nextminus": return valueUnary(c, static a => Sys.BitDecrement(a), Nan.Oracle);
+            // remainderTrunc (GDAS `remainder` token) = MS %; remainderNear (IEEE §5.3.1,
+            // GDAS `remaindernear` token) = MS Ieee754Remainder.
+            case "d128_remainder_ctx": case "remainder":         return remainderTruncNearArm(c, static (a, b) => a % b);
+            case "d128_remainderNear_ctx": case "remaindernear": return remainderTruncNearArm(c, static (a, b) => Sys.Ieee754Remainder(a, b));
+
+            // ---- decimal -> int64/uint64 (ConvertToInteger<T> is toward-zero saturating;
+            //      the directed forms are synthesized round-to-integral ∘ truncating-convert,
+            //      exact because the intermediate is already integral) ----
+            case "d128_to_int64_int": case "d128_to_int64_xint":
+                return toInt64Arm(c, static a => Sys.ConvertToInteger<long>(a));
+            case "d128_to_int64_rnint": case "d128_to_int64_xrnint":
+                return toInt64Arm(c, static a => Sys.ConvertToInteger<long>(Sys.Round(a)));
+            case "d128_to_int64_rninta": case "d128_to_int64_xrninta":
+                return toInt64Arm(c, static a => Sys.ConvertToInteger<long>(Sys.Round(a, System.MidpointRounding.AwayFromZero)));
+            case "d128_to_int64_ceil": case "d128_to_int64_xceil":
+                return toInt64Arm(c, static a => Sys.ConvertToInteger<long>(Sys.Ceiling(a)));
+            case "d128_to_int64_floor": case "d128_to_int64_xfloor":
+                return toInt64Arm(c, static a => Sys.ConvertToInteger<long>(Sys.Floor(a)));
+            case "d128_to_uint64_int": case "d128_to_uint64_xint":
+                return toUInt64Arm(c, static a => Sys.ConvertToInteger<ulong>(a));
+            case "d128_to_uint64_rnint": case "d128_to_uint64_xrnint":
+                return toUInt64Arm(c, static a => Sys.ConvertToInteger<ulong>(Sys.Round(a)));
+            case "d128_to_uint64_rninta": case "d128_to_uint64_xrninta":
+                return toUInt64Arm(c, static a => Sys.ConvertToInteger<ulong>(Sys.Round(a, System.MidpointRounding.AwayFromZero)));
+            case "d128_to_uint64_ceil": case "d128_to_uint64_xceil":
+                return toUInt64Arm(c, static a => Sys.ConvertToInteger<ulong>(Sys.Ceiling(a)));
+            case "d128_to_uint64_floor": case "d128_to_uint64_xfloor":
+                return toUInt64Arm(c, static a => Sys.ConvertToInteger<ulong>(Sys.Floor(a)));
+            // fits = range test on the REAL value (the port's semantic): a fractional value just
+            // beyond the endpoint (int64max + 0.9) or negative-for-unsigned (-0.5) does NOT fit,
+            // so a checked truncating cast is the wrong probe. NaN/Inf order false → 0.
+            case "d128_fitsInt64":
+                return predicate(c, static a => a >= I64Min && a <= I64Max);
+            case "d128_fitsUInt64":
+                return predicate(c, static a => a >= Sys.Zero && a <= U64Max);
 
             // ---- included, value-producing (unary) — IEEE §5.5.1 sign-bit ops ----
             // Port and MS both implement these as §5.5.1: sNaN preserved, sign-bit only. dectest
@@ -80,6 +157,7 @@ internal static class MsDispatch
             case "d128_isNaN":                          return predicate(c, static a => Sys.IsNaN(a));
             case "d128_isNormal":                       return predicate(c, static a => Sys.IsNormal(a));
             case "d128_isSubnormal":                    return predicate(c, static a => Sys.IsSubnormal(a));
+            case "d128_isZero":                         return predicate(c, static a => msIsZero(a));
 
             // ---- included, quiet boolean comparisons (map to MS 754 operators) ----
             case "d128_isEqual_ctx":                    return boolCompare(c, static (a, b) => a == b);
@@ -146,7 +224,7 @@ internal static class MsDispatch
     // bridged back, compared bit-exact against the decoded expected. NaN expected → deferred.
     private enum Nan { Oracle, Direct, Skip }
 
-    private static (Verdict, string) valueBinary(RosettaCase c, System.Func<Sys, Sys, Sys> op, Nan nan, bool cohortTolerant = false)
+    private static (Verdict, string) valueBinary(RosettaCase c, System.Func<Sys, Sys, Sys> op, Nan nan, bool cohortTolerant = false, bool rec92 = false)
     {
         if (c.Operands.Count != 2) return (Verdict.SkipUnsupported, "bad operand count");
         d128 x = RosettaTests.decodeOperand(c.Operands[0]);
@@ -175,19 +253,156 @@ internal static class MsDispatch
         // keep a genuine wrong VALUE as a hard fail so real bugs still surface.
         if (v == Verdict.Fail && cohortTolerant && detail.StartsWith("[COHORT]"))
             return (Verdict.SkipCohortDiv, detail);
+        if (v == Verdict.Fail && rec92) return rec92Skip(c, detail);
         return (v, detail);
     }
 
-    private static (Verdict, string) valueUnary(RosettaCase c, System.Func<Sys, Sys> op)
+    // IEEE 754-2019 §9.2 ops (exp/ln/log10/pow/pown/rootn/…) are RECOMMENDED to be correctly
+    // rounded, not required — so a divergence there is a counted, per-op FINDING rather than a
+    // hard fail (contrast the §5 required ops, where a value mismatch stays a Fail). The value
+    // bucket carries the real news (MS ln/log10 lose ~27 digits near 1; see the report);
+    // the quantum bucket is MS returning the full-precision cohort member on exact results
+    // where GDAS uses an ideal exponent.
+    private static (Verdict, string) rec92Skip(RosettaCase c, string detail)
+    {
+        return (Verdict.SkipExcluded, detail.StartsWith("[COHORT]")
+            ? "§9.2 recommended-op quantum divergence (value correct, different cohort member) — " + c.Operation
+            : "FINDING: §9.2 recommended-op value divergence (correct rounding not required) — " + c.Operation);
+    }
+
+    // Nan.Direct (the default; sign ops abs/negate/copy): IEEE §5.5.1 in BOTH the port and MS —
+    // sNaN preserved, sign-bit only — so a NaN result is compared directly to the corpus expected.
+    // (The GDAS-quieting dectest vectors are already on the shared skip-list.) Nan.Oracle
+    // (arithmetic: sqrt/exp/ln/log10/round-integral/next/…): a NaN operand propagates quieted,
+    // same rule as the binary oracle.
+    private static (Verdict, string) valueUnary(RosettaCase c, System.Func<Sys, Sys> op, Nan nan = Nan.Direct, bool rec92 = false)
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
-        d128 expected = RosettaTests.decodeOperand(c.Result);
-        // Sign ops (abs/negate/copy/plus/minus) are IEEE §5.5.1 in BOTH the port and MS —
-        // sNaN preserved, sign-bit only — so the NaN result is compared directly to the corpus
-        // expected. (The GDAS-quieting dectest vectors are already on the shared skip-list.)
         d128 x = RosettaTests.decodeOperand(c.Operands[0]);
+        d128 expected = unwrapTrap(c, RosettaTests.decodeOperand(c.Result));
+        if (d128.d128_isNAN(expected) && nan == Nan.Oracle && d128.d128_isNAN(x))
+            expected = d128.d128_quieted(x);
         d128 got = MsBits.toD128(op(MsBits.toMs(x)));
+        var (v, detail) = compareValue(got, expected);
+        if (v == Verdict.Fail && rec92) return rec92Skip(c, detail);
+        return (v, detail);
+    }
+
+    // fma: the ternary sibling of valueBinary with the same fptest trap-wrap recovery, but its
+    // OWN NaN oracle: MS FusedMultiplyAdd(a,b,c) propagates the first NaN in **b, c, a** order
+    // (probed: F(NaN7,2,NaN3)→NaN3, F(NaN7,NaN5,2)→NaN5, F(sNaN2,2,NaN3)→NaN3 — purely
+    // positional, no sNaN priority), quieted, sign+payload preserved; invalid with no NaN
+    // input (0×Inf) → +qNaN0. Note this differs from MS's own binary ops (a-first).
+    private static (Verdict, string) valueTernary(RosettaCase c, System.Func<Sys, Sys, Sys, Sys> op)
+    {
+        if (c.Operands.Count != 3) return (Verdict.SkipUnsupported, "bad operand count");
+        d128 x = RosettaTests.decodeOperand(c.Operands[0]);
+        d128 y = RosettaTests.decodeOperand(c.Operands[1]);
+        d128 z = RosettaTests.decodeOperand(c.Operands[2]);
+        d128 expected = unwrapTrap(c, RosettaTests.decodeOperand(c.Result));
+        if (d128.d128_isNAN(expected))
+        {
+            if (d128.d128_isNAN(y)) expected = d128.d128_quieted(y);
+            else if (d128.d128_isNAN(z)) expected = d128.d128_quieted(z);
+            else if (d128.d128_isNAN(x)) expected = d128.d128_quieted(x);
+        }
+        d128 got = MsBits.toD128(op(MsBits.toMs(x), MsBits.toMs(y), MsBits.toMs(z)));
         return compareValue(got, expected);
+    }
+
+    // (value, int) ops — pown/rootn/scaleB. Operand 1 is a literal int in every corpus (the
+    // core's checkIntExpCtx/checkScaleB parse it the same way). Unary-style NaN oracle on the
+    // value operand.
+    private static (Verdict, string) intExpArm(RosettaCase c, System.Func<Sys, int, Sys> op, bool rec92 = false)
+    {
+        if (c.Operands.Count != 2) return (Verdict.SkipUnsupported, "bad operand count");
+        if (!int.TryParse(c.Operands[1], out int n)) return (Verdict.SkipUnsupported, "non-integer exponent");
+        d128 x = RosettaTests.decodeOperand(c.Operands[0]);
+        d128 expected = unwrapTrap(c, RosettaTests.decodeOperand(c.Result));
+        if (d128.d128_isNAN(expected) && d128.d128_isNAN(x))
+            expected = d128.d128_quieted(x);
+        d128 got = MsBits.toD128(op(MsBits.toMs(x), n));
+        var (v, detail) = compareValue(got, expected);
+        if (v == Verdict.Fail && rec92) return rec92Skip(c, detail);
+        return (v, detail);
+    }
+
+    // logB: MS has only the int-valued ILogB, so the decimal-valued corpus op is driven for
+    // finite nonzero inputs (int → Decimal128 is exact with quantum 0, GDAS's preferred
+    // exponent). The 0/Inf/NaN specials expect ±Inf/NaN decimals, which an int cannot carry —
+    // ILogB returns C99-style sentinels there — so they are a counted skip, not a finding.
+    private static (Verdict, string) logBArm(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
+        Sys ms = MsBits.toMs(RosettaTests.decodeOperand(c.Operands[0]));
+        if (Sys.IsNaN(ms) || Sys.IsInfinity(ms) || ms == Sys.Zero)
+            return (Verdict.SkipExcluded, RIlogbSpecial);
+        d128 got = MsBits.toD128(Sys.ILogB(ms));
+        d128 expected = RosettaTests.decodeOperand(c.Result);
+        return compareValue(got, expected);
+    }
+
+    // quantexp (int result) = ILogB of GetQuantum. Non-finite quantums are MS-side specials
+    // (GetQuantum(±Inf/NaN) has no int exponent) — same counted skip as logB.
+    private static (Verdict, string) quantExpArm(RosettaCase c)
+    {
+        if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
+        Sys ms = MsBits.toMs(RosettaTests.decodeOperand(c.Operands[0]));
+        if (!Sys.IsFinite(ms)) return (Verdict.SkipExcluded, RIlogbSpecial);
+        long got = Sys.ILogB(Sys.GetQuantum(ms));
+        if (!long.TryParse(c.Result, out long expected)) return (Verdict.SkipUnsupported, "unparseable expected int");
+        if (got == expected) return (Verdict.Pass, "");
+        return (Verdict.Fail, $"[VALUE] got {got} want {expected}");
+    }
+
+    // decimal -> integer. On an invalid conversion (NaN/Inf/out-of-range) the result value is
+    // an implementation-defined sentinel (Intel 2^63, the port 0, MS saturates) and only the
+    // invalid flag — unobservable here — distinguishes it, so those vectors are a counted skip.
+    // Identified statically: the corpus asserts 'i' in the expected flags.
+    private static (Verdict, string) toInt64Arm(RosettaCase c, System.Func<Sys, long> conv)
+    {
+        if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
+        if (c.ExpectedFlags.Contains('i')) return (Verdict.SkipExcluded, RIntSentinel);
+        long got = conv(MsBits.toMs(RosettaTests.decodeOperand(c.Operands[0])));
+        if (!long.TryParse(c.Result, out long expected)) return (Verdict.SkipUnsupported, "unparseable expected int");
+        if (got == expected) return (Verdict.Pass, "");
+        return (Verdict.Fail, $"[VALUE] got {got} want {expected}");
+    }
+
+    private static (Verdict, string) toUInt64Arm(RosettaCase c, System.Func<Sys, ulong> conv)
+    {
+        if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
+        if (c.ExpectedFlags.Contains('i')) return (Verdict.SkipExcluded, RIntSentinel);
+        ulong got = conv(MsBits.toMs(RosettaTests.decodeOperand(c.Operands[0])));
+        if (!ulong.TryParse(c.Result, out ulong expected)) return (Verdict.SkipUnsupported, "unparseable expected int");
+        if (got == expected) return (Verdict.Pass, "");
+        return (Verdict.Fail, $"[VALUE] got {got} want {expected}");
+    }
+
+    // IsZero is an explicit static interface impl (INumberBase), invisible on the type itself —
+    // reachable only through generic math.
+    private static bool msIsZero<T>(T x) where T : System.Numerics.INumberBase<T> => T.IsZero(x);
+
+    private static readonly Sys I64Min = long.MinValue;
+    private static readonly Sys I64Max = long.MaxValue;
+    private static readonly Sys U64Max = ulong.MaxValue;
+
+    // decNumber remainderTrunc/remainderNear signal Division_impossible (NaN result) when
+    // the integer quotient would exceed the precision; IEEE §5.3.1 (and MS %/Ieee754Remainder)
+    // are TOTAL for finite x and nonzero y (always exact), so MS legitimately returns the
+    // true remainderTrunc/remainderNear value there. Identified statically: a NaN expected
+    // with finite non-NaN x and nonzero non-NaN y can only be Division_impossible. (True
+    // invalid — x=Inf or y=0 — keeps its NaN expected.)
+    private static (Verdict, string) remainderTruncNearArm(RosettaCase c, System.Func<Sys, Sys, Sys> op)
+    {
+        if (c.Operands.Count == 2 && d128.d128_isNAN(RosettaTests.decodeOperand(c.Result)))
+        {
+            Sys mx = MsBits.toMs(RosettaTests.decodeOperand(c.Operands[0]));
+            Sys my = MsBits.toMs(RosettaTests.decodeOperand(c.Operands[1]));
+            if (Sys.IsFinite(mx) && !Sys.IsNaN(my) && !(my == Sys.Zero))
+                return (Verdict.SkipExcluded, RDivImpossible);
+        }
+        return valueBinary(c, op, Nan.Oracle);
     }
 
     // fptest trap-wrap (§12): an overflow/underflow-trapped line carries the ±bias-scaled
@@ -286,16 +501,22 @@ internal static class MsDispatch
         return (Verdict.Fail, $"got {got} want {c.Result}");
     }
 
-    // Every operator the corpora carry that Pass 1 does NOT drive, with the reason.
-    // MS's capability gaps (no flags, no rounding-mode API, not IFloatingPointIeee754)
-    // make most of these permanent; a few are staged for later passes.
-    private const string RNoRound = "no rounding/quantize/scale/remainder/round-to-integral API";
-    private const string RNoTrans = "no transcendental/power ops (not IFloatingPointIeee754)";
-    private const string RNoFused = "no fused FMA (MultiplyAddEstimate is unfused)";
+    // Every operator the corpora carry that this dispatch does NOT drive, with the reason.
+    // Preview 7.26376.106 made Decimal128 an IFloatingPointIeee754/IDecimalFloatingPointIeee754,
+    // which un-excluded the fma/transcendental/round-integral/quantum/int-convert buckets; what
+    // remains are MS's true residual gaps (no flags, no rounding-mode API, no §5.10 totalOrder,
+    // and the specific missing ops below).
+    private const string RNoCompound = "no compound API (IPowerFunctions is pow-only)";
+    private const string RNoDivInt = "no divide-integer API";
+    private const string RNoReduce = "no reduce/stripTrailingZeros API";
     private const string RNoFmt = "MS ToString is not GDAS-conformant formatting";
-    private const string RNoConv = "no directed decimal->int / quantum / decimal64 API";
-    private const string RNoPred = "no signaling/quiet-NaN/class/canonical/isZero predicate";
+    private const string RNoDec64 = "no decimal64 (bid64/dpd64) API";
+    private const string RNoPred = "no signaling/quiet-NaN/class/canonical predicate";
     private const string RGdasArith = "GDAS arithmetic 0±x — port has no dispatch arm (Unsupported)";
+    // Counted per-vector skips issued by the include arms (not per-op exclusions):
+    private const string RIlogbSpecial = "logB/quantexp of 0/Inf/NaN — MS ILogB is int-only (C99 sentinels), no decimal analog";
+    private const string RIntSentinel = "invalid int-convert (NaN/Inf/out-of-range) — sentinel value impl-defined, invalid flag unobservable";
+    private const string RDivImpossible = "decNumber Division_impossible (quotient exceeds precision) — MS remainderTrunc/remainderNear are total";
     // FINDING (verified): .NET 11 Decimal128.CompareTo is a value-based order (IComparable,
     // consistent with ==) — NOT the IEEE 754 §5.10 totalOrder predicate. It collapses cohort
     // members (1 vs 1.0) and signed zeros (±0) to "equal" and orders NaNs differently, so it
@@ -306,54 +527,27 @@ internal static class MsDispatch
 
     private static readonly Dictionary<string, string> excludeReasons = new()
     {
-        // transcendental / power
-        ["d128_sqrt_ctx"] = RNoTrans, ["squareroot"] = RNoTrans, ["d128_square_ctx"] = RNoTrans,
-        ["d128_pow_ctx"] = RNoTrans, ["d128_pown_ctx"] = RNoTrans, ["d128_rootn_ctx"] = RNoTrans,
-        ["d128_compound_ctx"] = RNoTrans, ["d128_exp_ctx"] = RNoTrans, ["d128_exp10_ctx"] = RNoTrans,
-        ["d128_ln_ctx"] = RNoTrans, ["d128_log10_ctx"] = RNoTrans,
-        // fused
-        ["d128_fma_ctx"] = RNoFused, ["fma"] = RNoFused,
-        // rounding / quantize / scale / remainder / round-to-integral / next
-        ["d128_quantize_ctxnull"] = RNoRound, ["quantize"] = RNoRound,
-        ["d128_logB_ctxnull"] = RNoRound, ["logb"] = RNoRound,
-        ["d128_scaleB_ctxnull"] = RNoRound, ["scaleb"] = RNoRound,
-        ["d128_roundToIntegralSignalInexact"] = RNoRound, ["tointegralx"] = RNoRound,
-        ["d128_round_integral_nearest_even"] = RNoRound, ["d128_round_integral_nearest_away"] = RNoRound,
-        ["d128_round_integral_zero"] = RNoRound, ["d128_round_integral_positive"] = RNoRound,
-        ["d128_round_integral_negative"] = RNoRound,
-        ["d128_nextUp_ctxnull"] = RNoRound, ["nextplus"] = RNoRound,
-        ["d128_nextDown_ctxnull"] = RNoRound, ["nextminus"] = RNoRound,
-        ["d128_remainder_ctx"] = RNoRound, ["remainder"] = RNoRound,
-        ["d128_remainderNear_ctx"] = RNoRound, ["remaindernear"] = RNoRound,
-        ["d128_divideInteger_ctx"] = RNoRound, ["divideint"] = RNoRound,
-        ["d128_stripTrailingZeros"] = RNoRound, ["reduce"] = RNoRound,
+        // specific ops with no MS analog
+        ["d128_compound_ctx"] = RNoCompound,
+        ["d128_divideInteger_ctx"] = RNoDivInt, ["divideint"] = RNoDivInt,
+        ["d128_stripTrailingZeros"] = RNoReduce, ["reduce"] = RNoReduce,
         // formatting / apply
         ["d128_toString"] = RNoFmt, ["d128_toExpString"] = RNoFmt, ["d128_toEngString"] = RNoFmt,
         ["d128_toRawString"] = RNoFmt, ["apply"] = RNoFmt,
         ["toSci"] = RNoFmt, ["tosci"] = RNoFmt, ["toEng"] = RNoFmt, ["toeng"] = RNoFmt,
-        // dectest bare transcendental tokens
-        ["exp"] = RNoTrans, ["ln"] = RNoTrans, ["log10"] = RNoTrans, ["power"] = RNoTrans, ["squareroot"] = RNoTrans,
         // decNumber logical / shift / rotate integer ops (not IEEE decimal128)
         ["shift"] = RNoLogical, ["rotate"] = RNoLogical, ["and"] = RNoLogical, ["or"] = RNoLogical,
         ["xor"] = RNoLogical, ["invert"] = RNoLogical,
-        // int conversion / quantum / decimal64
-        ["d128_to_int64_rnint"] = RNoConv, ["d128_to_int64_rninta"] = RNoConv, ["d128_to_int64_ceil"] = RNoConv,
-        ["d128_to_int64_floor"] = RNoConv, ["d128_to_int64_int"] = RNoConv, ["d128_to_int64_xrnint"] = RNoConv,
-        ["d128_to_int64_xrninta"] = RNoConv, ["d128_to_int64_xceil"] = RNoConv, ["d128_to_int64_xfloor"] = RNoConv,
-        ["d128_to_int64_xint"] = RNoConv, ["d128_to_uint64_rnint"] = RNoConv, ["d128_to_uint64_rninta"] = RNoConv,
-        ["d128_to_uint64_ceil"] = RNoConv, ["d128_to_uint64_floor"] = RNoConv, ["d128_to_uint64_int"] = RNoConv,
-        ["d128_to_uint64_xrnint"] = RNoConv, ["d128_to_uint64_xrninta"] = RNoConv, ["d128_to_uint64_xceil"] = RNoConv,
-        ["d128_to_uint64_xfloor"] = RNoConv, ["d128_to_uint64_xint"] = RNoConv,
-        ["d128_fitsInt64"] = RNoConv, ["d128_fitsUInt64"] = RNoConv,
-        ["d128_quantexp"] = RNoConv, ["d128_isSameQuantum"] = RNoConv, ["samequantum"] = RNoConv,
-        ["d128_from_bid64"] = RNoConv, ["d128_from_dpd64"] = RNoConv,
+        // decimal64 serde (EncodeBinary/DecodeBinary are 128-bit only)
+        ["d128_from_bid64"] = RNoDec64, ["d128_from_dpd64"] = RNoDec64,
         // GDAS unary arithmetic 0±x — no MS op and no port dispatch arm
         ["plus"] = RGdasArith, ["minus"] = RGdasArith,
         // total-order ops — MS has no IEEE §5.10 totalOrder (finding above)
         ["comparetotal"] = RNoTotalOrder, ["comparetotmag"] = RNoTotalOrder,
         ["d128_totalOrder"] = RNoTotalOrder, ["d128_totalOrderMag"] = RNoTotalOrder,
-        // predicates with no MS API
-        ["d128_isSignaling"] = RNoPred, ["d128_isQNaN"] = RNoPred, ["d128_isZero"] = RNoPred,
+        // predicates with no MS API (IsCanonical exists but `canonical` is the canonicalize
+        // OP, which MS lacks; isZero moved to an include arm via generic math)
+        ["d128_isSignaling"] = RNoPred, ["d128_isQNaN"] = RNoPred,
         ["d128_ieeeClass"] = RNoPred, ["class"] = RNoPred, ["d128_canonical"] = RNoPred, ["canonical"] = RNoPred,
     };
 }

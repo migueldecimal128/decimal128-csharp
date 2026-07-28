@@ -48,6 +48,23 @@ internal static class Program
                               "where GDAS/the port use +NaN. IEEE leaves an unsigned-NaN's sign implementation-" +
                               "defined, so permitted — but a bit-level divergence worth noting.");
 
+        int rec92Value = grand.ExcludeReasonCount("recommended-op value divergence");
+        if (rec92Value > 0)
+            Console.WriteLine($"\nFINDING 4 — §9.2 recommended-op value divergences: {rec92Value} vectors where the MS " +
+                              "exp/ln/log10/pow/rootn value differs from the corpus expectation (IEEE 754-2019 §9.2 " +
+                              "recommends but does not require correct rounding). Against MS: Log/Log10 lose ~27 of 34 " +
+                              "digits near 1 (no log1p-style path: Log10(1+1e-32) is off from the 7th digit), and " +
+                              "Pow(sNaN, 0) returns 1 without signaling. Against the PORT: both rootn divergences are " +
+                              "port bugs — negative-n rootn is 1–2 ulp off (rootn(27,-3): true 1/3 → …333, corpus …334; " +
+                              "rootn(2,-2^31): true …79417(18), corpus …415) while MS RootN is correctly rounded there.");
+
+        int rec92Quant = grand.ExcludeReasonCount("recommended-op quantum divergence");
+        if (rec92Quant > 0)
+            Console.WriteLine($"\nFINDING 5 — §9.2 recommended-op quantum divergence: {rec92Quant} vectors where MS " +
+                              "returns the CORRECT VALUE as the full-precision cohort member (34 digits, e.g. pown(3,2) = " +
+                              "9.000000000000000000000000000000000) where GDAS/the port use the ideal exponent (9). " +
+                              "Value-correct; quantum-choice divergence on exact results.");
+
         // Green criterion: no undecided ops, no value mismatches on included ops.
         // (Pass 2: binary-arith NaN oracle is live; unary/copysign NaN still deferred.)
         bool green = (grand.Fail == 0) && (grand.Undecided == 0);
@@ -120,6 +137,8 @@ internal sealed class Tally
     internal int Pass, Fail, FailCohort, FailValue, Undecided, NonTte, NaNResult, TrapWrap, CohortDiv, Excluded, Unsupported;
     private readonly Dictionary<string, int> excludeByReason = new();
     private readonly Dictionary<string, int> undecidedByOp = new();
+    private readonly Dictionary<string, int> failByOp = new();
+    private readonly Dictionary<string, int> unsupportedByReason = new();
     private readonly List<string> failSamples = new();
 
     internal void Add(Verdict v, string detail, RosettaCase c)
@@ -131,7 +150,12 @@ internal sealed class Tally
                 Fail++;
                 if (detail.StartsWith("[COHORT]")) FailCohort++;
                 else if (detail.StartsWith("[VALUE]")) FailValue++;
-                if (failSamples.Count < 40) failSamples.Add($"[{c.Src}] {c.Operation}: {c.Text.Trim()} :: {detail}");
+                string tag = detail.StartsWith("[COHORT]") ? "[COHORT] " : detail.StartsWith("[VALUE]") ? "[VALUE] " : "";
+                failByOp[tag + c.Operation] = failByOp.GetValueOrDefault(tag + c.Operation) + 1;
+                // COHORT fails are a bulk pattern (see fails-by-op); keep the sample slots for
+                // the individually-interesting VALUE/untagged mismatches.
+                if (!detail.StartsWith("[COHORT]") && failSamples.Count < 60)
+                    failSamples.Add($"[{c.Src}] {c.Operation}: {c.Text.Trim()} :: {detail}");
                 break;
             case Verdict.Undecided:
                 Undecided++;
@@ -141,7 +165,10 @@ internal sealed class Tally
             case Verdict.SkipNaNResult: NaNResult++; break;
             case Verdict.SkipTrapWrap: TrapWrap++; break;
             case Verdict.SkipCohortDiv: CohortDiv++; break;
-            case Verdict.SkipUnsupported: Unsupported++; break;
+            case Verdict.SkipUnsupported:
+                Unsupported++;
+                unsupportedByReason[detail + " (" + c.Operation + ")"] = unsupportedByReason.GetValueOrDefault(detail + " (" + c.Operation + ")") + 1;
+                break;
             case Verdict.SkipExcluded:
                 Excluded++;
                 excludeByReason[detail] = excludeByReason.GetValueOrDefault(detail) + 1;
@@ -155,7 +182,9 @@ internal sealed class Tally
         NonTte += o.NonTte; NaNResult += o.NaNResult; TrapWrap += o.TrapWrap; CohortDiv += o.CohortDiv; Excluded += o.Excluded; Unsupported += o.Unsupported;
         foreach (var kv in o.excludeByReason) excludeByReason[kv.Key] = excludeByReason.GetValueOrDefault(kv.Key) + kv.Value;
         foreach (var kv in o.undecidedByOp) undecidedByOp[kv.Key] = undecidedByOp.GetValueOrDefault(kv.Key) + kv.Value;
-        foreach (string s in o.failSamples) if (failSamples.Count < 40) failSamples.Add(s);
+        foreach (var kv in o.failByOp) failByOp[kv.Key] = failByOp.GetValueOrDefault(kv.Key) + kv.Value;
+        foreach (var kv in o.unsupportedByReason) unsupportedByReason[kv.Key] = unsupportedByReason.GetValueOrDefault(kv.Key) + kv.Value;
+        foreach (string s in o.failSamples) if (failSamples.Count < 60) failSamples.Add(s);
     }
 
     internal void Print(string label)
@@ -174,6 +203,16 @@ internal sealed class Tally
         {
             Console.WriteLine("   excluded-by-reason:");
             foreach (var kv in sortDesc(excludeByReason)) Console.WriteLine($"     {kv.Value,7}  {kv.Key}");
+        }
+        if (failByOp.Count > 0 && label.StartsWith("all"))
+        {
+            Console.WriteLine("   fails-by-op:");
+            foreach (var kv in sortDesc(failByOp)) Console.WriteLine($"     {kv.Value,7}  {kv.Key}");
+        }
+        if (unsupportedByReason.Count > 0 && label.StartsWith("all"))
+        {
+            Console.WriteLine("   badArity/unsupported-by-reason:");
+            foreach (var kv in sortDesc(unsupportedByReason)) Console.WriteLine($"     {kv.Value,7}  {kv.Key}");
         }
         if (failSamples.Count > 0)
         {
