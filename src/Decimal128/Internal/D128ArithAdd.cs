@@ -68,6 +68,16 @@ internal static class D128ArithAdd
             long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ boolToInt64(ds.swap);
             return d128.d128FromQExpSignBit(resultQExpAndSignBit, ds.diffDw0, ds.diffDw1);
         }
+        return d128_add_slow2_rnd_ctxnull(x, y, rounding, ctxnull);
+    }
+
+    // The cold ladder past the hoisted subAbs arm, split into its own method so
+    // d128_add_slow stays small (RyuJIT codegen quality degrades with method
+    // growth; measured: the 22-line hoist inside the ladder cost ~11-16 ns/op on
+    // the deeper cold adds).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 d128_add_slow2_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    {
         if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
         {
             return addNonFinite_rnd_ctxnull(x, y, ctxnull);
