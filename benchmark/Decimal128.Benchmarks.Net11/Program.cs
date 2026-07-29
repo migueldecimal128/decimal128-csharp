@@ -176,6 +176,30 @@ public class Program
         // .NET 11 — sweeps d128, System.Decimal, AND System.Numerics.Decimal128 over the
         // SWEPT_PROFILE corpus, so emit_csharp.py can pick up all three impls' Medians.
         // 15-iteration median + InProcess toolchain (net11.0 moniker unknown to BDN 0.15.8).
+        // `-- swept-list` : print the active SWEPT_PROFILE's benchmark method names,
+        // one per line (reflection over SweptBench's [BenchmarkCategory] attributes).
+        // emit_csharp.py uses this to launch ONE PROCESS PER CELL: .NET tier-1 code
+        // is compiled once per process, shaped by dynamic PGO from whatever ran
+        // first, so cells sharing a process inherit whatever training history
+        // preceded them (measured: a pure like-sign cell first pessimizes every
+        // later unlike-sign cell by ~15 ns/op). Per-cell isolation makes each
+        // cell's number "cost in a process trained on this workload" — the same
+        // semantics the native (untier'd) ports measure. HotSpot deopts and
+        // retrains, so the JVM arms do not need this.
+        if (args.Length > 0 && args[0] == "swept-list")
+        {
+            string profile = System.Environment.GetEnvironmentVariable("SWEPT_PROFILE") is { Length: > 0 } p ? p : "P-gen";
+            foreach (var m in typeof(SweptBench).GetMethods())
+            {
+                var cat = (BenchmarkDotNet.Attributes.BenchmarkCategoryAttribute?)
+                    System.Attribute.GetCustomAttribute(m, typeof(BenchmarkDotNet.Attributes.BenchmarkCategoryAttribute));
+                var bench = System.Attribute.GetCustomAttribute(m, typeof(BenchmarkDotNet.Attributes.BenchmarkAttribute));
+                if (bench != null && cat != null && System.Array.IndexOf(cat.Categories, profile) >= 0)
+                    System.Console.WriteLine(m.Name);
+            }
+            return;
+        }
+
         if (args.Length > 0 && args[0] == "swept")
         {
             string profile = System.Environment.GetEnvironmentVariable("SWEPT_PROFILE") is { Length: > 0 } p ? p : "P-gen";
@@ -187,7 +211,11 @@ public class Program
                 .WithToolchain(InProcessEmitToolchain.Instance);
             var sweptCfg = DefaultConfig.Instance
                 .AddJob(sweptJob)
-                .AddFilter(new BenchmarkDotNet.Filters.AnyCategoriesFilter(new[] { profile }))
+                .AddFilter(new BenchmarkDotNet.Filters.AnyCategoriesFilter(new[] { profile }));
+            // SWEPT_FILTER narrows the run to named cells (per-cell process isolation).
+            if (System.Environment.GetEnvironmentVariable("SWEPT_FILTER") is { Length: > 0 } g)
+                sweptCfg = sweptCfg.AddFilter(new BenchmarkDotNet.Filters.GlobFilter(new[] { g }));
+            sweptCfg = sweptCfg
                 .AddExporter(BenchmarkDotNet.Exporters.Json.JsonExporter.Full);
             BenchmarkRunner.Run<SweptBench>(sweptCfg);
             return;
