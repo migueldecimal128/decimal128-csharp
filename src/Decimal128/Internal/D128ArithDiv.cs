@@ -332,6 +332,12 @@ internal static class D128ArithDiv
         return finalize_128_ctxnull(resultSign, qZ, coefficient, frac.residue, rounding, ctxnull);
     }
 
+    // divFnzFnz is a small band dispatcher (PT check + divisor-width test) that
+    // inlines into the entry. Each band body below is its own NoInlining compilation
+    // root so each kernel gets its own RyuJIT inline budget and its compiled shape
+    // stays independent of the caller's inlining climate — one shared body left the
+    // hot quotient-first leaves un-inlined under BDN-shaped callers (same JIT
+    // motivation as the d128_add_slow2 split).
     private static d128 divFnzFnz_rnd_ctx(d128 x, d128 y, bool resultSign, Round rounding, context? ctxnull)
     {
         // Power-of-ten divisor fast path (PT). When y is a power of ten,
@@ -346,24 +352,35 @@ internal static class D128ArithDiv
         {
             return divPow10Divisor_rnd_ctx(x, resultSign, qPreferred, m, rounding, ctxnull);
         }
-
-        // Quotient-first path for a CD-width divisor (digitLen(y) <= 4, so m <= 3; ET is
-        // drawn at CD width too): integer-divide the coefficients, then fill the fractional
-        // digits from the remainder only. The dividend stays 128 bits in the integer step,
-        // and an exact quotient (R0 == 0) terminates with no rounding and no strip. Wider
-        // divisors (WD/XD) keep the scaled-numerator divide below: there the extra integer
-        // divide is pure overhead (the result is rarely exact and the fractional divide is
-        // no cheaper). A sub-unit quotient (cx < cy) also falls through.
         if (m <= 3)
         {
-            U128 cx = d128.d128_u128(x);
-            quot128Rem64 qr = divRem_q128r64_128x64(cx.dw0, cx.dw1, yCoeff.dw0);
-            if (!isZero_bool_128(qr.quotDw0, qr.quotDw1))
-            {
-                return divQuotientFirstFinish_rnd_ctx(qr, yCoeff.dw0, resultSign, qPreferred, rounding, ctxnull);
-            }
+            return divCompact_rnd_ctx(x, yCoeff.dw0, resultSign, qPreferred, m, rounding, ctxnull);
         }
+        return divWide_rnd_ctx(x, yCoeff, resultSign, qPreferred, m, rounding, ctxnull);
+    }
 
+    // Quotient-first path for a CD-width divisor (digitLen(y) <= 4, so m <= 3; ET is
+    // drawn at CD width too): integer-divide the coefficients, then fill the fractional
+    // digits from the remainder only. The dividend stays 128 bits in the integer step,
+    // and an exact quotient (R0 == 0) terminates with no rounding and no strip. Wider
+    // divisors (WD/XD) keep the scaled-numerator divide in divWide: there the extra
+    // integer divide is pure overhead (the result is rarely exact and the fractional
+    // divide is no cheaper). A sub-unit quotient (cx < cy) also falls through to divWide.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 divCompact_rnd_ctx(d128 x, long cy, bool resultSign, int qPreferred, int m, Round rounding, context? ctxnull)
+    {
+        U128 cx = d128.d128_u128(x);
+        quot128Rem64 qr = divRem_q128r64_128x64(cx.dw0, cx.dw1, cy);
+        if (!isZero_bool_128(qr.quotDw0, qr.quotDw1))
+        {
+            return divQuotientFirstFinish_rnd_ctx(qr, cy, resultSign, qPreferred, rounding, ctxnull);
+        }
+        return divWide_rnd_ctx(x, U128.fromLoHi_128_64x64(cy, 0), resultSign, qPreferred, m, rounding, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 divWide_rnd_ctx(d128 x, U128 yCoeff, bool resultSign, int qPreferred, int m, Round rounding, context? ctxnull)
+    {
         int digitLenDelta = d128.d128_digitLen(x) - (m + 1);
         int numeratorScale = 34 - digitLenDelta;
         verify("", numeratorScale > 0);
