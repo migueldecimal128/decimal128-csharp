@@ -165,6 +165,11 @@ internal static class D128ArithAdd
         return addFnzFnzUnalignedUnlikeSign_rnd_ctxnull(x, y, rounding, ctxnull);
     }
 
+    // Unaligned band kernels: own NoInlining compilation roots so each gets its own
+    // RyuJIT inline budget — inlined into the add_slow2 root they starved it (5.1 KB
+    // body with the UInt128 operators left as out-of-line calls on the swamped path;
+    // same JIT motivation as the divCompact/divWide split).
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 addFnzFnzUnalignedLikeSign_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         int xQ = d128.d128_qExp(x);
@@ -364,7 +369,23 @@ internal static class D128ArithAdd
             // mScaled == 10^33: fall through to the guard path.
         }
 
-        // Guard-digit path (the 10^33 exception and partial overlap).
+        return subMagGuardFnz_rnd_ctxnull(zSign, m, s, rounding, ctxnull);
+    }
+
+    // Guard-digit path (the 10^33 exception and partial overlap) — the residue-heavy
+    // arm, as its own NoInlining compilation root so the exact/swamped exits above
+    // compile lean under every profile. Recomputes the cheap front (extracts and
+    // digitLen) from m/s rather than threading nine parameters across the boundary.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 subMagGuardFnz_rnd_ctxnull(bool zSign, d128 m, d128 s, Round rounding, context? ctxnull)
+    {
+        int mQ = d128.d128_qExp(m);
+        U128 mCoeff = d128.d128_u128(m);
+        int mDigitLen = digitLen_int_128(mCoeff.dw0, mCoeff.dw1);
+        int sQ = d128.d128_qExp(s);
+        U128 sCoeff = d128.d128_u128(s);
+        int gap = mQ - sQ;
+        int headroom = 34 - mDigitLen;
         int headroomWithGuard = 1 + headroom;
         int shiftMLeft = Math.Min(gap, headroomWithGuard);
         int qAlign = mQ - shiftMLeft;
@@ -372,10 +393,7 @@ internal static class D128ArithAdd
         verify("", shiftSRight >= 0);
 
         U128 zCoeff = mulPow10_128_128(mCoeff.dw0, mCoeff.dw1, shiftMLeft);
-        if (sDigitLen == -1)
-        {
-            sDigitLen = digitLen_int_128(sCoeff.dw0, sCoeff.dw1);
-        }
+        int sDigitLen = digitLen_int_128(sCoeff.dw0, sCoeff.dw1);
         if (shiftSRight > sDigitLen)
         {
             U128 borrowed = sub_128_128x128(zCoeff.dw0, zCoeff.dw1, 1, 0);
