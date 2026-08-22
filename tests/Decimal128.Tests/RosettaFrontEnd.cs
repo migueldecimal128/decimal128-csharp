@@ -70,18 +70,18 @@ public partial class RosettaTests
         {
             if (s[0] == '#')
             {
-                var (u, ok) = SerdeHexParse.dpd128ParseDecTestHex(s);
+                var (u, ok) = CodecHexParse.dpd128ParseDecTestHex(s);
                 if (ok)
                 {
-                    return DpdSerde.d128_from_dpd128(u);
+                    return D128CodecDpd.d128_from_dpd128(u);
                 }
             }
             else if (s[0] == '[')
             {
-                var (u, ok) = SerdeHexParse.bid128ParseIntelHex(s);
+                var (u, ok) = CodecHexParse.bid128ParseIntelHex(s);
                 if (ok)
                 {
-                    return BidSerde.d128_from_bid128(u);
+                    return D128CodecBid.d128_from_bid128(u);
                 }
             }
         }

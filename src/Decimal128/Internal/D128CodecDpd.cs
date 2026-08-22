@@ -14,7 +14,7 @@ using static Decimal128.Internal.CalcBitLenDigitLen;
 
 namespace Decimal128.Internal;
 
-internal static class DpdSerde
+internal static class D128CodecDpd
 {
     private const long eighteenNines = 999_999_999_999_999_999L; // 10^18 - 1
     private const long tenPow15U64 = 1_000_000_000_000_000L;

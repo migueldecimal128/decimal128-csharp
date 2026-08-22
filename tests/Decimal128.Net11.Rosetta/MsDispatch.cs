@@ -227,9 +227,9 @@ internal static class MsDispatch
     private static (Verdict, string) valueBinary(RosettaCase c, System.Func<Sys, Sys, Sys> op, Nan nan, bool cohortTolerant = false, bool rec92 = false)
     {
         if (c.Operands.Count != 2) return (Verdict.SkipUnsupported, "bad operand count");
-        d128 x = SerdeXchk.decode(c.Operands[0]);
-        d128 y = SerdeXchk.decode(c.Operands[1]);
-        d128 expected = unwrapTrap(c, SerdeXchk.decode(c.Result));
+        d128 x = CodecXchk.decode(c.Operands[0]);
+        d128 y = CodecXchk.decode(c.Operands[1]);
+        d128 expected = unwrapTrap(c, CodecXchk.decode(c.Result));
         if (d128.d128_isNAN(expected))
         {
             if (nan == Nan.Skip) return (Verdict.SkipNaNResult, "NaN result deferred");
@@ -278,8 +278,8 @@ internal static class MsDispatch
     private static (Verdict, string) valueUnary(RosettaCase c, System.Func<Sys, Sys> op, Nan nan = Nan.Direct, bool rec92 = false)
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
-        d128 x = SerdeXchk.decode(c.Operands[0]);
-        d128 expected = unwrapTrap(c, SerdeXchk.decode(c.Result));
+        d128 x = CodecXchk.decode(c.Operands[0]);
+        d128 expected = unwrapTrap(c, CodecXchk.decode(c.Result));
         if (d128.d128_isNAN(expected) && nan == Nan.Oracle && d128.d128_isNAN(x))
             expected = d128.d128_quieted(x);
         d128 got = MsBits.toD128(op(MsBits.toMs(x)));
@@ -296,10 +296,10 @@ internal static class MsDispatch
     private static (Verdict, string) valueTernary(RosettaCase c, System.Func<Sys, Sys, Sys, Sys> op)
     {
         if (c.Operands.Count != 3) return (Verdict.SkipUnsupported, "bad operand count");
-        d128 x = SerdeXchk.decode(c.Operands[0]);
-        d128 y = SerdeXchk.decode(c.Operands[1]);
-        d128 z = SerdeXchk.decode(c.Operands[2]);
-        d128 expected = unwrapTrap(c, SerdeXchk.decode(c.Result));
+        d128 x = CodecXchk.decode(c.Operands[0]);
+        d128 y = CodecXchk.decode(c.Operands[1]);
+        d128 z = CodecXchk.decode(c.Operands[2]);
+        d128 expected = unwrapTrap(c, CodecXchk.decode(c.Result));
         if (d128.d128_isNAN(expected))
         {
             if (d128.d128_isNAN(y)) expected = d128.d128_quieted(y);
@@ -317,8 +317,8 @@ internal static class MsDispatch
     {
         if (c.Operands.Count != 2) return (Verdict.SkipUnsupported, "bad operand count");
         if (!int.TryParse(c.Operands[1], out int n)) return (Verdict.SkipUnsupported, "non-integer exponent");
-        d128 x = SerdeXchk.decode(c.Operands[0]);
-        d128 expected = unwrapTrap(c, SerdeXchk.decode(c.Result));
+        d128 x = CodecXchk.decode(c.Operands[0]);
+        d128 expected = unwrapTrap(c, CodecXchk.decode(c.Result));
         if (d128.d128_isNAN(expected) && d128.d128_isNAN(x))
             expected = d128.d128_quieted(x);
         d128 got = MsBits.toD128(op(MsBits.toMs(x), n));
@@ -334,11 +334,11 @@ internal static class MsDispatch
     private static (Verdict, string) logBArm(RosettaCase c)
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
-        Sys ms = MsBits.toMs(SerdeXchk.decode(c.Operands[0]));
+        Sys ms = MsBits.toMs(CodecXchk.decode(c.Operands[0]));
         if (Sys.IsNaN(ms) || Sys.IsInfinity(ms) || ms == Sys.Zero)
             return (Verdict.SkipExcluded, RIlogbSpecial);
         d128 got = MsBits.toD128(Sys.ILogB(ms));
-        d128 expected = SerdeXchk.decode(c.Result);
+        d128 expected = CodecXchk.decode(c.Result);
         return compareValue(got, expected);
     }
 
@@ -347,7 +347,7 @@ internal static class MsDispatch
     private static (Verdict, string) quantExpArm(RosettaCase c)
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
-        Sys ms = MsBits.toMs(SerdeXchk.decode(c.Operands[0]));
+        Sys ms = MsBits.toMs(CodecXchk.decode(c.Operands[0]));
         if (!Sys.IsFinite(ms)) return (Verdict.SkipExcluded, RIlogbSpecial);
         long got = Sys.ILogB(Sys.GetQuantum(ms));
         if (!long.TryParse(c.Result, out long expected)) return (Verdict.SkipUnsupported, "unparseable expected int");
@@ -363,7 +363,7 @@ internal static class MsDispatch
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
         if (c.ExpectedFlags.Contains('i')) return (Verdict.SkipExcluded, RIntSentinel);
-        long got = conv(MsBits.toMs(SerdeXchk.decode(c.Operands[0])));
+        long got = conv(MsBits.toMs(CodecXchk.decode(c.Operands[0])));
         if (!long.TryParse(c.Result, out long expected)) return (Verdict.SkipUnsupported, "unparseable expected int");
         if (got == expected) return (Verdict.Pass, "");
         return (Verdict.Fail, $"[VALUE] got {got} want {expected}");
@@ -373,7 +373,7 @@ internal static class MsDispatch
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
         if (c.ExpectedFlags.Contains('i')) return (Verdict.SkipExcluded, RIntSentinel);
-        ulong got = conv(MsBits.toMs(SerdeXchk.decode(c.Operands[0])));
+        ulong got = conv(MsBits.toMs(CodecXchk.decode(c.Operands[0])));
         if (!ulong.TryParse(c.Result, out ulong expected)) return (Verdict.SkipUnsupported, "unparseable expected int");
         if (got == expected) return (Verdict.Pass, "");
         return (Verdict.Fail, $"[VALUE] got {got} want {expected}");
@@ -395,10 +395,10 @@ internal static class MsDispatch
     // invalid — x=Inf or y=0 — keeps its NaN expected.)
     private static (Verdict, string) remainderTruncNearArm(RosettaCase c, System.Func<Sys, Sys, Sys> op)
     {
-        if (c.Operands.Count == 2 && d128.d128_isNAN(SerdeXchk.decode(c.Result)))
+        if (c.Operands.Count == 2 && d128.d128_isNAN(CodecXchk.decode(c.Result)))
         {
-            Sys mx = MsBits.toMs(SerdeXchk.decode(c.Operands[0]));
-            Sys my = MsBits.toMs(SerdeXchk.decode(c.Operands[1]));
+            Sys mx = MsBits.toMs(CodecXchk.decode(c.Operands[0]));
+            Sys my = MsBits.toMs(CodecXchk.decode(c.Operands[1]));
             if (Sys.IsFinite(mx) && !Sys.IsNaN(my) && !(my == Sys.Zero))
                 return (Verdict.SkipExcluded, RDivImpossible);
         }
@@ -453,7 +453,7 @@ internal static class MsDispatch
             return ok ? (Verdict.Fail, $"[VALUE] parsed \"{s}\" but corpus expects FAIL") : (Verdict.Pass, "");
         if (!ok) return (Verdict.SkipExcluded, RParseVocab);   // MS rejects a string the port accepts
         d128 got = MsBits.toD128(parsed);
-        d128 expected = SerdeXchk.decode(c.Result);
+        d128 expected = CodecXchk.decode(c.Result);
         if (d128.d128_bitwiseEQ(got, expected)) return (Verdict.Pass, "");
         // Both NaN but not bit-equal ⇒ MS's canonical NaN sign (negative) — the finding, not a bug.
         if (d128.d128_isNAN(got) && d128.d128_isNAN(expected)) return (Verdict.SkipExcluded, RParseNaNSign);
@@ -463,7 +463,7 @@ internal static class MsDispatch
     private static (Verdict, string) predicate(RosettaCase c, System.Func<Sys, bool> pred)
     {
         if (c.Operands.Count != 1) return (Verdict.SkipUnsupported, "bad operand count");
-        string got = pred(MsBits.toMs(SerdeXchk.decode(c.Operands[0]))) ? "1" : "0";
+        string got = pred(MsBits.toMs(CodecXchk.decode(c.Operands[0]))) ? "1" : "0";
         if (got == c.Result) return (Verdict.Pass, "");
         return (Verdict.Fail, $"got {got} want {c.Result}");
     }
@@ -481,12 +481,12 @@ internal static class MsDispatch
         if (r == "-1" || r == "0" || r == "1") { expected = int.Parse(r); }
         else
         {
-            d128 e = SerdeXchk.decode(r);
+            d128 e = CodecXchk.decode(r);
             if (d128.d128_isNAN(e)) return (Verdict.SkipNaNResult, "unordered compare — no MS scalar analog");
             expected = d128.d128_isNegative(e) ? -1 : (d128.d128_isZER(e) ? 0 : 1);
         }
-        int got = op(MsBits.toMs(SerdeXchk.decode(c.Operands[0])),
-                     MsBits.toMs(SerdeXchk.decode(c.Operands[1])));
+        int got = op(MsBits.toMs(CodecXchk.decode(c.Operands[0])),
+                     MsBits.toMs(CodecXchk.decode(c.Operands[1])));
         if (got == expected) return (Verdict.Pass, "");
         return (Verdict.Fail, $"[VALUE] got {got} want {expected}");
     }
@@ -494,8 +494,8 @@ internal static class MsDispatch
     private static (Verdict, string) boolCompare(RosettaCase c, System.Func<Sys, Sys, bool> op)
     {
         if (c.Operands.Count != 2) return (Verdict.SkipUnsupported, "bad operand count");
-        Sys x = MsBits.toMs(SerdeXchk.decode(c.Operands[0]));
-        Sys y = MsBits.toMs(SerdeXchk.decode(c.Operands[1]));
+        Sys x = MsBits.toMs(CodecXchk.decode(c.Operands[0]));
+        Sys y = MsBits.toMs(CodecXchk.decode(c.Operands[1]));
         string got = op(x, y) ? "1" : "0";
         if (got == c.Result) return (Verdict.Pass, "");
         return (Verdict.Fail, $"got {got} want {c.Result}");
@@ -538,7 +538,7 @@ internal static class MsDispatch
         // decNumber logical / shift / rotate integer ops (not IEEE decimal128)
         ["shift"] = RNoLogical, ["rotate"] = RNoLogical, ["and"] = RNoLogical, ["or"] = RNoLogical,
         ["xor"] = RNoLogical, ["invert"] = RNoLogical,
-        // decimal64 serde (EncodeBinary/DecodeBinary are 128-bit only)
+        // decimal64 codec (EncodeBinary/DecodeBinary are 128-bit only)
         ["d128_from_bid64"] = RNoDec64, ["d128_from_dpd64"] = RNoDec64,
         // GDAS unary arithmetic 0±x — no MS op and no port dispatch arm
         ["plus"] = RGdasArith, ["minus"] = RGdasArith,

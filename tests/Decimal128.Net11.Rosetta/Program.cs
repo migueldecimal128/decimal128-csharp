@@ -67,7 +67,7 @@ internal static class Program
 
         // Green criterion: no undecided ops, no value mismatches on included ops.
         // (Pass 2: binary-arith NaN oracle is live; unary/copysign NaN still deferred.)
-        SerdeXchk.report();
+        CodecXchk.report();
         bool green = (grand.Fail == 0) && (grand.Undecided == 0);
         Console.WriteLine(green
             ? "\nGREEN — 0 undecided, 0 value mismatches on included ops."

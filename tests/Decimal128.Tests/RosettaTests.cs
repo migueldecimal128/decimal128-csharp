@@ -283,9 +283,9 @@ public partial class RosettaTests
             // generic decodeOperand, which expects 32-hex bid128 / #dpd128 /
             // decimal); the exact widening subset never rounds or signals.
             case "d128_from_bid64":
-                return checkFromDecimal64(c, BidSerde.d128_from_bid64);
+                return checkFromDecimal64(c, D128CodecBid.d128_from_bid64);
             case "d128_from_dpd64":
-                return checkFromDecimal64(c, DpdSerde.d128_from_dpd64);
+                return checkFromDecimal64(c, D128CodecDpd.d128_from_dpd64);
             // decimal character sequence -> decimal128 (strict parse). Native-only.
             // The operand is the RAW string, taken verbatim (NOT the generic
             // decodeOperand, whose failure case is deliberately un-parseable). A
@@ -551,7 +551,7 @@ public partial class RosettaTests
         d128 val = decodeOperand(c.Operands[0]);
         if (c.Result.StartsWith("#"))
         {
-            U128 dpd = DpdSerde.d128_to_dpd128(val);
+            U128 dpd = D128CodecDpd.d128_to_dpd128(val);
             string got = $"#{dpd.dw1:X16}{dpd.dw0:X16}";
             if (string.Equals(got, c.Result, StringComparison.OrdinalIgnoreCase))
             {

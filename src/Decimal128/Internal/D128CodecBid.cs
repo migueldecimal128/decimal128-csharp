@@ -15,7 +15,7 @@ using static Decimal128.Internal.PrimitiveTables;
 
 namespace Decimal128.Internal;
 
-internal static class BidSerde
+internal static class D128CodecBid
 {
     private const int qtinyNeg6176 = -6176;
     private const int qmax6111 = 6111;

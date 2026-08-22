@@ -1,7 +1,7 @@
 // Test-corpus operand hex parsers. These decode the *dialects* the test
 // corpora are written in — Intel BID readtest hex ("[hi,lo]") and IBM dectest
-// DPD hex ("#" + 32 nibbles) — not a core serde concern, so they live in the
-// test harness rather than in the package-internal serde. They assemble a raw
+// DPD hex ("#" + 32 nibbles) — not a core codec concern, so they live in the
+// test harness rather than in the package-internal codec. They assemble a raw
 // U128 bit pattern which the tests then feed to the real decoders. The
 // (value, ok) tuple contract matches the former core methods exactly.
 
@@ -9,7 +9,7 @@ using Decimal128.Internal;
 
 namespace Decimal128.Tests;
 
-internal static class SerdeHexParse
+internal static class CodecHexParse
 {
     // bid128ParseIntelHex parses an Intel BID-128 readtest value: a bracketed
     // pair of 16-hex-digit words "[hi,lo]" (35 chars) or the comma-less
