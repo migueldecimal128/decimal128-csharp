@@ -212,6 +212,19 @@ internal static class D128Parse
         return parseSuccess(d128.d128_infinity(sign));
     }
 
+    // Parse "NaN", "qNaN" or "sNaN" (case-insensitive) with an optional decimal
+    // payload. The payload may be written bare (NaN123) or parenthesised
+    // (NaN(123)); the two spellings produce bit-identical values.
+    //
+    // The parenthesised form is positional and balanced: the '(' must follow the
+    // word immediately, at least one digit must appear, and the ')' must be the
+    // last character of the input. So "NaN()", "NaN(1", "NaN(1]", "NaN(1)2(3)"
+    // and "NaN (1)" are all rejected, and "NaN[1]" / "NaN{1}" are not this form
+    // at all. The payload alphabet stays decimal digits -- this is a
+    // paren-tolerant spelling of our own payload syntax, not C strtod's
+    // NAN(n-char-sequence), which reads letters and underscores too.
+    //
+    // Rendering never emits parentheses: NaN(123) prints back as NaN123.
     private static d128ParseResult parseNanText(bool sign, byte chFirst, ref txt t)
     {
         byte ch = (byte)(chFirst | 0x20);
@@ -229,13 +242,16 @@ internal static class D128Parse
         long first19accumulator = 0;
         int remainingDigitCount = 0;
         ch = t.nextChar();
-        int payloadDigitCount = 0;
-        while (ch != 0)
+        bool hasParen = ch == ascii_lParen;
+        if (hasParen)
         {
-            if (ch < ascii_0 || ch > ascii_9)
-            {
-                return parseFailure(ParseStatus.PS_FAILURE_PARSING_NAN);
-            }
+            ch = t.nextChar();
+        }
+        int payloadDigitCount = 0;
+        // The loop stops ON the first non-digit rather than failing there, so the
+        // terminating character is available to the balance check below.
+        while (ch >= ascii_0 && ch <= ascii_9)
+        {
             if (payloadDigitCount < 33)
             {
                 int d = ch - ascii_0;
@@ -263,6 +279,19 @@ internal static class D128Parse
             }
             payloadDigitCount++;
             ch = t.nextChar();
+        }
+        if (hasParen)
+        {
+            // at least one digit, and the ')' must be the last character of the input
+            if (payloadDigitCount == 0 || ch != ascii_rParen || t.nextChar() != 0)
+            {
+                return parseFailure(ParseStatus.PS_FAILURE_PARSING_NAN);
+            }
+        }
+        else if (ch != 0)
+        {
+            // unchanged: a bare payload runs to end of input
+            return parseFailure(ParseStatus.PS_FAILURE_PARSING_NAN);
         }
         U128 payload = new U128(0);
         if (first19accumulator == 0)

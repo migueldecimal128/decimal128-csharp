@@ -8,6 +8,8 @@ internal static class Ascii
     public const byte ascii_plus = 0x2B;
     public const byte ascii_dot = 0x2E;
     public const byte ascii_underbar = 0x5F;
+    public const byte ascii_lParen = 0x28;
+    public const byte ascii_rParen = 0x29;
 
     public const byte ascii_0 = 0x30;
     public const byte ascii_1 = 0x31;
