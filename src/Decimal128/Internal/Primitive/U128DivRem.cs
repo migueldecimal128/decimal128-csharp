@@ -33,6 +33,32 @@ internal static class U128DivRem
         return new quot128Rem64((long)(ulong)q, (long)(ulong)(q >> 64), (long)(ulong)r);
     }
 
+    // divRem_q128r64_192x64 returns (x / y, x % y) for a 192-bit dividend
+    // (xDw2:xDw1:xDw0) and a 64-bit divisor, when the quotient fits 128 bits
+    // (PrimitiveLayer.md D54). Precondition: xDw2 <u y, which is exactly that bound
+    // and also excludes y == 0. Two quotient words, high first: one M&G reciprocal
+    // build + two DIV2BY1 steps (two chained UInt128.DivRem measured slower).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static quot128Rem64 divRem_q128r64_192x64(long xDw0, long xDw1, long xDw2, long y)
+    {
+        Verify.verify("quotient exceeds 128 bits", (ulong)xDw2 < (ulong)y);
+        ulong d = (ulong)y;
+        ulong x0 = (ulong)xDw0, x1 = (ulong)xDw1, x2 = (ulong)xDw2;
+        int shift = System.Numerics.BitOperations.LeadingZeroCount(d);
+        ulong dn = d << shift;
+        long v = ReciprocalDivMg.vReciprocal_64_64_mg((long)dn);
+        ulong u2 = x2, u1 = x1, u0 = x0;
+        if (shift != 0)
+        {
+            u2 = (x2 << shift) | (x1 >> (64 - shift));
+            u1 = (x1 << shift) | (x0 >> (64 - shift));
+            u0 = x0 << shift;
+        }
+        quot64Rem64 s1 = ReciprocalDivMg.divRem_q64r64_128x64x64_v_mg((long)u2, (long)u1, (long)dn, v);
+        quot64Rem64 s0 = ReciprocalDivMg.divRem_q64r64_128x64x64_v_mg(s1.remDw0, (long)u0, (long)dn, v);
+        return new quot128Rem64(s0.quotDw0, s1.quotDw0, (long)((ulong)s0.remDw0 >> shift));
+    }
+
     // divRem_q128r128_128x128 returns (x / y, x % y); y nonzero.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static quot128Rem128 divRem_q128r128_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
