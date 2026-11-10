@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Xunit;
 using Xunit.Abstractions;
@@ -891,6 +892,9 @@ public partial class RosettaTests
         {
             files.AddRange(Directory.GetFiles(dectestDir, ext));
         }
+        // On a case-insensitive filesystem (macOS) both patterns match every file; run
+        // each once, so the counts (and floors) are the same on every platform.
+        files = files.Distinct().ToList();
         Assert.NotEmpty(files);
         var total = new RosettaResult();
         foreach (var f in files)

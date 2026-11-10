@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text;
 using Xunit;
@@ -1070,6 +1071,9 @@ public class WrapperRosettaTests
         {
             files.AddRange(Directory.GetFiles(dectestDir, ext));
         }
+        // On a case-insensitive filesystem (macOS) both patterns match every file; run
+        // each once, so the counts (and floors) are the same on every platform.
+        files = files.Distinct().ToList();
         Assert.NotEmpty(files);
         var total = new RosettaResult();
         foreach (var f in files)
@@ -1084,7 +1088,7 @@ public class WrapperRosettaTests
         }
         report("dectest", total);
         Assert.Equal(0, total.Failed);
-        Assert.True(total.Passed >= 19884, $"wrapper dectest: {total.Passed} passed, floor 19884"); // exact at D48 Phase 0b
+        Assert.True(total.Passed >= 9942, $"wrapper dectest: {total.Passed} passed, floor 9942"); // exact at D48 Phase 0b
     }
 
     [Fact]
