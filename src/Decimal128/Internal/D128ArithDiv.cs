@@ -214,9 +214,9 @@ internal static class D128ArithDiv
     //
     // r2 gives both the truncated remainder (r2 or r2 - h) and the parity of the
     // truncated quotient (odd iff r2 >= h), which remainderNear needs for ties.
-    // When qExp(x) > qExp(y), X = cx * 10^k is never formed: r2 = cx * (10^k mod 2h)
+    // When qExp(x) > qExp(y), X = xCoeff * 10^k is never formed: r2 = xCoeff * (10^k mod 2h)
     // mod 2h. No quotient is ever formed, and the result's coefficient is below h
-    // (or below cx when qExp(x) < qExp(y)), so it always fits 34 digits at e.
+    // (or below xCoeff when qExp(x) < qExp(y)), so it always fits 34 digits at e.
     // Signs are applied last: the result takes the sign of x, or its negation
     // when remainderNear rounds the quotient away from zero.
 
@@ -368,7 +368,7 @@ internal static class D128ArithDiv
         return finalize_128_ctxnull(resultSign, qZ, coefficient, Residue.EXACT, rounding, ctxnull);
     }
 
-    private static d128 divQuotientFirstFinish_rnd_ctx(quot128Rem64 qr, long cy, bool resultSign, int qPreferred, Round rounding, context? ctxnull)
+    private static d128 divQuotientFirstFinish_rnd_ctx(quot128Rem64 qr, long yCoeffDw0, bool resultSign, int qPreferred, Round rounding, context? ctxnull)
     {
         // Exact: qI is already at the preferred exponent -- no strip, no fraction.
         if (qr.remDw0 == 0)
@@ -380,15 +380,15 @@ internal static class D128ArithDiv
         int fracScale = 34 - qILen;
         if (fracScale == 0)
         {
-            // qI fills all 34 digits (cy is a single digit), so R0 < cy <= 9 -- within the
+            // qI fills all 34 digits (yCoeffDw0 is a single digit), so R0 < yCoeffDw0 <= 9 -- within the
             // 64-bit residue classifier's range. The integer remainder is the whole residue.
-            Residue res = residueFromRemainderDivisor_64(qr.remDw0, cy);
+            Residue res = residueFromRemainderDivisor_64(qr.remDw0, yCoeffDw0);
             return finalize_128_ctxnull(resultSign, qPreferred, U128.fromLoHi_128_64x64(qr.quotDw0, qr.quotDw1), res, rounding, ctxnull);
         }
 
-        // Fractional digits from the remainder only: (R0 * 10^fracScale) / cy.
+        // Fractional digits from the remainder only: (R0 * 10^fracScale) / yCoeffDw0.
         U256 scaledRemainder = mulPow10_256_128(qr.remDw0, 0, fracScale);
-        quot128Residue frac = u256DivResidue_128(scaledRemainder, U128.fromLoHi_128_64x64(cy, 0));
+        quot128Residue frac = u256DivResidue_128(scaledRemainder, U128.fromLoHi_128_64x64(yCoeffDw0, 0));
         U128 qIscaled = mulPow10_128_128(qr.quotDw0, qr.quotDw1, fracScale);
         U128 coefficient = add_128_128x128(qIscaled.dw0, qIscaled.dw1, frac.quotDw0, frac.quotDw1);
         int qZ = qPreferred - fracScale;
@@ -436,17 +436,17 @@ internal static class D128ArithDiv
     // and an exact quotient (R0 == 0) terminates with no rounding and no strip. Wider
     // divisors (WD/XD) keep the scaled-numerator divide in divWide: there the extra
     // integer divide is pure overhead (the result is rarely exact and the fractional
-    // divide is no cheaper). A sub-unit quotient (cx < cy) also falls through to divWide.
+    // divide is no cheaper). A sub-unit quotient (xCoeff < yCoeffDw0) also falls through to divWide.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static d128 divCompact_rnd_ctx(d128 x, long cy, bool resultSign, int qPreferred, int m, Round rounding, context? ctxnull)
+    private static d128 divCompact_rnd_ctx(d128 x, long yCoeffDw0, bool resultSign, int qPreferred, int m, Round rounding, context? ctxnull)
     {
-        U128 cx = d128.d128_u128(x);
-        quot128Rem64 qr = divRem_q128r64_128x64(cx.dw0, cx.dw1, cy);
+        U128 xCoeff = d128.d128_u128(x);
+        quot128Rem64 qr = divRem_q128r64_128x64(xCoeff.dw0, xCoeff.dw1, yCoeffDw0);
         if (!isZero_bool_128(qr.quotDw0, qr.quotDw1))
         {
-            return divQuotientFirstFinish_rnd_ctx(qr, cy, resultSign, qPreferred, rounding, ctxnull);
+            return divQuotientFirstFinish_rnd_ctx(qr, yCoeffDw0, resultSign, qPreferred, rounding, ctxnull);
         }
-        return divWide_rnd_ctx(x, U128.fromLoHi_128_64x64(cy, 0), resultSign, qPreferred, m, rounding, ctxnull);
+        return divWide_rnd_ctx(x, U128.fromLoHi_128_64x64(yCoeffDw0, 0), resultSign, qPreferred, m, rounding, ctxnull);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
