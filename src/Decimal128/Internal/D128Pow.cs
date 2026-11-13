@@ -243,6 +243,7 @@ internal static class D128Pow
     // `preferred` (pow's preferred exponent).
     private static d128? powExact(d128 x, d128 y, int preferred, Round rounding, context? ctxnull)
     {
+        int i;
         // y = +-cy*10^-k with cy free of trailing zeros, then reduced to m/n.
         UInt128 cy = d128.d128_u128(y).Value;
         int qy = d128.d128_qExp(y);
@@ -263,7 +264,8 @@ internal static class D128Pow
         // |A|, |B| < 2^14: a larger n divides them only when x = 1 (decided elsewhere).
         if ((a2 > 20) || (a5 > 10)) { return null; }
         int n = 1 << a2;
-        for (int i = 0; i < a5; i++) { n *= 5; }
+        i = 0;
+        while (i < a5) { n *= 5; i += 1; }
 
         // x = 2^A*5^B*w.
         UInt128 cx = d128.d128_u128(x).Value;
@@ -281,23 +283,29 @@ internal static class D128Pow
         {
             if ((n > 71) || d128.d128_signFlag(y) || (m > 71)) { return null; }
             UInt128 r = cx;
-            for (int i = 0; i < a5; i++)
+            i = 0;
+            while (i < a5)
             {
                 UInt128? root = iroot5(r);
                 if (!root.HasValue) { return null; }
                 r = root.Value;
+                i += 1;
             }
-            for (int i = 0; i < a2; i++)
+            i = 0;
+            while (i < a2)
             {
                 UInt128 sq = isqrt_u128(r);
                 if (sq * sq != r) { return null; }   // sq < 2^64: no overflow
                 r = sq;
+                i += 1;
             }
-            for (UInt128 j = 0; j < m; j++)
+            UInt128 j = 0;
+            while (j < m)
             {
                 UInt128? t = mulBelow10e34(rm, r);
                 if (!t.HasValue) { return null; }
                 rm = t.Value;
+                j += 1;
             }
         }
 
@@ -316,7 +324,8 @@ internal static class D128Pow
         }
         else
         {
-            for (int i = 0; i < (int)(-dd); i++) { f *= 5; }
+            i = 0;
+            while (i < (int)(-dd)) { f *= 5; i += 1; }
         }
         UInt128? coeff = mulBelow10e34(rm, f);
         if (!coeff.HasValue) { return null; }

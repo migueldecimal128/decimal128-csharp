@@ -167,7 +167,7 @@ internal static class D128Parse
             if (pos < s.Length)
             {
                 char ch = s[pos];
-                pos++;
+                pos += 1;
                 return (byte)ch;
             }
             return 0;
@@ -178,7 +178,7 @@ internal static class D128Parse
             if (pos < s.Length)
             {
                 char ch = s[pos];
-                pos++;
+                pos += 1;
                 return (byte)(ch | 0x20);
             }
             return 0;
@@ -246,7 +246,7 @@ internal static class D128Parse
             }
             chPrev = ch;
             ch = t.nextCharLowercase();
-            i++;
+            i += 1;
         }
         if (ch != 0 || (chPrev != ascii_f && chPrev != ascii_y))
         {
@@ -311,7 +311,7 @@ internal static class D128Parse
                 else
                 {
                     accumulator = accumulator * 10L + (long)d;
-                    remainingDigitCount++;
+                    remainingDigitCount += 1;
                 }
             }
             else
@@ -320,7 +320,7 @@ internal static class D128Parse
                 first19accumulator = 0;
                 remainingDigitCount = 0;
             }
-            payloadDigitCount++;
+            payloadDigitCount += 1;
             ch = t.nextChar();
         }
         if (hasParen)
@@ -394,7 +394,7 @@ internal static class D128Parse
                     else
                     {
                         accumulator = accumulator * 10L + (long)d;
-                        remainingDigitCount++;
+                        remainingDigitCount += 1;
                     }
                 }
                 else if (significantDigitCount == maxDigitLen + 1)
@@ -407,7 +407,7 @@ internal static class D128Parse
                 }
                 if (hasDot)
                 {
-                    fractionalDigitCount++;
+                    fractionalDigitCount += 1;
                 }
             }
             else if (ch == ascii_dot)
@@ -467,7 +467,7 @@ internal static class D128Parse
                     int eDigit = ch - ascii_0;
                     if ((expSignificantDigitCount | (long)eDigit) != 0)
                     {
-                        expSignificantDigitCount++;
+                        expSignificantDigitCount += 1;
                     }
                     exp = exp * 10 + (int)(ch - ascii_0);
                 }
