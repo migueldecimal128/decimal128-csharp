@@ -158,9 +158,11 @@ internal static class D128CodecBid
         return d128.decimalFNZ_64x64(sign, qExp, dw0Bits, dw1Bits);
     }
 
+    // Decode a D128 from a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_from_bid128(U256 bid) => bid128Decode(bid.dw1, bid.dw0);
 
+    // Decode a D128 from a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_from_bid128(U128 bid) => bid128Decode(bid.dw1, bid.dw0);
 
@@ -236,8 +238,10 @@ internal static class D128CodecBid
         return d128.decimalFNZ_64x64(sign, qExp, coeff, 0);
     }
 
-    // d128_from_bid64 takes the bit pattern as an unsigned ulong (mirroring the
-    // unsigned U128 seam of d128_from_bid128); the internal bid64Decode is long.
+    // Decode a D128 from a 64-bit BID-encoded decimal64 value. The bit pattern is
+    // taken as a ulong (the analog of BitConverter.DoubleToUInt64Bits), mirroring
+    // the unsigned U128 seam of d128_from_bid128; the internal bid64Decode takes a
+    // long.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_from_bid64(ulong bid64) => bid64Decode(unchecked((long)bid64));
 }
