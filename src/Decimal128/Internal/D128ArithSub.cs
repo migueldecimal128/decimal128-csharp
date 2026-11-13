@@ -24,6 +24,15 @@ namespace Decimal128.Internal;
 
 internal static class D128ArithSub
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_subtract_tte(d128 x, d128 y) => d128_subtract_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd) => d128_subtract_rnd_ctxnull(x, y, rnd, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx) => d128_subtract_rnd_ctxnull(x, y, ctx.round, ctx);
+
     // Fast entry: same exponent with a magnitude add/subtract that fits in 112
     // bits (and is non-zero) returns inline; every other case tail-calls slow.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,13 +75,4 @@ internal static class D128ArithSub
         }
         return addFnzFnz_rnd_ctxnull(x, yNeg, rounding, ctxnull);
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_tte(d128 x, d128 y) => d128_subtract_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd) => d128_subtract_rnd_ctxnull(x, y, rnd, null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx) => d128_subtract_rnd_ctxnull(x, y, ctx.round, ctx);
 }

@@ -24,6 +24,43 @@ namespace Decimal128.Internal;
 
 internal static class D128ArithAdd
 {
+    // The cold ladder past the hoisted subAbs arm, split into its own method so
+    // d128_add_slow stays small (RyuJIT codegen quality degrades with method
+    // growth; measured: the 22-line hoist inside the ladder cost ~11-16 ns/op on
+    // the deeper cold adds).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 d128_add_slow2_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    {
+        if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
+        {
+            return addNonFinite_rnd_ctxnull(x, y, ctxnull);
+        }
+        if (d128.d128_isZER(x))
+        {
+            if (d128.d128_isZER(y))
+            {
+                bool resultSign = (d128.d128_signFlag(x) && d128.d128_signFlag(y)) ||
+                    (d128.d128_signFlag(x) != d128.d128_signFlag(y) && rounding == Round.ROUND_TOWARD_NEGATIVE);
+                return d128.d128_zero(resultSign, Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
+            }
+            return preferMinimumQExp_exact(y, d128.d128_qExp(x));
+        }
+        if (d128.d128_isZER(y))
+        {
+            return preferMinimumQExp_exact(x, d128.d128_qExp(y));
+        }
+        return addFnzFnz_rnd_ctxnull(x, y, rounding, ctxnull);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_add_tte(d128 x, d128 y) => d128_add_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd) => d128_add_rnd_ctxnull(x, y, rnd, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_add_ctx(d128 x, d128 y, context ctx) => d128_add_rnd_ctxnull(x, y, ctx.round, ctx);
+
     // Fast entry: same sign and exponent with a sum that fits in 112 bits returns
     // inline (no rounding); every other case tail-calls the cold slow entry.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -70,43 +107,6 @@ internal static class D128ArithAdd
         }
         return d128_add_slow2_rnd_ctxnull(x, y, rounding, ctxnull);
     }
-
-    // The cold ladder past the hoisted subAbs arm, split into its own method so
-    // d128_add_slow stays small (RyuJIT codegen quality degrades with method
-    // growth; measured: the 22-line hoist inside the ladder cost ~11-16 ns/op on
-    // the deeper cold adds).
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static d128 d128_add_slow2_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
-    {
-        if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
-        {
-            return addNonFinite_rnd_ctxnull(x, y, ctxnull);
-        }
-        if (d128.d128_isZER(x))
-        {
-            if (d128.d128_isZER(y))
-            {
-                bool resultSign = (d128.d128_signFlag(x) && d128.d128_signFlag(y)) ||
-                    (d128.d128_signFlag(x) != d128.d128_signFlag(y) && rounding == Round.ROUND_TOWARD_NEGATIVE);
-                return d128.d128_zero(resultSign, Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
-            }
-            return preferMinimumQExp_exact(y, d128.d128_qExp(x));
-        }
-        if (d128.d128_isZER(y))
-        {
-            return preferMinimumQExp_exact(x, d128.d128_qExp(y));
-        }
-        return addFnzFnz_rnd_ctxnull(x, y, rounding, ctxnull);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_tte(d128 x, d128 y) => d128_add_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd) => d128_add_rnd_ctxnull(x, y, rnd, null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_ctx(d128 x, d128 y, context ctx) => d128_add_rnd_ctxnull(x, y, ctx.round, ctx);
 
     internal static d128 addFnzFnz_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {

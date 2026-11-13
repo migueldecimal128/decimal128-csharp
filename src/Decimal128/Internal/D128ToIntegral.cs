@@ -21,63 +21,6 @@ internal static class D128ToIntegral
 {
     private const long minInt64 = long.MinValue;
 
-    // --- roundToIntegral core ---
-
-    public static d128 roundToIntegral128_ctxnull(d128 x, Round rounding, context? ctxnull, bool suppressInexact)
-    {
-        if (d128.d128_isNAN(x))
-        {
-            return ctxNanOperand1_ctxnull(ctxnull, x);
-        }
-        if (!d128.d128_isFIN(x) || d128.d128_qExp(x) >= 0)
-        {
-            return x;
-        }
-        bool xSign = d128.d128_signFlag(x);
-        if (d128.d128_isZER(x))
-        {
-            return d128.d128_zero(xSign, 0);
-        }
-        int xDigitLen = d128.d128_digitLen(x);
-        int fracDigitLen = -d128.d128_qExp(x);
-
-        // Case A: all digits fractional (|x| < 1) → 0 or ±1.
-        if (fracDigitLen >= xDigitLen)
-        {
-            Residue res;
-            if (fracDigitLen > xDigitLen)
-            {
-                res = Residue.LT_HALF;
-            }
-            else
-            {
-                U128 xU128 = d128.d128_u128(x);
-                res = residueFromDecadeWithDigitLen_128(xU128.dw0, xU128.dw1, xDigitLen);
-                verify("", res != Residue.EXACT);
-            }
-            d128 z;
-            if (needsRoundUp(rounding, xSign, false, res))
-            {
-                z = d128.decimalFNZ_64x64(xSign, 0, 1, 0);
-            }
-            else
-            {
-                z = d128.d128_zero(xSign, 0);
-            }
-            if (!suppressInexact && ctxnull != null)
-            {
-                return ctxSignalInexact_ctxnull(ctxnull, z);
-            }
-            return z;
-        }
-
-        // Case B: mixed integral/fractional — scale to qExp 0, finalize rounds.
-        quot128Residue qr = div_128_pow10_q128res(d128.d128_u128(x), fracDigitLen);
-        U128 coeff = U128.fromLoHi_128_64x64(qr.quotDw0, qr.quotDw1);
-        context? ctxForFinalize = suppressInexact ? null : ctxnull;
-        return finalize_128_ctxnull(xSign, 0, coeff, qr.residue, rounding, ctxForFinalize);
-    }
-
     // --- roundToIntegral{Rule} (value form; no inexact signal) ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -154,6 +97,61 @@ internal static class D128ToIntegral
         return roundToIntegral128_ctxnull(x, ctx.round, ctx, false);
     }
 
+    public static d128 roundToIntegral128_ctxnull(d128 x, Round rounding, context? ctxnull, bool suppressInexact)
+    {
+        if (d128.d128_isNAN(x))
+        {
+            return ctxNanOperand1_ctxnull(ctxnull, x);
+        }
+        if (!d128.d128_isFIN(x) || d128.d128_qExp(x) >= 0)
+        {
+            return x;
+        }
+        bool xSign = d128.d128_signFlag(x);
+        if (d128.d128_isZER(x))
+        {
+            return d128.d128_zero(xSign, 0);
+        }
+        int xDigitLen = d128.d128_digitLen(x);
+        int fracDigitLen = -d128.d128_qExp(x);
+
+        // Case A: all digits fractional (|x| < 1) → 0 or ±1.
+        if (fracDigitLen >= xDigitLen)
+        {
+            Residue res;
+            if (fracDigitLen > xDigitLen)
+            {
+                res = Residue.LT_HALF;
+            }
+            else
+            {
+                U128 xU128 = d128.d128_u128(x);
+                res = residueFromDecadeWithDigitLen_128(xU128.dw0, xU128.dw1, xDigitLen);
+                verify("", res != Residue.EXACT);
+            }
+            d128 z;
+            if (needsRoundUp(rounding, xSign, false, res))
+            {
+                z = d128.decimalFNZ_64x64(xSign, 0, 1, 0);
+            }
+            else
+            {
+                z = d128.d128_zero(xSign, 0);
+            }
+            if (!suppressInexact && ctxnull != null)
+            {
+                return ctxSignalInexact_ctxnull(ctxnull, z);
+            }
+            return z;
+        }
+
+        // Case B: mixed integral/fractional — scale to qExp 0, finalize rounds.
+        quot128Residue qr = div_128_pow10_q128res(d128.d128_u128(x), fracDigitLen);
+        U128 coeff = U128.fromLoHi_128_64x64(qr.quotDw0, qr.quotDw1);
+        context? ctxForFinalize = suppressInexact ? null : ctxnull;
+        return finalize_128_ctxnull(xSign, 0, coeff, qr.residue, rounding, ctxForFinalize);
+    }
+
     // --- convertToInteger64 ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -214,6 +212,129 @@ internal static class D128ToIntegral
     public static long d128_toInt64TowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, false, ctxnull);
+    }
+
+    public static long d128ConvertToInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
+    {
+        if (d128.d128_isFIN(x))
+        {
+            long signMask = (long)d128.d128_signMask(x);
+            bool sign = d128.d128_signFlag(x);
+            int qExp = d128.d128_qExp(x);
+            long dw0 = x.ubdLo64;
+
+            if (d128.d128_isZER(x))
+            {
+                return 0;
+            }
+
+            if (qExp == 0)
+            {
+                U128 coeff = d128.d128_u128(x);
+                if (cmp_int_128x128(coeff.dw0, coeff.dw1, 0, 1) < 0) // < 2^64
+                {
+                    long w0 = coeff.dw0;
+                    if (w0 >= 0)
+                    {
+                        return (w0 ^ signMask) - signMask;
+                    }
+                    if (w0 == minInt64 && sign)
+                    {
+                        return minInt64;
+                    }
+                }
+            }
+            else if (qExp > 0)
+            {
+                int digitLen = d128.d128_digitLen(x);
+                if (digitLen + qExp <= 19)
+                {
+                    long scaled = dw0 * pow10_128_dw0(qExp);
+                    if (scaled >= 0)
+                    {
+                        return (scaled ^ signMask) - signMask;
+                    }
+                }
+            }
+            else
+            {
+                int xDigitLen = d128.d128_digitLen(x);
+                int fracDigitLen = -qExp;
+                if (fracDigitLen >= xDigitLen)
+                {
+                    Residue res;
+                    if (fracDigitLen > xDigitLen)
+                    {
+                        res = Residue.LT_HALF;
+                    }
+                    else
+                    {
+                        U128 xU128 = d128.d128_u128(x);
+                        res = residueFromDecadeWithDigitLen_128(xU128.dw0, xU128.dw1, xDigitLen);
+                        verify("", res != Residue.EXACT);
+                    }
+                    long ret = 0;
+                    if (needsRoundUp(rounding, sign, false, res))
+                    {
+                        ret = (signMask << 1) | 1L; // +1 or -1
+                    }
+                    if (!suppressInexact && ctxnull != null)
+                    {
+                        ctxSignalInexact_ctxnull(ctxnull, x);
+                    }
+                    return ret;
+                }
+                int intDigitLen = xDigitLen - fracDigitLen;
+                if (intDigitLen <= 19)
+                {
+                    quot128Residue qr = div_128_pow10_q128res(d128.d128_u128(x), fracDigitLen);
+                    Residue res = qr.residue;
+                    verify("", qr.quotDw1 == 0);
+                    long r0Initial = qr.quotDw0;
+                    bool isOdd = (r0Initial & 1L) != 0;
+                    long r0 = r0Initial;
+                    if (needsRoundUp(rounding, sign, isOdd, res))
+                    {
+                        r0 = r0Initial + 1L;
+                    }
+                    if (r0 >= 0 || (r0 == minInt64 && sign))
+                    {
+                        long ret = (r0 ^ signMask) - signMask;
+                        if (!suppressInexact && res != Residue.EXACT && ctxnull != null)
+                        {
+                            ctxSignalInexact_ctxnull(ctxnull, x);
+                        }
+                        return ret;
+                    }
+                }
+            }
+        }
+        ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_CONVERT_NON_FINITE_TO_INTEGER);
+        return minInt64;
+    }
+
+    /// <summary>True iff x is finite and Int64.MinValue &lt;= x &lt;= Int64.MaxValue.</summary>
+    public static bool d128_fitsInt64(d128 x)
+    {
+        if (!d128.d128_isFinite(x))
+        {
+            return false;
+        }
+        d128 lo = d128.d128_fromInt64(long.MinValue);
+        d128 hi = d128.d128_fromInt64(long.MaxValue);
+        return (D128ArithCompare.d128_isLessEqual(lo, x) && D128ArithCompare.d128_isLessEqual(x, hi));
+    }
+
+    /// <summary>True iff x is finite, non-negative (accepting -0), and x &lt;= UInt64.MaxValue.</summary>
+    public static bool d128_fitsUInt64(d128 x)
+    {
+        if (!d128.d128_isFinite(x))
+        {
+            return false;
+        }
+        bool nonNegative = (d128.d128_isZER(x) || !d128.d128_isNegative(x));
+        d128 hi = d128.d128_fromUInt64(ulong.MaxValue);
+        return (nonNegative && D128ArithCompare.d128_isLessEqual(x, hi));
     }
 
     // convertToUInt64 core. Unlike the signed kernel's inline range logic, the
@@ -320,105 +441,6 @@ internal static class D128ToIntegral
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, false, ctxnull);
     }
 
-    public static long d128ConvertToInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
-    {
-        if (d128.d128_isFIN(x))
-        {
-            long signMask = (long)d128.d128_signMask(x);
-            bool sign = d128.d128_signFlag(x);
-            int qExp = d128.d128_qExp(x);
-            long dw0 = x.ubdLo64;
-
-            if (d128.d128_isZER(x))
-            {
-                return 0;
-            }
-
-            if (qExp == 0)
-            {
-                U128 coeff = d128.d128_u128(x);
-                if (cmp_int_128x128(coeff.dw0, coeff.dw1, 0, 1) < 0) // < 2^64
-                {
-                    long w0 = coeff.dw0;
-                    if (w0 >= 0)
-                    {
-                        return (w0 ^ signMask) - signMask;
-                    }
-                    if (w0 == minInt64 && sign)
-                    {
-                        return minInt64;
-                    }
-                }
-            }
-            else if (qExp > 0)
-            {
-                int digitLen = d128.d128_digitLen(x);
-                if (digitLen + qExp <= 19)
-                {
-                    long scaled = dw0 * pow10_128_dw0(qExp);
-                    if (scaled >= 0)
-                    {
-                        return (scaled ^ signMask) - signMask;
-                    }
-                }
-            }
-            else
-            {
-                int xDigitLen = d128.d128_digitLen(x);
-                int fracDigitLen = -qExp;
-                if (fracDigitLen >= xDigitLen)
-                {
-                    Residue res;
-                    if (fracDigitLen > xDigitLen)
-                    {
-                        res = Residue.LT_HALF;
-                    }
-                    else
-                    {
-                        U128 xU128 = d128.d128_u128(x);
-                        res = residueFromDecadeWithDigitLen_128(xU128.dw0, xU128.dw1, xDigitLen);
-                        verify("", res != Residue.EXACT);
-                    }
-                    long ret = 0;
-                    if (needsRoundUp(rounding, sign, false, res))
-                    {
-                        ret = (signMask << 1) | 1L; // +1 or -1
-                    }
-                    if (!suppressInexact && ctxnull != null)
-                    {
-                        ctxSignalInexact_ctxnull(ctxnull, x);
-                    }
-                    return ret;
-                }
-                int intDigitLen = xDigitLen - fracDigitLen;
-                if (intDigitLen <= 19)
-                {
-                    quot128Residue qr = div_128_pow10_q128res(d128.d128_u128(x), fracDigitLen);
-                    Residue res = qr.residue;
-                    verify("", qr.quotDw1 == 0);
-                    long r0Initial = qr.quotDw0;
-                    bool isOdd = (r0Initial & 1L) != 0;
-                    long r0 = r0Initial;
-                    if (needsRoundUp(rounding, sign, isOdd, res))
-                    {
-                        r0 = r0Initial + 1L;
-                    }
-                    if (r0 >= 0 || (r0 == minInt64 && sign))
-                    {
-                        long ret = (r0 ^ signMask) - signMask;
-                        if (!suppressInexact && res != Residue.EXACT && ctxnull != null)
-                        {
-                            ctxSignalInexact_ctxnull(ctxnull, x);
-                        }
-                        return ret;
-                    }
-                }
-            }
-        }
-        ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_CONVERT_NON_FINITE_TO_INTEGER);
-        return minInt64;
-    }
-
     // --- Range predicates ---
 
     // d128_fitsInt64 / d128_fitsUInt64 report whether x is finite and lies within
@@ -430,28 +452,4 @@ internal static class D128ToIntegral
     // between MAX and MAX+1 therefore reports false even though truncation alone
     // would fit: the conservative, rounding-independent guarantee. NaN / infinity
     // report false; d128_fitsUInt64 also rejects negatives.
-
-    /// <summary>True iff x is finite and Int64.MinValue &lt;= x &lt;= Int64.MaxValue.</summary>
-    public static bool d128_fitsInt64(d128 x)
-    {
-        if (!d128.d128_isFinite(x))
-        {
-            return false;
-        }
-        d128 lo = d128.d128_fromInt64(long.MinValue);
-        d128 hi = d128.d128_fromInt64(long.MaxValue);
-        return (D128ArithCompare.d128_isLessEqual(lo, x) && D128ArithCompare.d128_isLessEqual(x, hi));
-    }
-
-    /// <summary>True iff x is finite, non-negative (accepting -0), and x &lt;= UInt64.MaxValue.</summary>
-    public static bool d128_fitsUInt64(d128 x)
-    {
-        if (!d128.d128_isFinite(x))
-        {
-            return false;
-        }
-        bool nonNegative = (d128.d128_isZER(x) || !d128.d128_isNegative(x));
-        d128 hi = d128.d128_fromUInt64(ulong.MaxValue);
-        return (nonNegative && D128ArithCompare.d128_isLessEqual(x, hi));
-    }
 }

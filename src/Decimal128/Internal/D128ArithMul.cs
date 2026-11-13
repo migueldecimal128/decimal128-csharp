@@ -19,6 +19,15 @@ namespace Decimal128.Internal;
 
 internal static class D128ArithMul
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_multiply_tte(d128 x, d128 y) => d128_multiply_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd) => d128_multiply_rnd_ctxnull(x, y, rnd, null);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx) => d128_multiply_rnd_ctxnull(x, y, ctx.round, ctx);
+
     // Fast entry: both coefficients fit in 64 bits, exponent sum in range, and
     // the 64×64 product fits in 112 bits (canonical significand) -> return inline,
     // no rounding, no flags. Otherwise tail-call the cold body.
@@ -80,13 +89,13 @@ internal static class D128ArithMul
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_tte(d128 x, d128 y) => d128_multiply_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+    public static d128 d128_square_tte(d128 x) => d128_square_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd) => d128_multiply_rnd_ctxnull(x, y, rnd, null);
+    public static d128 d128_square_rnd(d128 x, Round rnd) => d128_square_rnd_ctxnull(x, rnd, null);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx) => d128_multiply_rnd_ctxnull(x, y, ctx.round, ctx);
+    public static d128 d128_square_ctx(d128 x, context ctx) => d128_square_rnd_ctxnull(x, ctx.round, ctx);
 
     // Square: x*x. The fast entry carries an x²-specialized compact guard (single
     // operand check, sign always non-negative) and tail-calls the shared multiply
@@ -109,15 +118,6 @@ internal static class D128ArithMul
         }
         return d128_multiply_slow_rnd_ctxnull(x, x, rounding, ctxnull);
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_tte(d128 x) => d128_square_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_rnd(d128 x, Round rnd) => d128_square_rnd_ctxnull(x, rnd, null);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_ctx(d128 x, context ctx) => d128_square_rnd_ctxnull(x, ctx.round, ctx);
 
     // Full 128×128->256 coefficient product, dispatching to the narrower 128×64
     // kernel when one operand fits in 64 bits (high half zero). On the multiply
