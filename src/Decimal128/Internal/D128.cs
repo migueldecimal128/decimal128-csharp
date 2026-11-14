@@ -11,6 +11,7 @@ using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.CalcBitLenDigitLen;
 using static Decimal128.Internal.PrimitiveTables;
+using static Decimal128.Internal.D128NonComputational;
 
 namespace Decimal128.Internal;
 
@@ -66,7 +67,7 @@ internal readonly struct d128
     public static long d128_qExpAndSignBit(d128 x) => ushr_64_64(x.ubdHi64, 49);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 d128_u128(d128 x) => U128.fromLoHi_128_64x64(x.ubdLo64, d128_hi49(x));
+    public static U128 d128_u128(d128 x) => U128Arith.fromLoHi_128_64x64(x.ubdLo64, d128_hi49(x));
 
     // --- lengths and scientific exponent ---
 
@@ -75,14 +76,6 @@ internal readonly struct d128
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int d128_digitLen(d128 x) => digitLen_int_128(x.ubdLo64, d128_hi49(x));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_sciExpWithDigitLen(d128 x, int digitLen)
-    {
-        int bitLen = bitLen_int_128(x.ubdLo64, d128_hi49(x));
-        digitLen = digitLen_int_128_withBitLen(x.ubdLo64, d128_hi49(x), bitLen);
-        return d128_qExp(x) + digitLen + (int)(-bitLen >> 63);
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int d128_sciExp(d128 x)
@@ -135,13 +128,13 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isSubnormal(d128 x)
     {
-        return d128_isFNZ(x) && d128_sciExpWithDigitLen(x, d128_digitLen(x)) < -6143;
+        return d128_isFNZ(x) && d128_sciExp(x) < -6143;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isNormal(d128 x)
     {
-        return d128_isFNZ(x) && d128_sciExpWithDigitLen(x, d128_digitLen(x)) >= -6143;
+        return d128_isFNZ(x) && d128_sciExp(x) >= -6143;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -242,7 +235,7 @@ internal readonly struct d128
         long payloadMid44 = payloadMid44Biased - d128NonFiniteBias;
         long payloadHi2 = ushr_64_64(ubdHi, 50) & 0x03L;
         long payloadHi46 = (payloadHi2 << 44) | payloadMid44;
-        return U128.fromLoHi_128_64x64(x.ubdLo64, payloadHi46);
+        return U128Arith.fromLoHi_128_64x64(x.ubdLo64, payloadHi46);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -301,31 +294,9 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_negate(d128 x)
-    {
-        return new d128(x.ubdLo64, x.ubdHi64 ^ (1L << 49));
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_negateIf(d128 x, bool performNegation)
     {
         return new d128(x.ubdLo64, x.ubdHi64 ^ (boolToInt64(performNegation) << 49));
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_abs(d128 x)
-    {
-        return new d128(x.ubdLo64, x.ubdHi64 & ~(1L << 49));
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_copy(d128 x) => x;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_copySign(d128 x, d128 signDonor)
-    {
-        const long signBit = 1L << 49;
-        return new d128(x.ubdLo64, (x.ubdHi64 & ~signBit) | (signDonor.ubdHi64 & signBit));
     }
 
     // Placeholder arithmetic/parsing methods for compiling Context/Rounding wrappers

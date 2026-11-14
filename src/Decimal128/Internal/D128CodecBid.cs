@@ -54,7 +54,7 @@ internal static class D128CodecBid
         long significandHi46 = coeffHi64 & ((1L << (110 - 64)) - 1L);
         long bidHi = signCombo | significandHi46;
         long bidLo = coeff.dw0;
-        return U128.fromLoHi_128_64x64(bidLo, bidHi);
+        return U128Arith.fromLoHi_128_64x64(bidLo, bidHi);
     }
 
     private static long encodeSignAndGCombinationFieldBid128(d128 d, int mostSigBits3)

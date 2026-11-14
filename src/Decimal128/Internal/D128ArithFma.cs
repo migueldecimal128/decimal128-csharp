@@ -15,6 +15,8 @@ using static Decimal128.Internal.CalcBitLenDigitLen;
 using static Decimal128.Internal.MulPow10;
 using static Decimal128.Internal.DivPow10;
 using static Decimal128.Internal.Finalize;
+using static Decimal128.Internal.RoundOps;
+using static Decimal128.Internal.D128NextUpDown;
 using static Decimal128.Internal.ResidueCore;
 using static Decimal128.Internal.D128ArithAdd;
 using static Decimal128.Internal.D128ArithSub;
@@ -58,21 +60,21 @@ internal static class D128ArithFma
         {
             if ((d128.d128_isZER(x) && d128.d128_isINF(y)) || (d128.d128_isINF(x) && d128.d128_isZER(y)))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
             }
             if (d128.d128_isINF(x) || d128.d128_isINF(y))
             {
                 bool prodSign = d128.d128_signFlag(x) != d128.d128_signFlag(y);
                 if (prodSign != d128.d128_signFlag(a))
                 {
-                    return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES);
+                    return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES, d128.D128_QNAN0);
                 }
             }
             return a;
         }
         if ((d128.d128_isZER(x) && d128.d128_isINF(y)) || (d128.d128_isINF(x) && d128.d128_isZER(y)))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
         }
         if (d128.d128_isZER(x) || d128.d128_isZER(y))
         {
@@ -137,14 +139,14 @@ internal static class D128ArithFma
         d128 quieted = d128.d128_quieted(pickedNaN);
         if (hasSNAN)
         {
-            return ctxSignalInvalidOperationResult(ctxnull, InvalidCause.CAUSE_SNAN_OPERAND, quieted);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_SNAN_OPERAND, quieted);
         }
         bool aIsTheOnlyNaN = !d128.d128_isNAN(x) && !d128.d128_isNAN(y) && d128.d128_isNAN(a);
         if (aIsTheOnlyNaN)
         {
             if ((d128.d128_isZER(x) && d128.d128_isINF(y)) || (d128.d128_isINF(x) && d128.d128_isZER(y)))
             {
-                return ctxSignalInvalidOperationResult(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, quieted);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, quieted);
             }
         }
         return quieted;

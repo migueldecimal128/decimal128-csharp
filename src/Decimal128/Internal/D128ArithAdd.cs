@@ -15,10 +15,13 @@ using static Decimal128.Internal.CalcBitLenDigitLen;
 using static Decimal128.Internal.MulPow10;
 using static Decimal128.Internal.DivPow10;
 using static Decimal128.Internal.Finalize;
+using static Decimal128.Internal.RoundOps;
+using static Decimal128.Internal.D128NextUpDown;
 using static Decimal128.Internal.ResidueCore;
-using static Decimal128.Internal.CompareMag;
+using static Decimal128.Internal.D128ArithCompare;
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.PrimitiveTables;
+using static Decimal128.Internal.D128ArithSub;
 
 namespace Decimal128.Internal;
 
@@ -150,7 +153,7 @@ internal static class D128ArithAdd
                     return d128.d128_zero(rounding == Round.ROUND_TOWARD_NEGATIVE, qAligned);
                 }
                 resultSign = d128.d128_signFlag(x) != ds.swap;
-                resultCoeff = U128.fromLoHi_128_64x64(ds.diffDw0, ds.diffDw1);
+                resultCoeff = U128Arith.fromLoHi_128_64x64(ds.diffDw0, ds.diffDw1);
             }
             if (isLt_pow10_34_bool_128(resultCoeff.dw0, resultCoeff.dw1))
             {
@@ -264,7 +267,7 @@ internal static class D128ArithAdd
         {
             return x;
         }
-        return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES);
+        return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES, d128.D128_QNAN0);
     }
 
     public static d128 preferMinimumQExp_exact(d128 x, int otherExp)
@@ -298,86 +301,12 @@ internal static class D128ArithAdd
         return d128.d128Pack(xSign, zQ, zCoeff.dw0, zCoeff.dw1);
     }
 
-    private static d128 subMagUnalignedFnzFnz_rnd_ctxnull(bool zSign, d128 m, d128 s, Round rounding, context? ctxnull)
-    {
-        verify("", d128.d128_isFNZ(m) && d128.d128_isFNZ(s));
-        verify("", d128.d128_qExp(m) != d128.d128_qExp(s));
-        verify("", cmpMagFnzFnz(m, s) > 0);
-        int mQ = d128.d128_qExp(m);
-        U128 mCoeff = d128.d128_u128(m);
-        int mDigitLen = digitLen_int_128(mCoeff.dw0, mCoeff.dw1);
-        int sQ = d128.d128_qExp(s);
-        U128 sCoeff = d128.d128_u128(s);
-        int sDigitLen = -1;
-        int gap = mQ - sQ;
-        if (gap < 0)
-        {
-            U128 prod = mulPow10_128_128(sCoeff.dw0, sCoeff.dw1, -gap);
-            U128 diff = sub_128_128x128(mCoeff.dw0, mCoeff.dw1, prod.dw0, prod.dw1);
-            return finalize_128_ctxnull(zSign, mQ, diff, Residue.EXACT, rounding, ctxnull);
-        }
-        verify("", mDigitLen <= 34);
-        int headroom = 34 - mDigitLen;
-
-        // MQ fast tail (unlike-sign / magnitude subtraction): gap fully absorbed
-        // into m's headroom ⇒ s already sits at the result scale, so m·10^gap − s is
-        // EXACT — no guard digit, no div-by-0, no residue finalize. Mirror of the
-        // like-sign add fast tail. diff < 10^34 since m>s in magnitude and m·10^gap
-        // has ≤34 digits (gap ≤ headroom); result qExp = sQ = the preferred exponent.
-        if (gap <= headroom)
-        {
-            U128 mScaled = mulPow10_128_128(mCoeff.dw0, mCoeff.dw1, gap);
-            U128 diff = sub_128_128x128(mScaled.dw0, mScaled.dw1, sCoeff.dw0, sCoeff.dw1);
-            if (isLt_pow10_34_bool_128(diff.dw0, diff.dw1))
-            {
-                return d128.d128Pack(zSign, sQ, diff.dw0, diff.dw1);
-            }
-            return finalize_128_ctxnull(zSign, sQ, diff, Residue.EXACT, rounding, ctxnull);
-        }
-
-        // Fully/Borderline swamped fast path at 34-digit scale.
-        int shiftM34 = Math.Min(gap, headroom);
-        int qAlign34 = mQ - shiftM34;
-        int shiftS34 = qAlign34 - sQ;
-        bool isSwamped = (shiftS34 >= 35);
-        if (!isSwamped)
-        {
-            sDigitLen = digitLen_int_128(sCoeff.dw0, sCoeff.dw1);
-            isSwamped = (shiftS34 >= sDigitLen);
-        }
-        if (isSwamped)
-        {
-            U128 mScaled;
-            if (shiftM34 == 0)
-            {
-                mScaled = mCoeff;
-            }
-            else
-            {
-                mScaled = mulPow10_128_128(mCoeff.dw0, mCoeff.dw1, shiftM34);
-            }
-            if (cmp_int_128x128_pow10(mScaled.dw0, mScaled.dw1, 33) != 0) // not 10^33
-            {
-                Residue raw = Residue.LT_HALF;
-                if (!(shiftS34 >= 35 || shiftS34 > sDigitLen))
-                {
-                    raw = residueFromDecadeWithDigitLen_128(sCoeff.dw0, sCoeff.dw1, sDigitLen);
-                }
-                U128 z = sub_128_128x128(mScaled.dw0, mScaled.dw1, 1, 0);
-                return finalizeSwampedFnz_128_ctxnull(zSign, qAlign34, z, residueSubtractionInverse(raw), rounding, ctxnull);
-            }
-            // mScaled == 10^33: fall through to the guard path.
-        }
-
-        return subMagGuardFnz_rnd_ctxnull(zSign, m, s, rounding, ctxnull);
-    }
-
     // Guard-digit path (the 10^33 exception and partial overlap) — the residue-heavy
     // arm, as its own NoInlining compilation root so the exact/swamped exits above
     // compile lean under every profile. Recomputes the cheap front (extracts and
     // digitLen) from m/s rather than threading nine parameters across the boundary.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static d128 subMagGuardFnz_rnd_ctxnull(bool zSign, d128 m, d128 s, Round rounding, context? ctxnull)
+    internal static d128 subMagGuardFnz_rnd_ctxnull(bool zSign, d128 m, d128 s, Round rounding, context? ctxnull)
     {
         int mQ = d128.d128_qExp(m);
         U128 mCoeff = d128.d128_u128(m);

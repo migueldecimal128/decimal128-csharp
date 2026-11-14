@@ -32,13 +32,13 @@ internal readonly struct U256 : IEquatable<U256>, IComparable<U256>
     public UInt128 lo
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => U128.fromLoHi_128_64x64(dw0, dw1).Value;
+        get => U128Arith.fromLoHi_128_64x64(dw0, dw1).Value;
     }
 
     public UInt128 hi
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => U128.fromLoHi_128_64x64(dw2, dw3).Value;
+        get => U128Arith.fromLoHi_128_64x64(dw2, dw3).Value;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -92,10 +92,16 @@ internal readonly struct U256 : IEquatable<U256>, IComparable<U256>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int digitLen()
+    {
+        return CalcBitLenDigitLen.digitLen_int_256(dw0, dw1, dw2, dw3);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 shl1_256_256(long xDw0, long xDw1, long xDw2, long xDw3)
     {
-        UInt128 lo = U128.fromLoHi_128_64x64(xDw0, xDw1).Value;
-        UInt128 hi = U128.fromLoHi_128_64x64(xDw2, xDw3).Value;
+        UInt128 lo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
+        UInt128 hi = U128Arith.fromLoHi_128_64x64(xDw2, xDw3).Value;
         UInt128 newHi = (hi << 1) | (lo >> 127);
         UInt128 newLo = lo << 1;
         return U256.from_hi_lo(newHi, newLo);
@@ -104,8 +110,8 @@ internal readonly struct U256 : IEquatable<U256>, IComparable<U256>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 shr1_256_256(long xDw0, long xDw1, long xDw2, long xDw3)
     {
-        UInt128 lo = U128.fromLoHi_128_64x64(xDw0, xDw1).Value;
-        UInt128 hi = U128.fromLoHi_128_64x64(xDw2, xDw3).Value;
+        UInt128 lo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
+        UInt128 hi = U128Arith.fromLoHi_128_64x64(xDw2, xDw3).Value;
         UInt128 newLo = (lo >> 1) | (hi << 127);
         UInt128 newHi = hi >> 1;
         return U256.from_hi_lo(newHi, newLo);
@@ -115,8 +121,8 @@ internal readonly struct U256 : IEquatable<U256>, IComparable<U256>
     public static U256 shr_256_256(long xDw0, long xDw1, long xDw2, long xDw3, long n)
     {
         Verify.verify("", n >= 0 && n < 256);
-        UInt128 lo = U128.fromLoHi_128_64x64(xDw0, xDw1).Value;
-        UInt128 hi = U128.fromLoHi_128_64x64(xDw2, xDw3).Value;
+        UInt128 lo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
+        UInt128 hi = U128Arith.fromLoHi_128_64x64(xDw2, xDw3).Value;
         if (n == 0)
         {
             return U256.from_hi_lo(hi, lo);

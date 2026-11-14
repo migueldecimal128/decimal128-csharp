@@ -7,27 +7,19 @@
 using System;
 using System.Runtime.CompilerServices;
 using static Decimal128.Internal.Verify;
+using static Decimal128.Internal.Comparison754;
 using static Decimal128.Internal.Sign;
-using static Decimal128.Internal.CompareMag;
 using static Decimal128.Internal.context;
+using static Decimal128.Internal.Tier0;
+using static Decimal128.Internal.CalcBitLenDigitLen;
+using static Decimal128.Internal.MulPow10;
+using static Decimal128.Internal.U128Arith;
+using static Decimal128.Internal.BExpMinMax;
 
 namespace Decimal128.Internal;
 
 internal static class D128ArithCompare
 {
-    // Comparison754 tri-state codes (the wrapper/core boundary value).
-    public const int CMP754_LT = 0;
-    public const int CMP754_EQ = 1;
-    public const int CMP754_GT = 2;
-    public const int CMP754_UNORDERED = 3;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int comparison754FromSignum(int signum)
-    {
-        verify("", signum >= -1 && signum <= 1);
-        return signum + 1;
-    }
-
     // --- tri-state cores ---
 
     public static int comparePartialQuiet754(d128 x, d128 y)
@@ -51,7 +43,8 @@ internal static class D128ArithCompare
         }
         if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
         {
-            return CMP754_UNORDERED; // signal is a no-op on the quiet path
+            signalInvalidCompare_quiet();
+            return CMP754_UNORDERED;
         }
         return compareNonFinite(x, y);
     }
@@ -63,6 +56,70 @@ internal static class D128ArithCompare
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int d128_comparePartialSignaling(d128 x, d128 y) => comparePartialSignaling754(x, y);
+
+    public static int cmpMagFnzFnz(d128 x, d128 y)
+    {
+        verify("", d128.d128_isFNZ(x) && d128.d128_isFNZ(y));
+        int qDelta = d128.d128_qExp(x) - d128.d128_qExp(y);
+        if (qDelta >= 34)
+        {
+            return 1;
+        }
+        if (qDelta <= -34)
+        {
+            return -1;
+        }
+        U128 xCoeff = d128.d128_u128(x);
+        U128 yCoeff = d128.d128_u128(y);
+        int xBitLen = bitLen_int_128(xCoeff.dw0, xCoeff.dw1);
+        int yBitLen = bitLen_int_128(yCoeff.dw0, yCoeff.dw1);
+        int xDigitLen = digitLen_int_128_withBitLen(xCoeff.dw0, xCoeff.dw1, xBitLen);
+        int yDigitLen = digitLen_int_128_withBitLen(yCoeff.dw0, yCoeff.dw1, yBitLen);
+        int cmpBExp = compareBExpMagnitudeFnzFnz(d128.d128_qExp(x), xBitLen, xDigitLen, d128.d128_qExp(y), yBitLen, yDigitLen);
+        if (cmpBExp != 0)
+        {
+            return cmpBExp;
+        }
+        U128 xAligned = xCoeff;
+        U128 yAligned = yCoeff;
+        qDelta = d128.d128_qExp(x) - d128.d128_qExp(y);
+        if (qDelta > 0)
+        {
+            xAligned = mulPow10_128_128(xAligned.dw0, xAligned.dw1, qDelta);
+        }
+        else if (qDelta < 0)
+        {
+            yAligned = mulPow10_128_128(yAligned.dw0, yAligned.dw1, -qDelta);
+        }
+        return cmp_int_128x128(xAligned.dw0, xAligned.dw1, yAligned.dw0, yAligned.dw1);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int compareBExpMagnitudeFnzFnz(int xQExp, int xBitLen, int xDigitLen, int yQExp, int yBitLen, int yDigitLen)
+    {
+        int xE = eExpFnz(xQExp, xDigitLen);
+        int yE = eExpFnz(yQExp, yDigitLen);
+        if (xE != yE)
+        {
+            return (int)((long)(xE - yE) >> 63) | 1; // -1 or 1
+        }
+        if (calcBExpMin(xBitLen, xQExp) > calcBExpMax(yBitLen, yQExp))
+        {
+            return 1;
+        }
+        if (calcBExpMax(xBitLen, xQExp) < calcBExpMin(yBitLen, yQExp))
+        {
+            return -1;
+        }
+        return 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int eExpFnz(int qExp, int digitLen)
+    {
+        verify("", digitLen > 0);
+        return qExp + digitLen - 1;
+    }
 
     // --- quiet Boolean predicates (11) ---
 
@@ -260,7 +317,7 @@ internal static class D128ArithCompare
         {
             if (d128.d128_isSNAN(x) || d128.d128_isSNAN(y))
             {
-                ctxSignalInvalidOperation_ctxnull(ctx, InvalidCause.CAUSE_SNAN_OPERAND);
+                ctxSignalInvalidOperation_ctxnull(ctx, InvalidCause.CAUSE_SNAN_OPERAND, d128.D128_QNAN0);
             }
             return CMP754_UNORDERED;
         }
@@ -280,7 +337,7 @@ internal static class D128ArithCompare
             {
                 cause = InvalidCause.CAUSE_SNAN_OPERAND;
             }
-            ctxSignalInvalidOperation_ctxnull(ctx, cause);
+            ctxSignalInvalidOperation_ctxnull(ctx, cause, d128.D128_QNAN0);
             return CMP754_UNORDERED;
         }
         return compareNonFinite(x, y);

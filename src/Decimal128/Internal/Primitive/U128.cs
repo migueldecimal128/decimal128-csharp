@@ -4,6 +4,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using static Decimal128.Internal.U128Arith;
 
 namespace Decimal128.Internal;
 
@@ -27,12 +28,6 @@ internal readonly struct U128 : IEquatable<U128>
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => (long)(ulong)(Value >> 64);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 fromLoHi_128_64x64(long dw0, long dw1)
-    {
-        return new U128(((UInt128)(ulong)dw1 << 64) | (ulong)dw0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

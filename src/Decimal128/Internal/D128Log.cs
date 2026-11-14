@@ -37,7 +37,7 @@ internal static class D128Log
             }
             if (d128.d128_signFlag(x))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
             }
             if (isLog10 && isExactPowerOf10(x))
             {
@@ -52,7 +52,7 @@ internal static class D128Log
         verify("", d128.d128_isINF(x));
         if (d128.d128_signFlag(x))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
         }
         return d128.D128_POS_INFINITY;                              // log(+inf) = +inf
     }

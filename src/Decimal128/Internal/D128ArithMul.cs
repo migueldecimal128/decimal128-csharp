@@ -13,6 +13,8 @@ using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.U256Mul;
 using static Decimal128.Internal.Finalize;
+using static Decimal128.Internal.RoundOps;
+using static Decimal128.Internal.D128NextUpDown;
 using static Decimal128.Internal.context;
 
 namespace Decimal128.Internal;
@@ -83,7 +85,7 @@ internal static class D128ArithMul
         verify("", d128.d128_isINF(x) || d128.d128_isINF(y));
         if ((d128.d128_isINF(x) && d128.d128_isZER(y)) || (d128.d128_isINF(y) && d128.d128_isZER(x)))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
         }
         return d128.d128_infinity(prodSignFlag);
     }
@@ -131,11 +133,11 @@ internal static class D128ArithMul
     {
         if (yHi == 0)
         {
-            return mul_256_128x64(U128.fromLoHi_128_64x64(xLo, xHi), (ulong)yLo);
+            return mul_256_128x64(U128Arith.fromLoHi_128_64x64(xLo, xHi), (ulong)yLo);
         }
         if (xHi == 0)
         {
-            return mul_256_128x64(U128.fromLoHi_128_64x64(yLo, yHi), (ulong)xLo);
+            return mul_256_128x64(U128Arith.fromLoHi_128_64x64(yLo, yHi), (ulong)xLo);
         }
         return mul_256_128x128(xLo, xHi, yLo, yHi);
     }
