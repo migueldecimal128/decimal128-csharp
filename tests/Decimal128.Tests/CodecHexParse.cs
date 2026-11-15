@@ -1,6 +1,6 @@
 // Test-corpus operand hex parsers. These decode the *dialects* the test
 // corpora are written in — Intel BID readtest hex ("[hi,lo]") and IBM dectest
-// DPD hex ("#" + 32 nibbles) — not a core codec concern, so they live in the
+// DPD hex ("#" + 32 or 16 nibbles) — not a core codec concern, so they live in the
 // test harness rather than in the package-internal codec. They assemble a raw
 // U128 bit pattern which the tests then feed to the real decoders. The
 // (value, ok) tuple contract matches the former core methods exactly.
@@ -71,6 +71,24 @@ internal static class CodecHexParse
             return (default, false);
         }
         return (U128Arith.fromLoHi_128_64x64(lo, hi), true);
+    }
+
+    // dpd64ParseDecTestHex parses an IBM dectest "#" + 16-hex-digit decimal64 DPD pattern.
+    public static (long, bool) dpd64ParseDecTestHex(string s)
+    {
+        if (s.Length != 17)
+        {
+            return (0, false);
+        }
+        if (s[0] != '#')
+        {
+            return (0, false);
+        }
+        if (!parseHex16(s, 1, out long dw))
+        {
+            return (0, false);
+        }
+        return (dw, true);
     }
 
     // parseHex16 reads exactly 16 hex nibbles from s starting at off into dw,
