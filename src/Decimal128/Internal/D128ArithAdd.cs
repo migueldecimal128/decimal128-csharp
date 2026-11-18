@@ -7,7 +7,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using static Decimal128.Internal.Verify;
-using static Decimal128.Internal.Sign;
 using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.U256AddSub;
@@ -105,7 +104,7 @@ internal static class D128ArithAdd
             {
                 return d128.d128_zero(rounding == Round.ROUND_TOWARD_NEGATIVE, d128.d128_qExp(x));
             }
-            long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ boolToInt64(ds.swap);
+            long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ ((ds.swap) ? 1L : 0L);
             return d128.d128FromQExpSignBit(resultQExpAndSignBit, ds.diffDw0, ds.diffDw1);
         }
         return d128_add_slow2_rnd_ctxnull(x, y, rounding, ctxnull);

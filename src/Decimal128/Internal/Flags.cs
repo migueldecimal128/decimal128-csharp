@@ -11,7 +11,7 @@ namespace Decimal128.Internal;
 
 internal class flags
 {
-    private int bits;
+    private long bits;
 
     public flags()
     {
@@ -21,13 +21,13 @@ internal class flags
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void set(Exception754 exception)
     {
-        bits |= (1 << (int)exception);
+        bits |= exception.mask();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void clear(Exception754 exception)
     {
-        bits &= ~(1 << (int)exception);
+        bits &= ~exception.mask();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -39,13 +39,13 @@ internal class flags
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool isSet(Exception754 exception)
     {
-        return (bits & (1 << (int)exception)) != 0;
+        return (bits & exception.mask()) != 0;
     }
 
     // Raw flag word. Provided for fast "any flags set?" checks
     // (`flags.raw() == 0`) and for serialization in test harnesses.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int raw()
+    public long raw()
     {
         return bits;
     }

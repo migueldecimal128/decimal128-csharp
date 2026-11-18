@@ -6,7 +6,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using static Decimal128.Internal.Verify;
-using static Decimal128.Internal.Sign;
 using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.CalcBitLenDigitLen;
@@ -34,7 +33,7 @@ internal readonly struct d128
     {
         verify("", qExp >= -6176 && qExp <= 6111);
         verify("", isLt_pow10_34_bool_128(coeffDw0, coeffDw1));
-        long qExpAndSignBit = ((long)qExp << 50) | (boolToInt64(sign) << 49);
+        long qExpAndSignBit = ((long)qExp << 50) | (((sign) ? 1L : 0L) << 49);
         return new d128(coeffDw0, qExpAndSignBit | coeffDw1);
     }
 
@@ -188,7 +187,7 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_infinity(bool sign)
     {
-        long signBit = boolToInt64(sign) << 49;
+        long signBit = ((sign) ? 1L : 0L) << 49;
         return new d128(0, d128InfHi64 | signBit | d128NonFiniteBias);
     }
 
@@ -211,9 +210,9 @@ internal readonly struct d128
         long payloadMid44 = payloadHi46 & ((1L << 44) - 1L);
         long payloadMid44Biased = d128NonFiniteBias + payloadMid44;
         verify("", payloadMid44Biased < (1L << 49));
-        long signBit = boolToInt64(sign) << 49;
+        long signBit = ((sign) ? 1L : 0L) << 49;
         long payloadQBits = payloadHi2 << 50;
-        long snanBit = boolToInt64(signaling) << 58;
+        long snanBit = ((signaling) ? 1L : 0L) << 58;
         long ubdHi = d128NanHi64 | snanBit | payloadQBits | signBit | payloadMid44Biased;
         return new d128(payloadLo64, ubdHi);
     }
@@ -268,7 +267,7 @@ internal readonly struct d128
         verify("", qExp >= -6176 && qExp <= 6111);
         verify("", !isZero_bool_128(dw0, dw1));
         verify("", isLt_pow10_34_bool_128(dw0, dw1));
-        long qExpAndSignBit = ((long)qExp << 50) | (boolToInt64(sign) << 49);
+        long qExpAndSignBit = ((long)qExp << 50) | (((sign) ? 1L : 0L) << 49);
         return new d128(dw0, qExpAndSignBit | dw1);
     }
 
@@ -294,9 +293,9 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_negateIf(d128 x, bool performNegation)
+    public static d128 d128_negate(d128 x, bool performNegation)
     {
-        return new d128(x.ubdLo64, x.ubdHi64 ^ (boolToInt64(performNegation) << 49));
+        return new d128(x.ubdLo64, x.ubdHi64 ^ (((performNegation) ? 1L : 0L) << 49));
     }
 
     // Placeholder arithmetic/parsing methods for compiling Context/Rounding wrappers

@@ -6,7 +6,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using static Decimal128.Internal.Verify;
-using static Decimal128.Internal.Sign;
 using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.U256AddSub;
@@ -55,7 +54,7 @@ internal static class D128ArithSub
             diff128Swap ds = subAbs_d128swap_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
             if (!isZero_bool_128(ds.diffDw0, ds.diffDw1))
             {
-                long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ boolToInt64(ds.swap);
+                long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ ((ds.swap) ? 1L : 0L);
                 return d128.d128FromQExpSignBit(resultQExpAndSignBit, ds.diffDw0, ds.diffDw1);
             }
         }

@@ -8,7 +8,6 @@ using System;
 using System.Runtime.CompilerServices;
 using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.Comparison754;
-using static Decimal128.Internal.Sign;
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.CalcBitLenDigitLen;
