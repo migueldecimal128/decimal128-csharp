@@ -245,8 +245,9 @@ internal static class D128ArithDiv
         {
             return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_INT_OVERFLOWS_COEFFICIENT, d128.D128_QNAN0);
         }
+        bool sign = d128.d128_signFlag(q2);
         U128 scaled = mulPow10_128_128(q2.ubdLo64, d128.d128_hi49(q2), zQ);
-        return d128.decimalFNZ_128(d128.d128_signFlag(q2), 0, scaled.dw0, scaled.dw1);
+        return d128.decimalFNZ_128(sign, 0, scaled.dw0, scaled.dw1);
     }
 
     // RemainderExactWorkOrder.md §2. Both remainders are exact for every finite
@@ -392,8 +393,9 @@ internal static class D128ArithDiv
         int cmp = cmp_int_128x128(twoR.dw0, twoR.dw1, h.dw0, h.dw1);
         if ((cmp > 0) || ((cmp == 0) && truncIsOdd))
         {
+            bool sign = !d128.d128_signFlag(x);
             U128 hr = sub_128_128x128(h.dw0, h.dw1, r.dw0, r.dw1);
-            return d128.decimalFNZ_128(!d128.d128_signFlag(x), e, hr.dw0, hr.dw1);
+            return d128.decimalFNZ_128(sign, e, hr.dw0, hr.dw1);
         }
         return remResult(d128.d128_signFlag(x), e, r);
     }

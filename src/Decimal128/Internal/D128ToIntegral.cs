@@ -31,19 +31,19 @@ internal static class D128ToIntegral
     public static d128 d128_roundToIntegral_rnd(d128 x, Round rounding) => roundToIntegral128_ctxnull(x, rounding, null, true);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToEven(d128 x) => roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null, true);
+    public static d128 d128_roundToIntegralTiesToEven(d128 x) => d128_roundToIntegral_rnd(x, Round.ROUND_TIES_TO_EVEN);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToAway(d128 x) => roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_AWAY, null, true);
+    public static d128 d128_roundToIntegralTiesToAway(d128 x) => d128_roundToIntegral_rnd(x, Round.ROUND_TIES_TO_AWAY);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardZero(d128 x) => roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_ZERO, null, true);
+    public static d128 d128_roundToIntegralTowardZero(d128 x) => d128_roundToIntegral_rnd(x, Round.ROUND_TOWARD_ZERO);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardPositive(d128 x) => roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, null, true);
+    public static d128 d128_roundToIntegralTowardPositive(d128 x) => d128_roundToIntegral_rnd(x, Round.ROUND_TOWARD_POSITIVE);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardNegative(d128 x) => roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, null, true);
+    public static d128 d128_roundToIntegralTowardNegative(d128 x) => d128_roundToIntegral_rnd(x, Round.ROUND_TOWARD_NEGATIVE);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_roundToIntegralTiesToEven_ctx(d128 x, context ctx) => roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_EVEN, ctx, true);
