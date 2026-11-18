@@ -63,8 +63,9 @@ internal static class D128ArithAdd
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_add_ctx(d128 x, d128 y, context ctx) => d128_add_rnd_ctxnull(x, y, ctx.round, ctx);
 
-    // Fast entry: same sign and exponent with a sum that fits in 112 bits returns
-    // inline (no rounding); every other case tail-calls the cold slow entry.
+    // Fast entry: same sign and exponent, and a coefficient sum that fits in 112
+    // bits, returns directly (no rounding, no flags). Every other case tail-calls
+    // the out-of-line d128_add_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_add_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
@@ -81,7 +82,8 @@ internal static class D128ArithAdd
         return d128_add_slow_rnd_ctxnull(x, y, rounding, ctxnull);
     }
 
-    // Cold entry: non-finite, zero, and unaligned/rounding cases.
+    // Slow entry: the non-finite, zero, and general finite-nonzero cases. Kept out
+    // of line so the fast entry stays small.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_add_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
@@ -110,6 +112,10 @@ internal static class D128ArithAdd
         return d128_add_slow2_rnd_ctxnull(x, y, rounding, ctxnull);
     }
 
+    // Finite-nonzero + finite-nonzero add core: nearly aligned operands are
+    // aligned exactly, the rest go to the unaligned kernels. Subtract delegates
+    // here through subtract(x, y) = add(x, negate(y)), so it is module-internal
+    // rather than file-private.
     internal static d128 addFnzFnz_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         int qAligned = Math.Min(d128.d128_qExp(x), d128.d128_qExp(y));
@@ -167,13 +173,13 @@ internal static class D128ArithAdd
         return addFnzFnzUnalignedUnlikeSign_rnd_ctxnull(x, y, rounding, ctxnull);
     }
 
-    // Unaligned band kernels: own NoInlining compilation roots so each gets its own
-    // RyuJIT inline budget — inlined into the add_slow2 root they starved it (5.1 KB
-    // body with the UInt128 operators left as out-of-line calls on the swamped path;
-    // same JIT motivation as the divCompact/divWide split).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 addFnzFnzUnalignedLikeSign_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
+        // Unaligned band kernels: own NoInlining compilation roots so each gets its own
+        // RyuJIT inline budget -- inlined into the add_slow2 root they starved it (5.1 KB
+        // body with the UInt128 operators left as out-of-line calls on the swamped path;
+        // same JIT motivation as the divCompact/divWide split).
         int xQ = d128.d128_qExp(x);
         int yQ = d128.d128_qExp(y);
         verify("", xQ != yQ);
@@ -269,6 +275,9 @@ internal static class D128ArithAdd
         return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES, d128.D128_QNAN0);
     }
 
+    // Lowers x's exponent toward otherExp by scaling its coefficient up into the
+    // free digits, exactly (the value is unchanged). Returns x unchanged when
+    // there is no headroom or otherExp >= qExp(x). Shared with fma.
     public static d128 preferMinimumQExp_exact(d128 x, int otherExp)
     {
         bool xSign = d128.d128_signFlag(x);

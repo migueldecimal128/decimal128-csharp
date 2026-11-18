@@ -27,7 +27,11 @@ internal static class D128CodecBid
     private const long coeff64Max = 9_999_999_999_999_999L; // 10^16 - 1, decimal64 coeff max (one word)
     private const long payload64Max = 999_999_999_999_999L; // 10^15 - 1, decimal64 NaN payload max
 
-    // bid128Encode encodes a d128 into its 128-bit BID representation.
+    // Encodes a `D128` value into its 128-bit BID representation.
+    //
+    // The high 64 bits hold the sign, 17-bit combination field G, and upper 46 bits
+    // of the 110-bit trailing significand T. The low 64 bits hold the lower 64 bits
+    // of T.
     public static U128 bid128Encode(d128 d)
     {
         U128 coeff;
@@ -56,6 +60,12 @@ internal static class D128CodecBid
         return U128Arith.fromLoHi_128_64x64(bidLo, bidHi);
     }
 
+    // Encodes the BID-128 sign bit and 17-bit G combination field, returning them
+    // positioned in the upper 18 bits of an `long` (sign in bit 63, G in bits 62..46).
+    //
+    // For finite values, G encodes the biased exponent (14 bits) shifted left by 3
+    // and OR'd with the top 3 coefficient bits.
+    // For Infinity / NaN, G uses the reserved patterns.
     private static long encodeSignAndGCombinationFieldBid128(d128 d, int mostSigBits3)
     {
         long signBitLong = (long)d128.d128_signBit(d) << 63;
@@ -88,7 +98,20 @@ internal static class D128CodecBid
         return signBitLong | ((long)gCombinationField << 46);
     }
 
-    // bid128Decode decodes a d128 from its 128-bit BID encoding.
+    // Decodes a `D128` from its 128-bit BID encoding (IEEE 754-2019 Section 3.5.2).
+    //
+    // Combination field decoding:
+    // G[0:1] = 00,01,10        -- Case A: biased exponent E in G[0:9],
+    // coefficient MSD bits in G[10:12]
+    // G[0:3] = 1100,1101,1110  -- Case B: biased exponent E in G[2:11],
+    // coefficient prefix = 100<G12>
+    // G[0:4] = 11110           -- Infinity (lower bits discarded)
+    // G[0:4] = 11111           -- NaN; G[5] selects signaling vs quiet,
+    // T is the payload
+    //
+    // Non-canonical finite coefficients (those exceeding 10^34 - 1) are treated as
+    // zero per the IEEE specification. Non-canonical NaN payloads (>= 10^33) are
+    // zeroed by `D128.nan`.
     public static d128 bid128Decode(long bidHi, long bidLo)
     {
         const int bias = 6176;
@@ -165,16 +188,19 @@ internal static class D128CodecBid
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_from_bid128(U128 bid) => bid128Decode(bid.dw1, bid.dw0);
 
+    // Encode this `D128` into a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U128 d128_to_bid128(d128 x) => bid128Encode(x);
 
-    // bid64Decode decodes a d128 from a 64-bit BID-encoded decimal64 value
-    // (IEEE 754-2019 §3.5.2). Every decimal64 value is a strict subset of
-    // decimal128, so this decode is exact and lossless — no rounding, no context,
-    // no signaling. The coefficient (<= 16 digits, < 2^54) and NaN payload (<= 15
-    // digits) each fit one long, so unlike bid128Decode this is entirely
-    // single-word. Non-canonical finite coefficients (> 10^16 - 1) are treated as
-    // zero; non-canonical NaN payloads (>= 10^15) are canonicalized to zero.
+    // Decodes a `D128` from a 64-bit BID-encoded decimal64 value (IEEE 754-2019
+    // Section 3.5.2). Every decimal64 value is a strict subset of decimal128, so this decode
+    // is exact and lossless -- there is no rounding, no context, and no signaling. The
+    // coefficient (<= 16 digits, < 2^54) and NaN payload (<= 15 digits) each fit in a
+    // single 64-bit word, so unlike `bid128Decode` this is entirely single-word.
+    //
+    // Non-canonical finite coefficients (those exceeding 10^16 - 1) are treated as
+    // zero per the IEEE specification. Non-canonical NaN payloads (>= 10^15) are
+    // canonicalized to zero.
     public static d128 bid64Decode(long bid64)
     {
         const int bias = 398;
@@ -237,10 +263,13 @@ internal static class D128CodecBid
         return d128.decimalFNZ_64x64(sign, qExp, coeff, 0);
     }
 
-    // Decode a D128 from a 64-bit BID-encoded decimal64 value. The bit pattern is
-    // taken as a ulong (the analog of BitConverter.DoubleToUInt64Bits), mirroring
-    // the unsigned U128 seam of d128_from_bid128; the internal bid64Decode takes a
-    // long.
+    // Decode a `D128` from a 64-bit BID-encoded decimal64 value, its bit pattern
+    // taken as one 64-bit word, mirroring the seam of `d128_from_bid128`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_from_bid64(ulong bid64) => bid64Decode(unchecked((long)bid64));
+    public static d128 d128_from_bid64(ulong bid64)
+    {
+        // The word is a ulong (the analog of BitConverter.DoubleToUInt64Bits), mirroring
+        // the unsigned U128 seam of d128_from_bid128; the internal bid64Decode takes a long.
+        return bid64Decode(unchecked((long)bid64));
+    }
 }

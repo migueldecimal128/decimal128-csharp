@@ -41,6 +41,9 @@ internal static class D128ArithDiv
 
     // divideInteger never rounds: trunc(x/y) is exact (or NaN/Inf).
 
+    // divideInteger never rounds -- `trunc(x/y)` is exact (or NaN/Inf), so there
+    // is no `_rnd`/`_tte` rung. `_ctxnull` is the general body; `_ctx` forwards
+    // with a flag sink, and the bare form forwards with none. Mirrors remainder.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_divideInteger(d128 x, d128 y) => d128_divideInteger_ctxnull(x, y, null);
 
@@ -182,14 +185,14 @@ internal static class D128ArithDiv
         return d128.d128_zero(resultSign2, 0);
     }
 
-    // divFnzFnz is a small band dispatcher (PT check + divisor-width test) that
-    // inlines into the entry. Each band body below is its own NoInlining compilation
-    // root so each kernel gets its own RyuJIT inline budget and its compiled shape
-    // stays independent of the caller's inlining climate — one shared body left the
-    // hot quotient-first leaves un-inlined under BDN-shaped callers (same JIT
-    // motivation as the d128_add_slow2 split).
     private static d128 divFnzFnz_rnd_ctx(d128 x, d128 y, bool resultSign, Round rounding, context? ctxnull)
     {
+        // divFnzFnz is a small band dispatcher (PT check + divisor-width test) that
+        // inlines into the entry. Each band body below is its own NoInlining compilation
+        // root so each kernel gets its own RyuJIT inline budget and its compiled shape
+        // stays independent of the caller's inlining climate -- one shared body left the
+        // hot quotient-first leaves un-inlined under BDN-shaped callers (same JIT
+        // motivation as the d128_add_slow2 split).
         // Power-of-ten divisor fast path (PT). When y is a power of ten,
         // x / y = Cx * 10^(qExp(x) - qExp(y) - m) is exact and coefficient-preserving
         // (m = digitLen(y) - 1), so skip the dividend scale + 256/128 divide and reuse
@@ -210,6 +213,11 @@ internal static class D128ArithDiv
     }
 
     // PT fast path: divide by a power of ten (value 10^(m + qExp(y))).
+    // The result is exact and keeps the dividend's coefficient: `Cx * 10^(qPreferred - m)`,
+    // where `qPreferred = qExp(x) - qExp(y)`. As in the general exact case, the natural
+    // exponent sits `m` below the preferred exponent, so strip up to `m` trailing zeros
+    // from `Cx` back toward it (no-op when `Cx` has none), then let `finalize` apply the
+    // usual range/clamp/subnormal handling. Never rounds.
     private static d128 divPow10Divisor_rnd_ctx(d128 x, bool resultSign, int qPreferred, int m, Round rounding, context? ctxnull)
     {
         int qZ = qPreferred - m;
@@ -302,10 +310,10 @@ internal static class D128ArithDiv
         return U128Arith.fromLoHi_128_64x64(qr.remDw0, qr.remDw1);
     }
 
-    // 10^k mod m, k in 1..12287, m >= 2. k <= 38 reads the table; larger k runs
-    // left-to-right over 5-bit windows of k: acc <- acc^32 * 10^w mod m. Each
-    // squaring has acc < m, and each window multiply has 10^w < 2^103, so every
-    // quotient stays below 2^128.
+    // 10^k mod m, k in 1...12287, m >= 2. k <= 38 reads the table; larger k
+    // runs left-to-right over 5-bit windows of k: acc <- acc^32 * 10^w mod m.
+    // Each squaring has acc < m, and each window multiply has 10^w < 2^103, so
+    // every quotient stays below 2^128.
     private static U128 remPow10Mod(int k, U128 m)
     {
         if (k <= 38)

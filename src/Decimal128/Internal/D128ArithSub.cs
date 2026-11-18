@@ -34,8 +34,10 @@ internal static class D128ArithSub
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx) => d128_subtract_rnd_ctxnull(x, y, ctx.round, ctx);
 
-    // Fast entry: same exponent with a magnitude add/subtract that fits in 112
-    // bits (and is non-zero) returns inline; every other case tail-calls slow.
+    // Fast entry: same exponent and a coefficient sum that fits in 112 bits.
+    // Opposite signs add the magnitudes; same signs subtract them, returning
+    // directly unless the difference is zero. A zero difference, and every other
+    // case, tail-calls the out-of-line d128_subtract_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_subtract_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
@@ -61,7 +63,9 @@ internal static class D128ArithSub
         return d128_subtract_slow_rnd_ctxnull(x, y, rounding, ctxnull);
     }
 
-    // Cold entry: NaN, then negate-y and delegate to add's non-finite/zero/FNZ paths.
+    // Slow entry: NaN operands, then everything else the fast entry did not
+    // resolve, through add's non-finite, zero and finite-nonzero paths with y
+    // negated (subtract(x, y) = add(x, negate(y))).
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_subtract_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {

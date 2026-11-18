@@ -59,12 +59,14 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int d128_signMask(d128 x) => (int)((x.ubdHi64 << 14) >> 63);
 
+    // The encoded exponent (quantum) of a finite x.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int d128_qExp(d128 x) => (int)(x.ubdHi64 >> 50);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long d128_qExpAndSignBit(d128 x) => ushr_64_64(x.ubdHi64, 49);
 
+    // The coefficient as a U128.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U128 d128_u128(d128 x) => U128Arith.fromLoHi_128_64x64(x.ubdLo64, d128_hi49(x));
 
@@ -88,6 +90,7 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isNegative(d128 x) => d128_signFlag(x);
 
+    // Whether `x` is infinite or NaN.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isNonFinite(d128 x) => ushr_64_64(x.ubdHi64, 60) == 7;
 
@@ -97,6 +100,7 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isFIN(d128 x) => ushr_64_64(x.ubdHi64, 60) != 7;
 
+    // Whether `x` is zero: a finite value whose coefficient is zero.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isZER(d128 x) => ((x.ubdHi64 << 15) | x.ubdLo64) == 0;
 
@@ -136,6 +140,7 @@ internal readonly struct d128
         return d128_isFNZ(x) && d128_sciExp(x) >= -6143;
     }
 
+    // Whether x is a canonical encoding (IEEE 754-2019 Section 3.5.2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool d128_isCanonical(d128 x) => true;
 
@@ -143,6 +148,7 @@ internal readonly struct d128
     public static bool bothFinite(d128 x, d128 y) => d128_isFIN(x) && d128_isFIN(y);
 
     // --- IEEE 754-2019 §5.7.2 class codes (matching Intel bid128_class 0-9) ---
+
     public const int CLASS_SIGNALING_NAN = 0;
     public const int CLASS_QUIET_NAN = 1;
     public const int CLASS_NEGATIVE_INFINITY = 2;
@@ -180,6 +186,7 @@ internal readonly struct d128
     }
 
     // --- non-finite factories ---
+
     private const long d128NonFiniteBias = 0x1_F000_0000_0000L;
     private const long d128InfHi64 = 14L << 59;
     private const long d128NanHi64 = 15L << 59;
@@ -261,6 +268,8 @@ internal readonly struct d128
         return d128Pack(sign, qExp, coeffDw0, coeffDw1);
     }
 
+    // Limb-native FNZ: pack the D128 straight from the coefficient dwords, without
+    // building a U128.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 decimalFNZ_64x64(bool sign, int qExp, long dw0, long dw1)
     {

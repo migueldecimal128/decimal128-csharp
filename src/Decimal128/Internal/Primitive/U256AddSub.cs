@@ -10,7 +10,7 @@ namespace Decimal128.Internal;
 
 internal static class U256AddSub
 {
-    // add_256_128x128 returns x + y as a u256; cannot overflow.
+    // Returns `x + y` as a U256; cannot overflow.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 add_256_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
@@ -21,7 +21,7 @@ internal static class U256AddSub
         return new U256((long)(ulong)sum, (long)(ulong)(sum >> 64), (long)carry, 0);
     }
 
-    // add_256_256x64 returns x + y, trapping on 256-bit overflow.
+    // Returns `x + y`, trapping on 256-bit overflow.
     public static U256 add_256_256x64(long xDw0, long xDw1, long xDw2, long xDw3, long y)
     {
         UInt128 xLo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
@@ -36,7 +36,7 @@ internal static class U256AddSub
         return new U256((long)(ulong)sumLo, (long)(ulong)(sumLo >> 64), (long)(ulong)sumHi, (long)(ulong)(sumHi >> 64));
     }
 
-    // add_256_256x128 returns x + y, trapping on 256-bit overflow.
+    // Returns `x + y`, trapping on 256-bit overflow.
     public static U256 add_256_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
     {
         UInt128 xLo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
@@ -52,7 +52,7 @@ internal static class U256AddSub
         return new U256((long)(ulong)sumLo, (long)(ulong)(sumLo >> 64), (long)(ulong)sumHi, (long)(ulong)(sumHi >> 64));
     }
 
-    // add_256_256x256 returns x + y, trapping on 256-bit overflow.
+    // Returns `x + y`, trapping on 256-bit overflow.
     public static U256 add_256_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
         long yDw0, long yDw1, long yDw2, long yDw3)
@@ -77,7 +77,7 @@ internal static class U256AddSub
         return new U256((long)(ulong)sumLo, (long)(ulong)(sumLo >> 64), (long)(ulong)sumHiWithCarry, (long)(ulong)(sumHiWithCarry >> 64));
     }
 
-    // sub_256_256x256 returns x - y, trapping on underflow.
+    // Returns `x - y`, trapping on underflow.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 sub_256_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
@@ -94,7 +94,8 @@ internal static class U256AddSub
         return d;
     }
 
-    // subAbs_d128swap_128x128 returns |x - y| and whether the operands were swapped (y > x).
+    // Returns `|x - y|` and whether the operands were swapped (y > x).
+    // Branch-free conditional negate; the borrow flag is the swap flag (D14).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static diff128Swap subAbs_d128swap_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
@@ -107,7 +108,8 @@ internal static class U256AddSub
         return new diff128Swap(diff.dw0, diff.dw1, swap);
     }
 
-    // subAbs_d256swap_256x128 returns |x - y| and the swap flag (y > x).
+    // Returns `|x - y|` and whether the operands were swapped (y > x).
+    // Single-pass borrow chain + branch-free conditional negate (D2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static diff256Swap subAbs_d256swap_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
     {
@@ -118,7 +120,8 @@ internal static class U256AddSub
         return absDiff256(diff, borrow);
     }
 
-    // subAbs_d256swap_256x256 returns |x - y| and the swap flag (y > x).
+    // Returns `|x - y|` and whether the operands were swapped (y > x).
+    // Single-pass borrow chain + branch-free conditional negate (D2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static diff256Swap subAbs_d256swap_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,

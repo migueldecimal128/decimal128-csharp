@@ -29,9 +29,10 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx) => d128_multiply_rnd_ctxnull(x, y, ctx.round, ctx);
 
-    // Fast entry: both coefficients fit in 64 bits, exponent sum in range, and
-    // the 64×64 product fits in 112 bits (canonical significand) -> return inline,
-    // no rounding, no flags. Otherwise tail-call the cold body.
+    // Fast entry: both coefficients fit in 64 bits, the exponent sum is in range,
+    // and the 64*64 product fits in 112 bits (a canonical coefficient): returns
+    // directly, no rounding, no flags. Every other case tail-calls the out-of-line
+    // d128_multiply_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
@@ -52,9 +53,10 @@ internal static class D128ArithMul
         return d128_multiply_slow_rnd_ctxnull(x, y, rounding, ctxnull);
     }
 
-    // Cold entry: wide 128×128->256 product (with its own fits-in-112 early-out
-    // before finalize), plus the FNZ and non-finite cases. Also called by
-    // square's fast entry.
+    // Slow entry: the wide 128*128->256 product (with its own fits-in-112
+    // early-out before finalize), plus the zero and non-finite cases. Kept out of
+    // line so the fast entry stays small; square's fast entry also tail-calls
+    // it.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_multiply_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
@@ -98,9 +100,9 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_square_ctx(d128 x, context ctx) => d128_square_rnd_ctxnull(x, ctx.round, ctx);
 
-    // Square: x*x. The fast entry carries an x²-specialized compact guard (single
-    // operand check, sign always non-negative) and tail-calls the shared multiply
-    // cold body for everything else.
+    // Square: x*x. The fast entry carries a square-specialized compact guard (one
+    // operand to check; the sign is always non-negative) and tail-calls the
+    // multiply slow entry for everything else.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_square_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {

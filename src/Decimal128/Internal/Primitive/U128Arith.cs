@@ -72,6 +72,8 @@ internal static class U128Arith
         return new U128(~x);
     }
 
+    // -1/0/+1 unsigned 128-bit compare: high limb first, the low limb to break a
+    // tie.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int cmp_int_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
@@ -86,12 +88,15 @@ internal static class U128Arith
         return (xDw0 | xDw1) == 0;
     }
 
+    // Composes a U128 from its low and high dwords (signed dwords, read as
+    // unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U128 fromLoHi_128_64x64(long dw0, long dw1)
     {
         return new U128(((UInt128)(ulong)dw1 << 64) | (ulong)dw0);
     }
 
+    // Full-width 64*64->128 product (PrimitiveLayer.md Section 4.2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U128 mul_128_64x64(long x, long y)
     {

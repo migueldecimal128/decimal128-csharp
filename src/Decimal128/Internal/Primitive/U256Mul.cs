@@ -9,7 +9,10 @@ namespace Decimal128.Internal;
 
 internal static class U256Mul
 {
-    // mul_256_128x64 returns x * y; fits in 192 bits (dw3 == 0).
+    // Returns `x * y`; the result fits in 192 bits by construction.
+    //
+    // Primitive-interior helper (Section 3.4, D21 test): no core consumes it, so it
+    // has no limb form and is `internal` -- invisible outside the module.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 mul_256_128x64(U128 x, ulong y)
     {
@@ -26,7 +29,7 @@ internal static class U256Mul
         return new U256((long)p0Lo, (long)mid, (long)hi, 0);
     }
 
-    // mul_256_128x128 returns the full-width 128x128->256 product.
+    // Returns the full-width 128*128->256 product.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 mul_256_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
@@ -71,7 +74,7 @@ internal static class U256Mul
         return new U256((long)r0, (long)r1, (long)r2, (long)r3);
     }
 
-    // mul_256_256x64 returns x * y, trapping if the result exceeds 2^256.
+    // Returns `x * y`, trapping if the result exceeds 2^256.
     public static U256 mul_256_256x64(long xDw0, long xDw1, long xDw2, long xDw3, long y)
     {
         ulong a0 = (ulong)xDw0;
@@ -107,7 +110,7 @@ internal static class U256Mul
         return new U256((long)r0, (long)r1, (long)r2, (long)r3);
     }
 
-    // mul_256_256x128 returns x * y, trapping if the result exceeds 2^256.
+    // Returns `x * y`, trapping if the result exceeds 2^256.
     public static U256 mul_256_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
     {
         U256 prodLo = mul_256_128x128(xDw0, xDw1, yDw0, yDw1);
@@ -135,7 +138,7 @@ internal static class U256Mul
         return new U256(prodLo.dw0, prodLo.dw1, (long)sumLo, (long)sumHi);
     }
 
-    // mul_256_256x256 returns x * y, trapping if the result exceeds 2^256.
+    // Returns `x * y`, trapping if the result exceeds 2^256.
     public static U256 mul_256_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
         long yDw0, long yDw1, long yDw2, long yDw3)
@@ -194,6 +197,8 @@ internal static class U256Mul
         return new U256((long)r0, (long)r1, (long)r2, (long)r3);
     }
 
+    // acc += a*b in a 128-bit running column; didOverflow records a carry out of
+    // the column.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void addProduct(ulong a, ulong b, ref ulong colLo, ref ulong colHi, ref bool didOverflow)
     {

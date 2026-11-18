@@ -35,35 +35,51 @@ internal class context
         return new context(Round.ROUND_TIES_TO_EVEN, new flags());
     }
 
+    // Returns a new context with the given rounding direction.
+    // The returned context shares the same `flags` reference as `self`.
     public context withRounding(Round newRounding)
     {
         return new context(newRounding, this.flags);
     }
 
+    // Returns a new context with the given rounding direction and a
+    // fresh, empty `Flags` sink.
     public context withRoundingAndNewFlags(Round newRounding)
     {
         return new context(newRounding, new flags());
     }
 
+    // Whether the given exception flag is currently set.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool isSet(Exception754 exception) => flags.isSet(exception);
 
+    // Convenience predicate for the `overflow` flag.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool isOverflow() => isSet(Exception754.OVERFLOW);
 
+    // Convenience predicate for the `underflow` flag.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool isUnderflow() => isSet(Exception754.UNDERFLOW);
 
+    // Canonical letter rendering of the signaled exceptions (see `Flags`).
     public string exceptionLetters() => flags.exceptionLetters();
 
+    // The raised exception flags as the raw `Int` bit word, bit positions per
+    // `Exception754` (`INVALID_OPERATION=0 ... INEXACT=4`). This is the Int-typed
+    // boundary the wrapper reads to build its public `DecimalFlags` OptionSet
+    // (CrossPlatformArchitecture.md Section 6.4); only the low 5 bits are ever set.
     public int exceptionFlagsInt() => (int)flags.raw();
 
+    // Whether this context's rounding direction is `towardNegative`.
     public static bool isRoundTowardNegative(context? ctx) => ctx != null && ctx.round == Round.ROUND_TOWARD_NEGATIVE;
 
+    // The context-free counterpart of isRoundTowardNegative, used where no context
+    // is threaded: always false (the default rounding is ties-to-even).
     public static bool isRoundTowardNegative_quiet() => false;
 
     // --- Signals & NaN propagation ---
 
+    // Signals inexact and returns d.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 ctxSignalInexact_ctxnull(context ctx, d128 d)
     {
@@ -71,6 +87,7 @@ internal class context
         return d;
     }
 
+    // Signals overflow and inexact, and returns d.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 ctxSignalInexactOverflow_ctxnull(context ctx, d128 d)
     {
@@ -87,6 +104,8 @@ internal class context
         return d;
     }
 
+    // Signals divisionByZero (when ctxnull is non-nil) and returns the infinity of
+    // the given sign.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 ctxSignalDivByZero_ctxnull(context? ctxnull, bool sign)
     {
@@ -97,6 +116,7 @@ internal class context
         return sign ? d128.D128_NEG_INFINITY : d128.D128_POS_INFINITY;
     }
 
+    // Signals invalidOperation (when ctxnull is non-nil) and returns result.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 ctxSignalInvalidOperation_ctxnull(context? ctxnull, InvalidCause cause, d128 result)
     {
@@ -107,6 +127,9 @@ internal class context
         return result;
     }
 
+    // Returns nan quieted and signals invalidOperation (when ctxnull is non-nil).
+    // The operand must be a NaN; callers pass one only when an operand was
+    // signaling.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 ctxSignalSNanOperandFound_ctxnull(context? ctxnull, d128 nan)
     {
@@ -123,6 +146,9 @@ internal class context
         return quietedNaN;
     }
 
+    // Selects and propagates the NaN of a two-operand operation: x's, unless only
+    // y is a NaN or only y is signaling. If either operand is signaling, the
+    // result is quieted and invalidOperation is signaled.
     public static d128 ctxNanOperand2_ctxnull(context? ctxnull, d128 x, d128 y)
     {
         verify("", d128.d128_isNAN(x) || d128.d128_isNAN(y));
@@ -137,6 +163,8 @@ internal class context
         return ctxSignalSNanOperandFound_ctxnull(ctxnull, theNaN);
     }
 
+    // Propagates a single NaN operand: a quiet NaN unchanged; a signaling NaN
+    // quieted, with invalidOperation signaled.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 ctxNanOperand1_ctxnull(context? ctxnull, d128 x)
     {
