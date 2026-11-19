@@ -37,15 +37,30 @@ internal readonly struct U128 : IEquatable<U128>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(U128 other) => Value == other.Value;
+    public bool Equals(U128 other)
+    {
+        return Value == other.Value;
+    }
 
-    public override bool Equals(object? obj) => obj is U128 other && Equals(other);
+    public override bool Equals(object? obj)
+    {
+        return obj is U128 other && Equals(other);
+    }
 
-    public override int GetHashCode() => Value.GetHashCode();
+    public override int GetHashCode()
+    {
+        return Value.GetHashCode();
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator ==(U128 left, U128 right) => left.Value == right.Value;
+    public static bool operator ==(U128 left, U128 right)
+    {
+        return left.Value == right.Value;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool operator !=(U128 left, U128 right) => left.Value != right.Value;
+    public static bool operator !=(U128 left, U128 right)
+    {
+        return left.Value != right.Value;
+    }
 }

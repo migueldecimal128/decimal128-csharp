@@ -53,13 +53,22 @@ internal struct finiteParseResult
 internal static class D128Parse
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static d128ParseResult d128ParseResultSuccess(d128 value) => new d128ParseResult(ParseStatus.PS_SUCCESS, value);
+    private static d128ParseResult d128ParseResultSuccess(d128 value)
+    {
+        return new d128ParseResult(ParseStatus.PS_SUCCESS, value);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static d128ParseResult d128ParseResultFailure(ParseStatus status) => new d128ParseResult(status, d128.D128_QNAN0);
+    private static d128ParseResult d128ParseResultFailure(ParseStatus status)
+    {
+        return new d128ParseResult(status, d128.D128_QNAN0);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static finiteParseResult finiteParseResultFailure(ParseStatus status) => new finiteParseResult(status, false, 0, new U128(0), Residue.EXACT);
+    private static finiteParseResult finiteParseResultFailure(ParseStatus status)
+    {
+        return new finiteParseResult(status, false, 0, new U128(0), Residue.EXACT);
+    }
 
     // --- parse (boundary API) ---
 
@@ -81,11 +90,17 @@ internal static class D128Parse
     // Parse a `D128` using the default decimal128 context (tiesToEven, no flag
     // sink). Returns `nil` on syntactic failure.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static (d128, bool) d128_parse(string s) => d128_parse_ctxnull(s, null);
+    public static (d128, bool) d128_parse(string s)
+    {
+        return d128_parse_ctxnull(s, null);
+    }
 
     // Parse a `D128`, observing flags raised during parsing on `ctx`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static (d128, bool) d128_parse_ctx(string s, context ctx) => d128_parse_ctxnull(s, ctx);
+    public static (d128, bool) d128_parse_ctx(string s, context ctx)
+    {
+        return d128_parse_ctxnull(s, ctx);
+    }
 
     // Parse, or return a quiet NaN on failure ("best effort", never `nil`).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

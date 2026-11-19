@@ -182,15 +182,24 @@ internal static class D128CodecBid
 
     // Decode a D128 from a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_from_bid128(U256 bid) => bid128Decode(bid.dw1, bid.dw0);
+    public static d128 d128_from_bid128(U256 bid)
+    {
+        return bid128Decode(bid.dw1, bid.dw0);
+    }
 
     // Decode a D128 from a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_from_bid128(U128 bid) => bid128Decode(bid.dw1, bid.dw0);
+    public static d128 d128_from_bid128(U128 bid)
+    {
+        return bid128Decode(bid.dw1, bid.dw0);
+    }
 
     // Encode this `D128` into a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 d128_to_bid128(d128 x) => bid128Encode(x);
+    public static U128 d128_to_bid128(d128 x)
+    {
+        return bid128Encode(x);
+    }
 
     // Decodes a `D128` from a 64-bit BID-encoded decimal64 value (IEEE 754-2019
     // Section 3.5.2). Every decimal64 value is a strict subset of decimal128, so this decode

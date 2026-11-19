@@ -35,28 +35,52 @@ internal static class D128MinMax
     public const int maxMagNumOp = maxMask | magMask | numMask;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_minimum(d128 x, d128 y) => minMaxImpl(x, y, minOp);
+    public static d128 d128_minimum(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, minOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_maximum(d128 x, d128 y) => minMaxImpl(x, y, maxOp);
+    public static d128 d128_maximum(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, maxOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_minimumNumber(d128 x, d128 y) => minMaxImpl(x, y, minNumOp);
+    public static d128 d128_minimumNumber(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, minNumOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_maximumNumber(d128 x, d128 y) => minMaxImpl(x, y, maxNumOp);
+    public static d128 d128_maximumNumber(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, maxNumOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_minimumMagnitude(d128 x, d128 y) => minMaxImpl(x, y, minMagOp);
+    public static d128 d128_minimumMagnitude(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, minMagOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_maximumMagnitude(d128 x, d128 y) => minMaxImpl(x, y, maxMagOp);
+    public static d128 d128_maximumMagnitude(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, maxMagOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_minimumMagnitudeNumber(d128 x, d128 y) => minMaxImpl(x, y, minMagNumOp);
+    public static d128 d128_minimumMagnitudeNumber(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, minMagNumOp);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_maximumMagnitudeNumber(d128 x, d128 y) => minMaxImpl(x, y, maxMagNumOp);
+    public static d128 d128_maximumMagnitudeNumber(d128 x, d128 y)
+    {
+        return minMaxImpl(x, y, maxMagNumOp);
+    }
 
     private static d128 minMaxImpl(d128 x, d128 y, int op)
     {

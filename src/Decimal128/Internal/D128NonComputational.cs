@@ -26,7 +26,10 @@ internal static class D128NonComputational
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_copy(d128 x) => x;
+    public static d128 d128_copy(d128 x)
+    {
+        return x;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_copySign(d128 x, d128 signDonor)

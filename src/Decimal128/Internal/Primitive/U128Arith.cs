@@ -104,13 +104,22 @@ internal static class U128Arith
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 shlU128(U128 x, int n) => new U128(x.Value << n);
+    public static U128 shlU128(U128 x, int n)
+    {
+        return new U128(x.Value << n);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 shrU128(U128 x, int n) => new U128(x.Value >> n);
+    public static U128 shrU128(U128 x, int n)
+    {
+        return new U128(x.Value >> n);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 orU128(U128 a, U128 b) => new U128(a.Value | b.Value);
+    public static U128 orU128(U128 a, U128 b)
+    {
+        return new U128(a.Value | b.Value);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static (U128, ulong) sub128Borrow(U128 x, U128 y)

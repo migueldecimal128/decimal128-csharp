@@ -43,13 +43,22 @@ internal static class D128ArithFma
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fma_tte(d128 x, d128 y, d128 a) => d128_fma_rnd_ctxnull(x, y, a, Round.ROUND_TIES_TO_EVEN, null);
+    public static d128 d128_fma_tte(d128 x, d128 y, d128 a)
+    {
+        return d128_fma_rnd_ctxnull(x, y, a, Round.ROUND_TIES_TO_EVEN, null);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fma_rnd(d128 x, d128 y, d128 a, Round rnd) => d128_fma_rnd_ctxnull(x, y, a, rnd, null);
+    public static d128 d128_fma_rnd(d128 x, d128 y, d128 a, Round rnd)
+    {
+        return d128_fma_rnd_ctxnull(x, y, a, rnd, null);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fma_ctx(d128 x, d128 y, d128 a, context ctx) => d128_fma_rnd_ctxnull(x, y, a, ctx.round, ctx);
+    public static d128 d128_fma_ctx(d128 x, d128 y, d128 a, context ctx)
+    {
+        return d128_fma_rnd_ctxnull(x, y, a, ctx.round, ctx);
+    }
 
     private static d128 fmaSlow_rnd_ctxnull(d128 x, d128 y, d128 a, U128 prodHi, U128 prodLo, Round rounding, context? ctxnull)
     {
