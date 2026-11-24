@@ -32,8 +32,13 @@ internal static class D128ArithFma
         U256 prod = mul_256_128x128(x.ubdLo64, d128.d128_hi49(x), y.ubdLo64, d128.d128_hi49(y));
         int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
         bool prodSignFlag = d128.d128_signFlag(x) != d128.d128_signFlag(y);
+        // Fast path: product fits in 128 bits, exponent in range, x, y and a finite.
+        // x and y must be checked too: a special's qExp is an encoding code, and a
+        // zero coefficient makes the product "fit", so the range test alone lets
+        // Inf/NaN times a low-exponent zero through (CairoVectorsWorkOrder.md §3.2).
         if ((prod.dw3 | prod.dw2) == 0 && ushr_64_64(prod.dw1, 48) == 0 &&
-            prodQExp >= -6176 && prodQExp <= 6111 && d128.d128_isFIN(a))
+            prodQExp >= -6176 && prodQExp <= 6111 &&
+            d128.d128_isFIN(x) && d128.d128_isFIN(y) && d128.d128_isFIN(a))
         {
             U128 lo = new U128(prod.lo);
             d128 product = d128.d128Pack(prodSignFlag, prodQExp, lo.dw0, lo.dw1);
