@@ -45,30 +45,26 @@ internal static class D128ArithSub
         return d128_subtract_rnd_ctxnull(x, y, ctx.round, ctx);
     }
 
-    // Fast entry: same exponent and a coefficient sum that fits in 112 bits.
-    // Opposite signs add the magnitudes; same signs subtract them, returning
-    // directly unless the difference is zero. A zero difference, and every other
-    // case, tail-calls the out-of-line d128_subtract_slow_rnd_ctxnull.
+    // Fast entry: same sign and exponent, and both coefficients below 2^64 (an
+    // effective subtraction), returns directly unless the difference is zero. A
+    // zero difference, and every other case, tail-calls the out-of-line
+    // d128_subtract_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_subtract_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
-        long xHi49 = d128.d128_hi49(x);
-        long yHi49 = d128.d128_hi49(y);
-        long hi49Sum = xHi49 + yHi49;
-        if (ushr_64_64(hi49Sum, 48) == 0 && d128.d128_qExp(x) == d128.d128_qExp(y))
+        // Add's one-test guard: same qExp, same sign, no coefficient bits in
+        // either high word.
+        if (((x.ubdHi64 ^ y.ubdHi64) | (x.ubdHi64 << 15)) == 0)
         {
-            if (d128.d128_qExpAndSignBit(x) != d128.d128_qExpAndSignBit(y))
+            // The two-word difference's high dword is all ones exactly when the
+            // low words borrow (|y| > |x|): it is the mask that negates the
+            // difference and flips the sign. A zero difference goes to the slow
+            // entry, since its sign depends on the rounding direction.
+            U128 diff = sub_128_128x128(x.ubdLo64, 0, y.ubdLo64, 0);
+            if (diff.dw0 != 0)
             {
-                // Opposite sign at equal qExp is a magnitude add: add y's coefficient
-                // straight onto x's full UBD word (x's qExp/sign ride along untouched).
-                U128 coeffSum = add_128_128x128(x.ubdLo64, x.ubdHi64, y.ubdLo64, yHi49);
-                return new d128(coeffSum.dw0, coeffSum.dw1);
-            }
-            diff128Swap ds = subAbs_d128swap_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
-            if (!isZero_bool_128(ds.diffDw0, ds.diffDw1))
-            {
-                long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ ((ds.swap) ? 1L : 0L);
-                return d128.d128FromQExpSignBit(resultQExpAndSignBit, ds.diffDw0, ds.diffDw1);
+                long borrowMask = diff.dw1;
+                return new d128((diff.dw0 ^ borrowMask) - borrowMask, x.ubdHi64 ^ (borrowMask & (1L << 49)));
             }
         }
         return d128_subtract_slow_rnd_ctxnull(x, y, rounding, ctxnull);
@@ -80,6 +76,29 @@ internal static class D128ArithSub
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_subtract_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
+        // Aligned operands whose coefficients sum below 2^112, ahead of the cold
+        // ladder. hi49Sum < 2^48 proves both operands finite (non-finite
+        // coefficients are >= 10^34, whose bit 48 is set). Opposite signs add the
+        // magnitudes; same signs subtract them unless the difference is zero.
+        long xHi49 = d128.d128_hi49(x);
+        long yHi49 = d128.d128_hi49(y);
+        long hi49Sum = xHi49 + yHi49;
+        if (ushr_64_64(hi49Sum, 48) == 0 && d128.d128_qExp(x) == d128.d128_qExp(y))
+        {
+            if (d128.d128_qExpAndSignBit(x) != d128.d128_qExpAndSignBit(y))
+            {
+                // Opposite signs: magnitude addition; x's qExp and sign carry through.
+                U128 coeffSum = add_128_128x128(x.ubdLo64, x.ubdHi64, y.ubdLo64, yHi49);
+                return new d128(coeffSum.dw0, coeffSum.dw1);
+            }
+            diff128Swap ds = subAbs_d128swap_128x128(x.ubdLo64, xHi49, y.ubdLo64, yHi49);
+            if (!isZero_bool_128(ds.diffDw0, ds.diffDw1))
+            {
+                long resultQExpAndSignBit = d128.d128_qExpAndSignBit(x) ^ ((ds.swap) ? 1L : 0L);
+                return d128.d128FromQExpSignBit(resultQExpAndSignBit, ds.diffDw0, ds.diffDw1);
+            }
+        }
+        // The NaN, non-finite, zero and general cases.
         if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
         {
             return ctxNanOperand2_ctxnull(ctxnull, x, y);
