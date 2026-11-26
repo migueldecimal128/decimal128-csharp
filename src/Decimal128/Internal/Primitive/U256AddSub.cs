@@ -22,7 +22,7 @@ internal static class U256AddSub
         UInt128 y = U128Arith.fromLoHi_128_64x64(yDw0, yDw1).Value;
         UInt128 sum = x + y;
         ulong carry = (sum < x) ? 1UL : 0UL;
-        return new U256((long)(ulong)sum, (long)(ulong)(sum >> 64), (long)carry, 0);
+        return new U256((long)(ulong)sum, U128.dw1Of(sum), (long)carry, 0);
     }
 
     // Returns `x + y`, trapping on 256-bit overflow.
@@ -37,7 +37,7 @@ internal static class U256AddSub
         {
             impossible("add_256_256x64 overflow");
         }
-        return new U256((long)(ulong)sumLo, (long)(ulong)(sumLo >> 64), (long)(ulong)sumHi, (long)(ulong)(sumHi >> 64));
+        return new U256((long)(ulong)sumLo, U128.dw1Of(sumLo), (long)(ulong)sumHi, U128.dw1Of(sumHi));
     }
 
     // Returns `x + y`, trapping on 256-bit overflow.
@@ -53,7 +53,7 @@ internal static class U256AddSub
         {
             impossible("add_256_256x128 overflow");
         }
-        return new U256((long)(ulong)sumLo, (long)(ulong)(sumLo >> 64), (long)(ulong)sumHi, (long)(ulong)(sumHi >> 64));
+        return new U256((long)(ulong)sumLo, U128.dw1Of(sumLo), (long)(ulong)sumHi, U128.dw1Of(sumHi));
     }
 
     // Returns `x + y`, trapping on 256-bit overflow.
@@ -78,7 +78,7 @@ internal static class U256AddSub
         {
             impossible("add_256_256x256 overflow");
         }
-        return new U256((long)(ulong)sumLo, (long)(ulong)(sumLo >> 64), (long)(ulong)sumHiWithCarry, (long)(ulong)(sumHiWithCarry >> 64));
+        return new U256((long)(ulong)sumLo, U128.dw1Of(sumLo), (long)(ulong)sumHiWithCarry, U128.dw1Of(sumHiWithCarry));
     }
 
     // Returns `x - y`, trapping on underflow.
@@ -154,7 +154,7 @@ internal static class U256AddSub
         bool overflow2 = (xHi - yHi) < borrow;
         ulong finalBorrow = (overflow1 || overflow2) ? 1UL : 0UL;
 
-        return (new U256((long)(ulong)diffLo, (long)(ulong)(diffLo >> 64), (long)(ulong)diffHi, (long)(ulong)(diffHi >> 64)), finalBorrow);
+        return (new U256((long)(ulong)diffLo, U128.dw1Of(diffLo), (long)(ulong)diffHi, U128.dw1Of(diffHi)), finalBorrow);
     }
 
     // absDiff256 packages a 256-bit difference and its borrow into a diff256Swap.

@@ -184,7 +184,7 @@ internal static class PrimitiveTables
     public static long pow10_128_dw1(int p)
     {
         verify("", p <= 38);
-        return (long)(ulong)(POW10[p & POW10_BCE] >> 64);
+        return U128.dw1Of(POW10[p & POW10_BCE]);
     }
 
     // Region B -- 10^(39+i) as its four dwords dw0..dw3, ascending. `i` is the
@@ -200,7 +200,7 @@ internal static class PrimitiveTables
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long pow10_256_dw1(int i)
     {
-        return (long)(ulong)(POW10[(POW10_QUAD_BASE + (i << 1)) & POW10_BCE] >> 64);
+        return U128.dw1Of(POW10[(POW10_QUAD_BASE + (i << 1)) & POW10_BCE]);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -212,7 +212,7 @@ internal static class PrimitiveTables
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long pow10_256_dw3(int i)
     {
-        return (long)(ulong)(POW10[(POW10_QUAD_BASE + (i << 1) + 1) & POW10_BCE] >> 64);
+        return U128.dw1Of(POW10[(POW10_QUAD_BASE + (i << 1) + 1) & POW10_BCE]);
     }
 
     // Region C (D48CsharpWorkOrder.md CS-4; Swift D128_POW10_320_DW, Java POW10_320):

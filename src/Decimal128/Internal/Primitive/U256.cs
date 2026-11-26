@@ -45,13 +45,13 @@ internal readonly struct U256 : IEquatable<U256>, IComparable<U256>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 from_hi_lo(UInt128 hi, UInt128 lo)
     {
-        return new U256((long)(ulong)lo, (long)(ulong)(lo >> 64), (long)(ulong)hi, (long)(ulong)(hi >> 64));
+        return new U256((long)(ulong)lo, U128.dw1Of(lo), (long)(ulong)hi, U128.dw1Of(hi));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static U256 from_lo(UInt128 lo)
     {
-        return new U256((long)(ulong)lo, (long)(ulong)(lo >> 64), 0, 0);
+        return new U256((long)(ulong)lo, U128.dw1Of(lo), 0, 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

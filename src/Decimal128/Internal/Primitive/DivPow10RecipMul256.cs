@@ -187,7 +187,7 @@ internal static class DivPow10RecipMul256
     }
     private static long rmp10_256_dw1(int k)
     {
-        return (long)(ulong)(rmp10_256_m[k << 1] >> 64);
+        return U128.dw1Of(rmp10_256_m[k << 1]);
     }
     private static long rmp10_256_dw2(int k)
     {
@@ -195,7 +195,7 @@ internal static class DivPow10RecipMul256
     }
     private static long rmp10_256_dw3(int k)
     {
-        return (long)(ulong)(rmp10_256_m[(k << 1) | 1] >> 64);
+        return U128.dw1Of(rmp10_256_m[(k << 1) | 1]);
     }
 
     // True iff any of the low `n` bits (0 <= n < 256) of x are set.

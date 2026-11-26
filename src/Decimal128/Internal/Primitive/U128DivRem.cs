@@ -1,6 +1,7 @@
 // The 128-bit divRem family (PrimitiveLayer.md Section 4.2, D15).
 //
-// In C#: native UInt128 division and remainder.
+// In C#: native UInt128 division and remainder; the operands and results cross
+// through U128's reinterpreting view, not UInt128's shift operators.
 
 using System;
 using System.Runtime.CompilerServices;
@@ -30,8 +31,9 @@ internal static class U128DivRem
     {
         UInt128 x = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
         ulong d = (ulong)y;
-        (UInt128 q, UInt128 r) = UInt128.DivRem(x, (UInt128)d);
-        return new quot128Rem64((long)(ulong)q, (long)(ulong)(q >> 64), (long)(ulong)r);
+        (UInt128 q, UInt128 r) = UInt128.DivRem(x, new U128(d, 0).Value);
+        U128 qw = new U128(q);
+        return new quot128Rem64(qw.dw0, qw.dw1, new U128(r).dw0);
     }
 
     // Returns `(x / y, x % y)` for a 192-bit dividend `(xDw2:xDw1:xDw0)` and a 64-bit
@@ -66,8 +68,10 @@ internal static class U128DivRem
     {
         UInt128 x = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
         UInt128 y = U128Arith.fromLoHi_128_64x64(yDw0, yDw1).Value;
-        Verify.demand("division by zero", y != 0);
+        Verify.demand("division by zero", (yDw0 | yDw1) != 0);
         (UInt128 q, UInt128 r) = UInt128.DivRem(x, y);
-        return new quot128Rem128((long)(ulong)q, (long)(ulong)(q >> 64), (long)(ulong)r, (long)(ulong)(r >> 64));
+        U128 qw = new U128(q);
+        U128 rw = new U128(r);
+        return new quot128Rem128(qw.dw0, qw.dw1, rw.dw0, rw.dw1);
     }
 }

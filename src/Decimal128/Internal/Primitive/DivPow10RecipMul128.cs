@@ -76,7 +76,7 @@ internal static class DivPow10RecipMul128
     }
     private static long rmp10_128_dw1(int k)
     {
-        return (long)(ulong)(rmp10_128_m[k] >> 64);
+        return U128.dw1Of(rmp10_128_m[k]);
     }
 
     // Single reciprocal-multiply kernel for x / 10^pow10 (128-bit dividend), pow10
