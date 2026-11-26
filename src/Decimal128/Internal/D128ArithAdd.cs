@@ -82,12 +82,17 @@ internal static class D128ArithAdd
         // One test: (xHi ^ yHi) | xHi << 15 == 0 holds exactly when the high words
         // are equal (same qExp and sign) and hold no coefficient bits, which also
         // excludes the non-finite values (their coefficient bits are set).
-        if (((x.ubdHi64 ^ y.ubdHi64) | (x.ubdHi64 << 15)) == 0)
+        long xHi = x.ubdHi64;
+        if (((xHi ^ y.ubdHi64) | (xHi << 15)) == 0)
         {
             // The sum is below 2^65, so canonical; its carry goes into x's high
-            // word, whose qExp and sign carry through unchanged.
-            U128 coeffSum = add_128_128x128(x.ubdLo64, x.ubdHi64, y.ubdLo64, 0);
-            return new d128(coeffSum.dw0, coeffSum.dw1);
+            // word, whose qExp and sign carry through unchanged. One-word
+            // arithmetic on longs: the low words carry exactly when the sum is
+            // unsigned-below xLo.
+            long xLo = x.ubdLo64;
+            long lo = xLo + y.ubdLo64;
+            long carry = ((ulong)lo < (ulong)xLo) ? 1L : 0L;
+            return new d128(lo, xHi + carry);
         }
         return d128_add_slow_rnd_ctxnull(x, y, rounding, ctxnull);
     }
