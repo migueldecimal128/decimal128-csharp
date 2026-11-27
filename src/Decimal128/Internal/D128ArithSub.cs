@@ -27,10 +27,28 @@ namespace Decimal128.Internal;
 
 internal static class D128ArithSub
 {
+    // The ties-to-even subtract without a context: d128_add_tte with y's sign flipped
+    // (x - y = x + (-y)). One exponent, opposite signs, coefficients of one word: the sum of
+    // the magnitudes and its carry into x's high word, inline in the caller. Everything else
+    // goes to d128_subtract_slow_tte (GoUbdKernelGapWorkOrder.md L4, L5).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_subtract_tte(d128 x, d128 y)
     {
-        return d128_subtract_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+        long xHi = x.ubdHi64;
+        if (((xHi ^ y.ubdHi64 ^ (1L << 49)) | (xHi << 15)) == 0)
+        {
+            ulong lo = (ulong)x.ubdLo64 + (ulong)y.ubdLo64;
+            return new d128((long)lo, xHi + (lo < (ulong)x.ubdLo64 ? 1L : 0L));
+        }
+        return d128_subtract_slow_tte(x, y);
+    }
+
+    // The ties-to-even subtract past its first path, in one frame: add's shared body
+    // addSub_slow_tte with y's sign flipped.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static d128 d128_subtract_slow_tte(d128 x, d128 y)
+    {
+        return D128ArithAdd.addSub_slow_tte(x, y, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -78,7 +96,7 @@ internal static class D128ArithSub
     // resolve, through add's non-finite, zero and finite-nonzero paths with y
     // negated (subtract(x, y) = add(x, negate(y))).
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static d128 d128_subtract_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_subtract_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         // Aligned operands whose coefficients sum below 2^112, ahead of the cold
         // ladder. hi49Sum < 2^48 proves both operands finite (non-finite

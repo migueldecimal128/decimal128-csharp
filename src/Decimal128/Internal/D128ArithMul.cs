@@ -1,6 +1,7 @@
 // IEEE 754 multiply and square. `d128_multiply_rnd_ctxnull` is the general body; the
-// `_tte` (bare), `_rnd`, and `_ctx` forms are thin specializations of it (rounding/ctx
-// folded in). Fast/slow split (as in add): the fast entry carries the cheap 64x64
+// `_rnd` and `_ctx` forms are thin specializations of it (rounding/ctx folded in). The
+// bare `_tte` multiply has its own compact entry and one-frame wide path
+// (d128_multiply_slow_tte); `d128_square_tte` is the general body at ties to even. Fast/slow split (as in add): the fast entry carries the cheap 64x64
 // compact-product guard inline and tail-calls the slow entry
 // `d128_multiply_slow_rnd_ctxnull` for every other case. The slow entry does the full
 // 128x128->256 product (with its own fits-in-112 early-out before finalize), plus the
@@ -20,15 +21,142 @@ using static Decimal128.Internal.Finalize;
 using static Decimal128.Internal.RoundOps;
 using static Decimal128.Internal.D128NextUpDown;
 using static Decimal128.Internal.context;
+using static Decimal128.Internal.FinalizeTte;
+using static Decimal128.Internal.PrimitiveTables;
 
 namespace Decimal128.Internal;
 
 internal static class D128ArithMul
 {
+    // The ties-to-even multiply without a context. The compact product (both coefficients
+    // one word, the 64x64 product below 2^112, the exponent sum in [-4096, 4095]) is three
+    // tests folded into one, without a branch, with the sign XORed in place; everything
+    // else goes to d128_multiply_slow_tte. Go writes both into one frame; C# keeps the
+    // compact product inline in the caller, as its other fast entries do
+    // (GoUbdKernelGapWorkOrder.md L1, C's measurement).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static d128 d128_multiply_tte(d128 x, d128 y)
     {
-        return d128_multiply_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+        ulong ph = Math.BigMul((ulong)x.ubdLo64, (ulong)y.ubdLo64, out ulong pl);
+        int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
+        if (((((ulong)(x.ubdHi64 | y.ubdHi64)) << 15) | (ph >> 48) | ((ulong)(long)(prodQExp + 4096) >> 13)) == 0)
+        {
+            // The sign is the XOR of the operands' sign bits (bit 49), taken in place.
+            return new d128((long)pl, ((long)prodQExp << 50) | ((x.ubdHi64 ^ y.ubdHi64) & (1L << 49)) | (long)ph);
+        }
+        return d128_multiply_slow_tte(x, y);
+    }
+
+    // d128_multiply_slow_tte is the ties-to-even multiply without a context past the
+    // compact product (d128_multiply_tte), in one frame: the 128x128 product and its
+    // rounding. The general rounding (finalize_256_ctxnull: a digit count, a reciprocal
+    // division that classifies the discarded digits as a residue, then roundAndPack)
+    // serves every rounding mode and the context flags; ties to even without a context
+    // needs neither. Half of the divisor is added first, so the rounded quotient is the
+    // truncated one, and a tie is exactly a zero remainder, whose quotient is made even.
+    // Anything that is not a plain finite result in range (a special operand, an exponent
+    // that overflows or reaches the subnormal range) goes to
+    // d128_multiply_slow_rnd_ctxnull, which gives the same value there and handles those.
+    // GoUbdKernelGapWorkOrder.md L1.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static d128 d128_multiply_slow_tte(d128 x, d128 y)
+    {
+        if (!d128.bothFinite(x, y))
+        {
+            return d128_multiply_slow_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+        }
+        long signBit = (x.ubdHi64 ^ y.ubdHi64) & (1L << 49); // the product's sign, at bit 49
+        int qExp = d128.d128_qExp(x) + d128.d128_qExp(y);    // the product's exponent
+
+        // The product, four words.
+        ulong x0 = (ulong)x.ubdLo64, x1 = (ulong)d128.d128_hi49(x);
+        ulong y0 = (ulong)y.ubdLo64, y1 = (ulong)d128.d128_hi49(y);
+        ulong g00 = mul64(x0, y0, out ulong p0);
+        ulong g01 = mul64(x0, y1, out ulong f01);
+        ulong g10 = mul64(x1, y0, out ulong f10);
+        ulong g11 = mul64(x1, y1, out ulong f11);
+        ulong p1 = add64(g00, f01, 0, out ulong k1);
+        p1 = add64(p1, f10, 0, out ulong k2);
+        ulong p2 = add64(g01, g10, k1, out k1);
+        p2 = add64(p2, f11, k2, out k2);
+        ulong p3 = g11 + k1 + k2;
+
+        // The digits of p, by the bit length and a borrow compare.
+        int j = digitLen_u256(p0, p1, p2, p3) - 34;
+        if (j <= 0)
+        {
+            // Fewer than 35 digits: exact.
+            if (qExp < -6176 || qExp > 6111)
+            {
+                return d128_multiply_slow_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+            }
+            return new d128((long)p0, ((long)qExp << 50) | signBit | (long)p1);
+        }
+        if (qExp + j < -6176)
+        {
+            // The subnormal range removes more digits than the precision does.
+            return d128_multiply_slow_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+        }
+
+        // Biased by half of d = 10^j.
+        ulong d0 = p10lo(j), d1 = p10hi(j);
+        p0 = add64(p0, (d0 >> 1) | (d1 << 63), 0, out ulong c);
+        p1 = add64(p1, d1 >> 1, c, out c);
+        p2 = add64(p2, 0, c, out c);
+        p3 += c;
+
+        // a = floor(p / 2^s), below 2^127.
+        int s = RECIP10_128_S[j & 63];
+        ulong w0 = (s >= 64) ? p1 : p0;
+        ulong w1 = (s >= 64) ? p2 : p1;
+        ulong w2 = (s >= 64) ? p3 : p2;
+        int sh = s & 63;
+        ulong a0 = (w0 >> sh) | shl64(w1, 64 - sh);
+        ulong a1 = (w1 >> sh) | shl64(w2, 64 - sh);
+
+        // qe = floor(a * m / 2^128).
+        ulong m0 = RECIP10_128_M[(j << 1) & 127];
+        ulong m1 = RECIP10_128_M[((j << 1) | 1) & 127];
+        ulong h00 = mul64(a0, m0, out _);
+        ulong h01 = mul64(a0, m1, out ulong l01);
+        ulong h10 = mul64(a1, m0, out ulong l10);
+        ulong h11 = mul64(a1, m1, out ulong l11);
+        ulong mid = add64(h00, l01, 0, out ulong c1);
+        add64(mid, l10, 0, out ulong c2);
+        ulong q0 = add64(h01, h10, c1, out c1);
+        q0 = add64(q0, l11, c2, out c2);
+        ulong q1 = h11 + c1 + c2;
+
+        // r = p - qe * d, exact in 128 bits; one correction when r >= d.
+        ulong rh = mul64(q0, d0, out ulong rl);
+        rh += q0 * d1 + q1 * d0;
+        rl = sub64(p0, rl, 0, out c);
+        rh = sub64(p1, rh, c, out _);
+        sub64(rl, d0, 0, out ulong lt);
+        sub64(rh, d1, lt, out lt);
+        ulong ge = lt ^ 1; // 1 when r >= d
+        q0 = add64(q0, ge, 0, out c);
+        q1 += c;
+        rl = sub64(rl, d0 & (0 - ge), 0, out c);
+        rh = sub64(rh, d1 & (0 - ge), c, out _);
+        if ((rl | rh) == 0)
+        {
+            q0 &= ~1UL; // a tie: the even neighbour
+        }
+
+        int exp = qExp + j;
+        if (q0 == p10lo(34) && q1 == p10hi(34))
+        {
+            // Rounded up to 10^34: one digit too many.
+            q0 = p10lo(33);
+            q1 = p10hi(33);
+            exp = exp + 1;
+        }
+        if (exp > 6111)
+        {
+            return d128_multiply_slow_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
+        }
+        return new d128((long)q0, ((long)exp << 50) | signBit | (long)q1);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
