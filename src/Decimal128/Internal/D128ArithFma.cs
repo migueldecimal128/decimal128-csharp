@@ -23,6 +23,7 @@ using static Decimal128.Internal.D128ArithAdd;
 using static Decimal128.Internal.D128ArithSub;
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.FinalizeTte;
+using static Decimal128.Internal.Round05Up;
 
 namespace Decimal128.Internal;
 
@@ -32,6 +33,13 @@ internal static class D128ArithFma
     // and `_ctx` forms are thin specializations.
     public static d128 d128_fma_rnd_ctxnull(d128 x, d128 y, d128 a, Round rounding, context? ctxnull)
     {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = d128_fma_rnd_ctxnull(x, y, a, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
         U256 prod = mul_256_128x128(x.ubdLo64, d128.d128_hi49(x), y.ubdLo64, d128.d128_hi49(y));
         int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
         bool prodSignFlag = d128.d128_signFlag(x) != d128.d128_signFlag(y);

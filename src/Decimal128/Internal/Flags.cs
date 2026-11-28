@@ -43,6 +43,12 @@ internal class flags
         bits = 0;
     }
 
+    // Adds every flag in other to this sink.
+    public void merge(flags other)
+    {
+        bits |= other.bits;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool isSet(Exception754 exception)
     {

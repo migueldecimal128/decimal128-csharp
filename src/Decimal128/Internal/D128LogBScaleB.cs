@@ -16,6 +16,7 @@ using static Decimal128.Internal.context;
 using static Decimal128.Internal.CalcBitLenDigitLen;
 using static Decimal128.Internal.MulPow10;
 using static Decimal128.Internal.DivPow10;
+using static Decimal128.Internal.Round05Up;
 
 namespace Decimal128.Internal;
 
@@ -64,6 +65,14 @@ internal static class D128LogBScaleB
             if (ctxnull != null)
             {
                 rounding = ctxnull.round;
+            }
+            if (rounding == Round.ROUND_05_UP)
+            {
+                // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+                context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+                d128 t = finalize_128_ctxnull(d128.d128_signFlag(x), qNew, d128.d128_u128(x), Residue.EXACT,
+                    Round.ROUND_TOWARD_ZERO, tz);
+                return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
             }
             return finalize_128_ctxnull(d128.d128_signFlag(x), qNew, d128.d128_u128(x), Residue.EXACT, rounding, ctxnull);
         }
@@ -153,6 +162,13 @@ internal static class D128LogBScaleB
     // x's sign (IEEE 754-2019 Section 5.3.2). The general body.
     public static d128 d128_quantize_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = d128_quantize_rnd_ctxnull(x, y, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
         if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
         {
             return ctxNanOperand2_ctxnull(ctxnull, x, y);

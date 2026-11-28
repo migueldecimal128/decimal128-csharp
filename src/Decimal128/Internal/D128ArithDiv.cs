@@ -26,6 +26,7 @@ using static Decimal128.Internal.PrimitiveTables;
 using static Decimal128.Internal.ResidueClassify;
 using static Decimal128.Internal.FinalizeTte;
 using static Decimal128.Internal.ReciprocalDivMg;
+using static Decimal128.Internal.Round05Up;
 
 namespace Decimal128.Internal;
 
@@ -471,6 +472,13 @@ internal static class D128ArithDiv
 
     public static d128 d128_divide_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = d128_divide_rnd_ctxnull(x, y, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
         bool resultSign = d128.d128_signFlag(x) != d128.d128_signFlag(y);
         if (d128.bothFinite(x, y))
         {

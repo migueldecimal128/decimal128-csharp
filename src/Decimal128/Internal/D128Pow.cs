@@ -14,6 +14,7 @@ using static Decimal128.Internal.context;
 using static Decimal128.Internal.D128ArithCompare;
 using static Decimal128.Internal.D128ToIntegral;
 using static Decimal128.Internal.D128Pown;
+using static Decimal128.Internal.Round05Up;
 
 namespace Decimal128.Internal;
 
@@ -47,6 +48,13 @@ internal static class D128Pow
     // (CrossPlatformArchitecture.md, "Transcendental accuracy").
     public static d128 d128_pow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = d128_pow_rnd_ctxnull(x, y, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
         // Integer exponent -> pown (covers y = 0, every integer power, and
         // zero/inf/nan bases with integer y).
         if (d128_isExactIntegral(y))

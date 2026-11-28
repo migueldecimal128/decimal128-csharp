@@ -8,6 +8,7 @@
 using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.D128ExpD48;
+using static Decimal128.Internal.Round05Up;
 
 namespace Decimal128.Internal;
 
@@ -35,6 +36,13 @@ internal static class D128Exp
     // "Transcendental accuracy").
     public static d128 d128_exp_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = d128_exp_rnd_ctxnull(x, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
         return expDispatch(x, false, rounding, ctxnull);
     }
 
@@ -54,6 +62,13 @@ internal static class D128Exp
     }
     public static d128 d128_exp10_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = d128_exp10_rnd_ctxnull(x, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
         return expDispatch(x, true, rounding, ctxnull);
     }
 
