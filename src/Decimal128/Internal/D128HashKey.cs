@@ -1,7 +1,7 @@
 // hashKey, a non-computational operation: the canonical hash key of a value
 // (WrapperLayer.md Section 4.2). Two values have equal keys exactly when they
-// compare equal under IEEE ==, or are both NaN. The wrapper hashes the key,
-// never the stored words.
+// compare equal under IEEE ==, or are both NaN. A hash is built over the key,
+// never over the stored words.
 
 using System.Numerics;
 using static Decimal128.Internal.Verify;
@@ -86,7 +86,8 @@ internal static class D128HashKey
         if (cDw1 == 0)
         {
             ulong c = (ulong)cDw0;
-            if (BitOperations.RotateRight(unchecked(c * INV5_64), 1) > MAX_QUOT10_64)
+            ulong q = unchecked(c * INV5_64);
+            if (((q >> 1) | (q << 63)) > MAX_QUOT10_64)
             {
                 return new hashKey(cDw0, 0, exp, tag);
             }
