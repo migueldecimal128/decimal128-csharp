@@ -73,18 +73,26 @@ internal static class D128ArithAdd
         return d128_add_slow_tte(x, y);
     }
 
-    // The ties-to-even add past its first path, in one frame: the shared body
-    // addSub_slow_tte.
+    // The ties-to-even add past its first path: the word paths of the shared body
+    // addSub_slow_tte, in a frameless leaf. Everything else goes on to d128_add_rest_tte.
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static d128 d128_add_slow_tte(d128 x, d128 y)
     {
         return addSub_slow_tte(x, y, false);
     }
 
+    // The ties-to-even add past its word paths, in one frame: the shared body
+    // addSub_rest_tte.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static d128 d128_add_rest_tte(d128 x, d128 y)
+    {
+        return addSub_rest_tte(x, y, false);
+    }
+
     // The ties-to-even add and subtract without a context past their inline first path
-    // (GoUbdKernelGapWorkOrder.md L4, L5): one body, inlined into d128_add_slow_tte and
-    // d128_subtract_slow_tte. Go writes the body twice (its inliner stops at cost 80); C#
-    // shares it. isSub flips y's sign (x - y = x + (-y)) and picks the subtract slow entry;
+    // (GoUbdKernelGapWorkOrder.md L4, L5): the word paths, inlined into d128_add_slow_tte
+    // and d128_subtract_slow_tte. Go writes the body twice (its inliner stops at cost 80);
+    // C# shares it. isSub flips y's sign (x - y = x + (-y)) and picks the subtract entries;
     // both callers pass a constant.
     //
     // The word paths take two finite operands with one-word coefficients (their high words
@@ -94,12 +102,12 @@ internal static class D128ArithAdd
     // subtracted: no magnitude comparison and no digit count. The result is at the smaller
     // exponent, the preferred one, so it is exact; one that needs 35 digits or more (it
     // would round) goes on. An exact cancellation is +0, as rounding ties to even gives.
-    // Then coefficients of up to two words at one exponent: the two-word sum, or the
-    // two-word difference chosen by selects, which cannot reach 10^34. Then those whose
-    // exponents are close enough that the scaled operand still has at most 34 digits: the
-    // same arithmetic in two words, also exact. Then the rounding case (L5). Everything else goes to the general slow entry, which
-    // gets y itself: a NaN y never reaches the paths here (its high word holds coefficient
-    // bits), so subtract's flip never changes which NaN is returned.
+    //
+    // Everything else is one tail call to d128_add_rest_tte or d128_subtract_rest_tte, a
+    // frame of its own: the word paths need no callee-saved registers, so the slow entries
+    // stay frameless leaves and do not pay the general body's register saves
+    // (DecimalAnnexComparisonWorkOrder.md §3.2). On same-exponent data the word paths are
+    // most of the slow-path traffic.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static d128 addSub_slow_tte(d128 x, d128 y, bool isSub)
     {
@@ -173,6 +181,27 @@ internal static class D128ArithAdd
                 }
             }
         }
+        return isSub ? D128ArithSub.d128_subtract_rest_tte(x, y) : d128_add_rest_tte(x, y);
+    }
+
+    // The ties-to-even add and subtract past the word paths of addSub_slow_tte: one body,
+    // inlined into d128_add_rest_tte and d128_subtract_rest_tte. isSub flips y's sign, as
+    // there. First coefficients of up to two words at one exponent: the two-word sum, or the
+    // two-word difference chosen by selects, which cannot reach 10^34. Then those whose
+    // exponents are close enough that the scaled operand still has at most 34 digits: the
+    // same arithmetic in two words, also exact. Then the rounding case (L5). Everything else
+    // goes to the general slow entry, which gets y itself: a NaN y never reaches the paths
+    // here (its high word holds coefficient bits), so subtract's flip never changes which
+    // NaN is returned.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static d128 addSub_rest_tte(d128 x, d128 y, bool isSub)
+    {
+        const long SIGN = 1L << 49;
+        const ulong HI49 = (1UL << 49) - 1;
+        const long EXP_MASK = ~((1L << 50) - 1); // the qExp field of a high word
+        long xh = x.ubdHi64;
+        long yh = isSub ? (y.ubdHi64 ^ SIGN) : y.ubdHi64;
+        ulong xl = (ulong)x.ubdLo64, yl = (ulong)y.ubdLo64;
         if (d128.bothFinite(x, y))
         {
             // Coefficients of up to two words, exponents close enough that the one with the
