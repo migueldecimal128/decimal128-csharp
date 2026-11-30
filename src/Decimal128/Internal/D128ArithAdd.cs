@@ -112,7 +112,6 @@ internal static class D128ArithAdd
     internal static d128 addSub_slow_tte(d128 x, d128 y, bool isSub)
     {
         const long SIGN = 1L << 49;
-        const ulong HI49 = (1UL << 49) - 1;
         const long EXP_MASK = ~((1L << 50) - 1); // the qExp field of a high word
         long xh = x.ubdHi64;
         long yh = isSub ? (y.ubdHi64 ^ SIGN) : y.ubdHi64;
