@@ -1049,7 +1049,7 @@ public class WrapperRosettaTests
     private static (Outcome, string) checkFormat(RosettaCase c, string? format)
     {
         if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
-        string got = decode(c.Operands[0]).ToString(format);
+        string got = formatAndTryFormat(decode(c.Operands[0]), format);
         if (got == c.Result && c.ExpectedFlags == "")
         {
             return (Outcome.Pass, "");
@@ -1057,11 +1057,35 @@ public class WrapperRosettaTests
         return (Outcome.Fail, $"got {got} want {c.Result}");
     }
 
+    // ToString(format), cross-checked against both TryFormat overloads
+    // (FormatIntoWorkOrder.md section 2.3): into a 64-element destination, into one of
+    // exactly the text's length (the stack-scratch-and-copy branch), and into one an
+    // element short, which must report false. A mismatch returns the string prefixed with
+    // "INTO-MISMATCH:", which fails the case.
+    private static string formatAndTryFormat(Decimal128 v, string? format)
+    {
+        string s = v.ToString(format);
+        int len = s.Length;
+        Span<byte> bytes = stackalloc byte[64];
+        Span<char> chars = stackalloc char[64];
+        bool ok = v.TryFormat(bytes, out int nb, format, null)
+            && System.Text.Encoding.ASCII.GetString(bytes.Slice(0, nb)) == s
+            && v.TryFormat(chars, out int nc, format, null)
+            && chars.Slice(0, nc).SequenceEqual(s.AsSpan())
+            && v.TryFormat(bytes.Slice(0, len), out nb, format, null)
+            && System.Text.Encoding.ASCII.GetString(bytes.Slice(0, nb)) == s
+            && v.TryFormat(chars.Slice(0, len), out nc, format, null)
+            && chars.Slice(0, nc).SequenceEqual(s.AsSpan())
+            && !v.TryFormat(bytes.Slice(0, len - 1), out nb, format, null) && nb == 0
+            && !v.TryFormat(chars.Slice(0, len - 1), out nc, format, null) && nc == 0;
+        return ok ? s : "INTO-MISMATCH:" + s;
+    }
+
     private static (Outcome, string) checkDectestFormat(RosettaCase c, string? format)
     {
         if (c.Operands.Count != 1) return (Outcome.Unsupported, "bad operand count");
         if (!tryCtx(c, out var ctx, out _)) return (Outcome.Unsupported, "unsupported rounding");
-        string got = ctx.ParseOrNaN(c.Operands[0]).ToString(format);
+        string got = formatAndTryFormat(ctx.ParseOrNaN(c.Operands[0]), format);
         if (got == c.Result && flagsMatch(c, ctx))
         {
             return (Outcome.Pass, "");
