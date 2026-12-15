@@ -1,73 +1,59 @@
 // SPDX-License-Identifier: MIT
 // A small multiple-precision binary floating-point arithmetic, and the correctly
 // rounded evaluation built on it: a port of decimal128-c's MultiPrecisionElementary.c,
-// itself a port of Go's math/decimal (internal/decimal mp.go and elementary.go), so that
-// exp, log, log10, rootn, pow, pown and compound give Go's results bit for bit. exp10,
-// ln(1 + x), log2(1 + x), log10(1 + x), e^x - 1 and 10^x - 1, which Go does not have, use
-// the same evaluation.
+// itself a port of Go's math/decimal (internal/decimal mp.go and elementary.go), so
+// that exp, log, log10, rootn, pow, pown and compound give Go's results bit for bit.
+// exp10, ln(1 + x), log2(1 + x), log10(1 + x), e^x - 1 and 10^x - 1, which Go does not
+// have, use the same evaluation.
 //
 // Every operation takes its precision n, in 64-bit words, and truncates its result
 // toward zero to n words. An evaluation computes its value at 3 words, takes 37 digits
 // (the format's 34 and 3 more), and redoes it at twice the precision if an error of the
 // evaluation could change those digits (Ziv's strategy).
 //
-// Function by function it follows the C, so that its results are the C's; each
-// function's comment gives the Go name it ports. In C#:
-//   - the word arithmetic is unsafe code over ulong pointers, as the C's is over
-//     uint64_t pointers: Go's slices are a pointer and a length (MultiWordFloat), and the
-//     constant tables are in native memory (ElementaryTables). Values the C returns
-//     through pointers come back through out and ref parameters;
-//   - the words of an evaluation come from a store (WordArena): a 128-word store on the
-//     stack first, which every pass in the test inputs fits, and the full 4096-word store
-//     of the C, a pinned array allocated then, only for a pass that does not fit in it
-//     (see evaluateWithRisingPrecision). The class skips the zeroing of its stack
-//     memory (SkipLocalsInit), as the C leaves it uninitialized;
-//   - Go's bits.Mul64 is Math.BigMul (FinalizeTte.mul64), and bits.Add64 / bits.Sub64 are
-//     FinalizeTte's add64 / sub64;
-//   - C#'s shifts take the count mod 64, so a shift the C guards (shiftRightOrZero) stays
-//     guarded, and every other shift is by less than 64 as in the C.
+// Function by function it follows the C (and decimal128-rust 2637f74, which ports the
+// same with the same store), so that its results are the C's; each function's comment
+// gives the Go name it ports.
+//
+// In C#: the library uses no unsafe code, so there are no pointers. The words of an
+// evaluation are one store (WordArena), and a MultiWordFloat (Go's mpf, a slice in Go, a
+// pointer and a length in C) names its words by their index in the store. The constant
+// tables (ElementaryTables.cs), which the C passes as operands in place, are copied into
+// the store when an operand needs them; small temporary buffers are stackalloc'd spans.
+// An evaluation starts in a 128-word store on the stack, which every pass in the test
+// inputs fits; a request beyond it moves the store's words into a 4096-word heap store
+// allocated then, without zeroing (a spill), and the pass goes on there, so that no word
+// is ever handed out twice. Because a spill replaces the store, a function reads
+// a.words into a local only after its last request for words. Shifts by an amount the C
+// guarantees to be below 64 are plain shifts; Go's shift by 64, which gives 0 (C#, like
+// the hardware, would take the count modulo 64), is shiftRightOrZero.
 
-using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using static Decimal128.Internal.Finalize;
 using static Decimal128.Internal.FinalizeTte;
 using static Decimal128.Internal.ElementaryTables;
 
 namespace Decimal128.Internal;
 
-/// An unsigned 128-bit integer (Go's bid.Uint128).
-internal struct UnsignedInt128
+/// <summary>The kind of an UnpackedDecimal.</summary>
+internal enum UnpackedKind
 {
-    public ulong lo;
-    public ulong hi;
-
-    public UnsignedInt128(ulong hi, ulong lo)
-    {
-        this.lo = lo;
-        this.hi = hi;
-    }
+    Finite,
+    Infinity,
+    NaN,
 }
 
-/// The kinds of an UnpackedDecimal, as Go's bid.Kind.
-internal enum UnpackedKind : int
-{
-    UNPACKED_FINITE = 0,
-    UNPACKED_INFINITY = 1,
-    UNPACKED_NAN = 2
-}
-
-/// An unpacked decimal (Go's dec): a finite one is (-1)^negative * coefficient *
-/// 10^exponent.
+/// <summary>An unpacked decimal (Go's dec): a finite one is (-1)^negative * coefficient *
+/// 10^exponent.</summary>
 internal struct UnpackedDecimal
 {
     public UnpackedKind kind;
     public bool negative;
-    public UnsignedInt128 coefficient;
-    public int exponent;
+    public UInt128 coefficient;
+    public long exponent;
 
-    public UnpackedDecimal(UnpackedKind kind, bool negative, UnsignedInt128 coefficient, int exponent)
+    public UnpackedDecimal(UnpackedKind kind, bool negative, UInt128 coefficient, long exponent)
     {
         this.kind = kind;
         this.negative = negative;
@@ -76,8 +62,9 @@ internal struct UnpackedDecimal
     }
 }
 
-/// A value to be rounded (Go's result): for a finite one, (-1)^negative * (coefficient +
-/// f) * 10^exponent, with f zero unless sticky is set, and then strictly between 0 and 1.
+/// <summary>A value to be rounded (Go's result): for a finite one, (-1)^negative *
+/// (coefficient + f) * 10^exponent, with f zero unless sticky is set, and then strictly
+/// between 0 and 1.</summary>
 internal struct UnroundedResult
 {
     public UnpackedDecimal value;
@@ -90,195 +77,101 @@ internal struct UnroundedResult
     }
 }
 
-[SkipLocalsInit]
-internal static unsafe class MultiPrecisionElementary
+internal static class MultiPrecisionElementary
 {
     // MARK: - Words
 
-    /// shiftRightOrZero is Go's shr.
+    /// <summary>shiftRightOrZero is x >> s, 0 for s = 64 (Go's shr).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong shiftRightOrZero(ulong x, int s)
     {
         return (s >= 64) ? 0UL : x >> s;
     }
 
-    /// leadingZeros64 is Go's lz64.
+    /// <summary>leadingZeros64 is Go's lz64.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int leadingZeros64(ulong x)
     {
         return BitOperations.LeadingZeroCount(x);
     }
 
-    /// bitLength64 is Go's len64.
+    /// <summary>bitLength64 is Go's len64.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int bitLength64(ulong x)
     {
         return 64 - BitOperations.LeadingZeroCount(x);
     }
 
-    /// pow10_64 returns 10^k, for k in [0, 19].
+    /// <summary>|v| as an unsigned word; long.MinValue gives 2^63.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong pow10_64(int k)
+    private static ulong unsignedAbs(long v)
     {
-        return p10lo(k);
+        return (v < 0) ? 0UL - (ulong)v : (ulong)v;
     }
 
-    /// divide128By64 is Go's bits.Div64, for hi < d: the quotient of hi*2^64 + lo by d and
-    /// its remainder (the C's udiv128; Hacker's Delight's divlu, on 32-bit halves).
+    /// <summary>divide128By64 is Go's bits.Div64, for hi &lt; d: the quotient of hi*2^64 +
+    /// lo by d, and the remainder. Go's software division (Hacker's Delight divlu): .NET has
+    /// no 128-by-64 division, and UInt128's is a long loop.</summary>
     internal static ulong divide128By64(ulong hi, ulong lo, ulong d, out ulong rem)
     {
-        const ulong b = 1UL << 32;
+        if (hi == 0)
+        {
+            rem = lo % d;
+            return lo / d;
+        }
+        const ulong two32 = 1UL << 32;
+        const ulong mask32 = two32 - 1;
         int s = BitOperations.LeadingZeroCount(d);
-        ulong v = d << s;
-        ulong vn1 = v >> 32;
-        ulong vn0 = v & 0xffffffffUL;
-        ulong un32 = (s == 0) ? hi : ((hi << s) | (lo >> (64 - s)));
+        d <<= s;
+        ulong dHi = d >> 32;
+        ulong dLo = d & mask32;
+        ulong un32 = (s == 0) ? hi : (hi << s) | (lo >> (64 - s));
         ulong un10 = lo << s;
         ulong un1 = un10 >> 32;
-        ulong un0 = un10 & 0xffffffffUL;
-        ulong q1 = un32 / vn1;
-        ulong rhat = un32 - q1 * vn1;
-        while (q1 >= b || q1 * vn0 > ((rhat << 32) | un1))
+        ulong un0 = un10 & mask32;
+        ulong q1 = un32 / dHi;
+        ulong rhat = un32 - q1 * dHi;
+        while (q1 >= two32 || q1 * dLo > two32 * rhat + un1)
         {
-            q1 -= 1;
-            rhat += vn1;
-            if (rhat >= b)
+            q1--;
+            rhat += dHi;
+            if (rhat >= two32)
             {
                 break;
             }
         }
-        ulong un21 = (un32 << 32) + un1 - q1 * v;
-        ulong q0 = un21 / vn1;
-        rhat = un21 - q0 * vn1;
-        while (q0 >= b || q0 * vn0 > ((rhat << 32) | un0))
+        ulong un21 = un32 * two32 + un1 - q1 * d;
+        ulong q0 = un21 / dHi;
+        rhat = un21 - q0 * dHi;
+        while (q0 >= two32 || q0 * dLo > two32 * rhat + un0)
         {
-            q0 -= 1;
-            rhat += vn1;
-            if (rhat >= b)
+            q0--;
+            rhat += dHi;
+            if (rhat >= two32)
             {
                 break;
             }
         }
-        rem = ((un21 << 32) + un0 - q0 * v) >> s;
-        return (q1 << 32) + q0;
-    }
-
-    /// minInt is Go's built-in min or max.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int minInt(int a, int b)
-    {
-        return (a < b) ? a : b;
-    }
-
-    /// maxInt is Go's built-in min or max.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int maxInt(int a, int b)
-    {
-        return (a > b) ? a : b;
-    }
-
-    /// minInt64 is Go's built-in min or max.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static long minInt64(long a, long b)
-    {
-        return (a < b) ? a : b;
-    }
-
-    /// maxInt64 is Go's built-in min or max.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static long maxInt64(long a, long b)
-    {
-        return (a > b) ? a : b;
-    }
-
-    /// copyWords copies k words from s to d, ascending, so d may overlap s from below (the
-    /// C's memmove and memcpy). Up to six words are stored one by one: a library copy costs
-    /// more than the copy at the sizes these evaluations use (3 to 6 words at the first
-    /// precision).
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void copyWords(ulong* d, ulong* s, int k)
-    {
-        if (k > 6)
-        {
-            Buffer.MemoryCopy(s, d, (long)k * sizeof(ulong), (long)k * sizeof(ulong));
-            return;
-        }
-        if (k > 0)
-        {
-            d[0] = s[0];
-        }
-        if (k > 1)
-        {
-            d[1] = s[1];
-        }
-        if (k > 2)
-        {
-            d[2] = s[2];
-        }
-        if (k > 3)
-        {
-            d[3] = s[3];
-        }
-        if (k > 4)
-        {
-            d[4] = s[4];
-        }
-        if (k > 5)
-        {
-            d[5] = s[5];
-        }
-    }
-
-    /// zeroWords sets k words of d to 0 (the C's memset), storing up to six one by one, as
-    /// copyWords does.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void zeroWords(ulong* d, int k)
-    {
-        if (k > 6)
-        {
-            new Span<ulong>(d, k).Clear();
-            return;
-        }
-        if (k > 0)
-        {
-            d[0] = 0;
-        }
-        if (k > 1)
-        {
-            d[1] = 0;
-        }
-        if (k > 2)
-        {
-            d[2] = 0;
-        }
-        if (k > 3)
-        {
-            d[3] = 0;
-        }
-        if (k > 4)
-        {
-            d[4] = 0;
-        }
-        if (k > 5)
-        {
-            d[5] = 0;
-        }
+        rem = (un21 * two32 + un0 - q0 * d) >> s;
+        return q1 * two32 + q0;
     }
 
     // MARK: - Multi-word floats (Go's mpf) and the arena
 
-    /// A MultiWordFloat (Go's mpf) is the number (-1)^negative * words * 2^binaryExponent,
-    /// where words is the integer whose wordCount words, least significant first, are at
-    /// words. A nonzero MultiWordFloat returned by a function here is normalized: the top
-    /// bit of its last word is set. wordCount 0 is zero (Go's nil slice).
+    /// <summary>A MultiWordFloat (Go's mpf) is the number (-1)^negative * words *
+    /// 2^binaryExponent, where words is the integer whose wordCount words, least
+    /// significant first, start at index words of the evaluation's store. A nonzero
+    /// MultiWordFloat returned by a function here is normalized: the top bit of its last
+    /// word is set. wordCount 0 is zero (Go's nil slice), and its words are never
+    /// read.</summary>
     private struct MultiWordFloat
     {
-        public ulong* words;
+        public int words;
         public int wordCount;
-        public int binaryExponent;
+        public long binaryExponent;
         public bool negative;
 
-        public MultiWordFloat(ulong* words, int wordCount, int binaryExponent, bool negative)
+        public MultiWordFloat(int words, int wordCount, long binaryExponent, bool negative)
         {
             this.words = words;
             this.wordCount = wordCount;
@@ -287,105 +180,135 @@ internal static unsafe class MultiPrecisionElementary
         }
     }
 
-    private static MultiWordFloat MULTI_WORD_FLOAT_ZERO => new MultiWordFloat(null, 0, 0, false);
-
-    /// binaryExponentAbove (Go's top) returns the exponent of the power of two just above |x|.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int binaryExponentAbove(MultiWordFloat x)
+    private static MultiWordFloat zeroFloat()
     {
-        return x.binaryExponent + 64 * x.wordCount;
+        return default;
     }
 
-    /// The words of one evaluation (Go's arena). overflowed is set when a request does not
-    /// fit, and the evaluation's value is not used. In the small store
-    /// (evaluateWithRisingPrecision) such a request is given words of the full store,
-    /// allocated then, so that the pass goes on over words of its own. In the full store it
-    /// is given the store's first words again, so that nothing is written outside it
-    /// (evaluateWithRisingPrecision sizes its precisions to the full store; this is the
-    /// backstop, as in the C).
-    private struct WordArena
+    /// <summary>binaryExponentAbove (Go's top) returns the exponent of the power of two just
+    /// above |x|.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static long binaryExponentAbove(MultiWordFloat x)
     {
-        public ulong* words;
+        return x.binaryExponent + 64L * x.wordCount;
+    }
+
+    /// <summary>The full store: what decimal128-c puts on the stack for every
+    /// evaluation.</summary>
+    private const int EVALUATION_STORE_WORDS = 4096;
+
+    /// <summary>The store an evaluation starts in. The passes at 3 and 6 words, which nearly
+    /// every evaluation ends with, need at most 78 words in the test corpora and random
+    /// cases (decimal128-swift's measure); the constants this port copies in add a few. A
+    /// pass that needs more spills into the full store.</summary>
+    internal const int SMALL_STORE_WORDS = 128;
+
+    /// <summary>The words of one evaluation (Go's arena): the stack store it starts in, or
+    /// the heap store it spilled into. overflowed is set when a request does not fit in the
+    /// full store, and the pass's value is not used (evaluateWithRisingPrecision sizes its
+    /// precisions so that this does not happen; it is the backstop).</summary>
+    private ref struct WordArena
+    {
+        public Span<ulong> words;
         public int used;
-        public int capacity;
         public bool overflowed;
-        public ulong[]? fullStoreArray; // the small store's spill, pinned: the full store
-        public ulong* fullStore;
-        public int fullStoreUsed;
-
-        public WordArena(ulong* words, int capacity)
-        {
-            this.words = words;
-            this.used = 0;
-            this.capacity = capacity;
-            this.overflowed = false;
-            this.fullStoreArray = null;
-            this.fullStore = null;
-            this.fullStoreUsed = 0;
-        }
     }
 
-    /// arenaTakeWords is Go's arenaWords.
+    /// <summary>arenaTakeWords is Go's arenaWords: the index of k words of the
+    /// store.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong* arenaTakeWords(ref WordArena a, int k)
+    private static int arenaTakeWords(ref WordArena a, int k)
     {
-        if (a.used + k > a.capacity)
+        if (a.used + k > a.words.Length)
         {
-            return arenaTakeWordsBeyond(ref a, k);
+            arenaTakeWordsBeyond(ref a, k);
         }
-        ulong* w = a.words + a.used;
+        int w = a.used;
         a.used += k;
         return w;
     }
 
-    /// arenaTakeWordsBeyond answers a request the store has no room for (see WordArena).
+    /// <summary>arenaTakeWordsBeyond makes room for a request the store has none for: the
+    /// words in use move to a larger store on the heap, at the same indices, and the pass
+    /// goes on there. From the small store it spills into the full one. Past the full
+    /// store (never in practice) the pass is marked overflowed, and its value is not used;
+    /// the store still grows, so that the pass runs on words of its own.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static ulong* arenaTakeWordsBeyond(ref WordArena a, int k)
+    private static void arenaTakeWordsBeyond(ref WordArena a, int k)
     {
-        a.overflowed = true;
-        if (a.capacity >= EVALUATION_STORE_WORDS)
+        int need = a.used + k;
+        if (a.words.Length >= EVALUATION_STORE_WORDS)
         {
-            return a.words; // k is far below capacity: see evaluateWithRisingPrecision
+            a.overflowed = true;
         }
-        if (a.fullStoreArray == null)
-        {
-            a.fullStoreArray = GC.AllocateUninitializedArray<ulong>(EVALUATION_STORE_WORDS, pinned: true);
-            a.fullStore = (ulong*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(a.fullStoreArray));
-        }
-        if (a.fullStoreUsed + k > EVALUATION_STORE_WORDS)
-        {
-            a.fullStoreUsed = 0; // past any pass the small store serves: its value is not used anyway
-        }
-        ulong* w = a.fullStore + a.fullStoreUsed;
-        a.fullStoreUsed += k;
-        return w;
+        ulong[] larger = GC.AllocateUninitializedArray<ulong>(Math.Max(need, EVALUATION_STORE_WORDS));
+        a.words.Slice(0, a.used).CopyTo(larger);
+        a.words = larger;
     }
 
-    /// arenaTakeZeroedWords is Go's arenaZeros.
+    /// <summary>copyWords copies k words from s to d in the store, ascending, so d may
+    /// overlap s from below. Up to six words are stored one by one: a library memmove costs
+    /// more than the copy at the sizes these evaluations use (3 to 6 words at the first
+    /// precision).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong* arenaTakeZeroedWords(ref WordArena a, int k)
+    private static void copyWords(Span<ulong> w, int d, int s, int k)
     {
-        ulong* w = arenaTakeWords(ref a, k);
-        zeroWords(w, k);
+        if (k > 6)
+        {
+            w.Slice(s, k).CopyTo(w.Slice(d, k));
+            return;
+        }
+        if (k > 0) { w[d] = w[s]; }
+        if (k > 1) { w[d + 1] = w[s + 1]; }
+        if (k > 2) { w[d + 2] = w[s + 2]; }
+        if (k > 3) { w[d + 3] = w[s + 3]; }
+        if (k > 4) { w[d + 4] = w[s + 4]; }
+        if (k > 5) { w[d + 5] = w[s + 5]; }
+    }
+
+    /// <summary>zeroWords sets k words at d to 0, storing up to six one by one, as copyWords
+    /// does.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void zeroWords(Span<ulong> w, int d, int k)
+    {
+        if (k > 6)
+        {
+            w.Slice(d, k).Clear();
+            return;
+        }
+        if (k > 0) { w[d] = 0; }
+        if (k > 1) { w[d + 1] = 0; }
+        if (k > 2) { w[d + 2] = 0; }
+        if (k > 3) { w[d + 3] = 0; }
+        if (k > 4) { w[d + 4] = 0; }
+        if (k > 5) { w[d + 5] = 0; }
+    }
+
+    /// <summary>arenaTakeZeroedWords is Go's arenaZeros.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int arenaTakeZeroedWords(ref WordArena a, int k)
+    {
+        int w = arenaTakeWords(ref a, k);
+        zeroWords(a.words, w, k);
         return w;
     }
 
-    /// arenaCurrentMark is Go's arenaMark.
+    /// <summary>arenaCurrentMark is Go's arenaMark.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int arenaCurrentMark(ref WordArena a)
     {
         return a.used;
     }
 
-    /// arenaReleaseToMark is Go's arenaRelease.
+    /// <summary>arenaReleaseToMark is Go's arenaRelease.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void arenaReleaseToMark(ref WordArena a, int m)
     {
         a.used = m;
     }
 
-    /// arenaReleaseKeeping (Go's ret) gives back the words handed out since m, and returns x
-    /// in words of its own (x may be among those given back).
+    /// <summary>arenaReleaseKeeping (Go's ret) gives back the words handed out since m, and
+    /// returns x in words of its own (x may be among those given back).</summary>
     private static MultiWordFloat arenaReleaseKeeping(ref WordArena a, int m, MultiWordFloat x)
     {
         arenaReleaseToMark(ref a, m);
@@ -393,18 +316,24 @@ internal static unsafe class MultiPrecisionElementary
         {
             return x;
         }
-        ulong* w = arenaTakeWords(ref a, x.wordCount);
-        if (w != x.words)
+        int w = arenaTakeWords(ref a, x.wordCount);
+        Span<ulong> st = a.words;
+        if (w <= x.words || w >= x.words + x.wordCount)
         {
-            copyWords(w, x.words, x.wordCount);
+            copyWords(st, w, x.words, x.wordCount); // w is at or below x.words: an ascending copy
+        }
+        else
+        {
+            st.Slice(x.words, x.wordCount).CopyTo(st.Slice(w, x.wordCount));
         }
         x.words = w;
         return x;
     }
 
-    /// copyIntoSlot (Go's mpKeep) copies x, of at most the slot's words, into slot.
+    /// <summary>copyIntoSlot (Go's mpKeep) copies x, of at most the slot's words, into
+    /// slot.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static MultiWordFloat copyIntoSlot(ulong* slot, MultiWordFloat x)
+    private static MultiWordFloat copyIntoSlot(Span<ulong> st, int slot, MultiWordFloat x)
     {
         if (x.wordCount == 0)
         {
@@ -412,109 +341,143 @@ internal static unsafe class MultiPrecisionElementary
         }
         if (slot != x.words)
         {
-            copyWords(slot, x.words, x.wordCount);
+            if (slot < x.words || slot >= x.words + x.wordCount)
+            {
+                copyWords(st, slot, x.words, x.wordCount);
+            }
+            else
+            {
+                st.Slice(x.words, x.wordCount).CopyTo(st.Slice(slot, x.wordCount));
+            }
         }
         x.words = slot;
         return x;
     }
 
-    /// normalizeIntoWords (Go's mpNormTo) sets m (n words), which must not overlap w, to the
-    /// first n words of the integer w (l words), and returns (-1)^neg * w * 2^exp truncated
-    /// to them.
-    private static MultiWordFloat normalizeIntoWords(ulong* m, int n, ulong* w, int l, int exp, bool neg)
+    /// <summary>constantFloat copies the words of a constant table row into the store: the
+    /// C passes the row itself as an operand.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MultiWordFloat constantFloat(ref WordArena a, ReadOnlySpan<ulong> row, long binaryExponent)
     {
-        while (l > 0 && w[l - 1] == 0)
+        int k = row.Length;
+        int w = arenaTakeWords(ref a, k);
+        row.CopyTo(a.words.Slice(w, k));
+        return new MultiWordFloat(w, k, binaryExponent, false);
+    }
+
+    /// <summary>normalizeIntoWords (Go's mpNormTo) sets m (n words), which must not overlap
+    /// the words at wi, to the first n words of the integer at wi (l words), and returns
+    /// (-1)^neg * that integer * 2^exp truncated to them.</summary>
+    private static MultiWordFloat normalizeIntoWords(Span<ulong> st, int m, int n, int wi, int l, long exp, bool neg)
+    {
+        while (l > 0 && st[wi + l - 1] == 0)
         {
             l--;
         }
         if (l == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        int lz = leadingZeros64(w[l - 1]);
-        int d = l - n;
-        if (d >= 0)
+        int lz = leadingZeros64(st[wi + l - 1]);
+        if (l >= n)
         {
-            ulong* s = w + d;
+            int d = l - n;
+            int s = wi + d;
             if (lz == 0)
             {
-                copyWords(m, s, n);
+                copyWords(st, m, s, n);
             }
             else
             {
-                ulong lo = (d > 0) ? w[d - 1] : 0;
+                ulong lo = (d > 0) ? st[wi + d - 1] : 0;
                 for (int i = 0; i < n; i++)
                 {
-                    ulong hi = s[i];
-                    m[i] = (hi << lz) | (lo >> (64 - lz));
+                    ulong hi = st[s + i];
+                    st[m + i] = (hi << lz) | (lo >> (64 - lz));
                     lo = hi;
                 }
             }
-            return new MultiWordFloat(m, n, exp + 64 * d - lz, neg);
+            return new MultiWordFloat(m, n, exp + 64L * d - lz, neg);
         }
+        // Fewer words than n: the integer's words at the top, zeros below.
+        int off = n - l; // j = i - off
         for (int i = n - 1; i >= 0; i--)
         {
-            int j = l - n + i;
             ulong hi = 0, lo = 0;
-            if (j >= 0)
+            if (i >= off)
             {
-                hi = w[j];
+                hi = st[wi + i - off];
             }
-            if (j >= 1)
+            if (i > off)
             {
-                lo = w[j - 1];
+                lo = st[wi + i - off - 1];
             }
-            m[i] = hi << lz;
+            st[m + i] = hi << lz;
             if (lz != 0)
             {
-                m[i] |= lo >> (64 - lz);
+                st[m + i] |= lo >> (64 - lz);
             }
         }
-        return new MultiWordFloat(m, n, exp + 64 * (l - n) - lz, neg);
+        return new MultiWordFloat(m, n, exp - 64L * off - lz, neg);
     }
 
-    /// normalizeInArena is Go's mpNorm.
-    private static MultiWordFloat normalizeInArena(ref WordArena a, int n, ulong* w, int l, int exp, bool neg)
+    /// <summary>oneIntoWords sets m (n words) to 1 and returns it: normalizeIntoWords(m, n,
+    /// {1}, 1, 0, false), the C's way of making 1 in a slot.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MultiWordFloat oneIntoWords(Span<ulong> st, int m, int n)
     {
-        return normalizeIntoWords(arenaTakeWords(ref a, n), n, w, l, exp, neg);
+        zeroWords(st, m, n - 1);
+        st[m + n - 1] = 1UL << 63;
+        return new MultiWordFloat(m, n, 64L * (1 - n) - 63, false);
     }
 
-    /// floatFromWord is Go's mpWord.
+    /// <summary>normalizeInArena is Go's mpNorm.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MultiWordFloat normalizeInArena(ref WordArena a, int n, MultiWordFloat x)
+    {
+        int m = arenaTakeWords(ref a, n);
+        return normalizeIntoWords(a.words, m, n, x.words, x.wordCount, x.binaryExponent, x.negative);
+    }
+
+    /// <summary>floatFromWord is Go's mpWord.</summary>
     private static MultiWordFloat floatFromWord(ref WordArena a, int n, ulong w)
     {
         if (w == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        ulong* m = arenaTakeZeroedWords(ref a, n);
+        int m = arenaTakeZeroedWords(ref a, n);
         int lz = leadingZeros64(w);
-        m[n - 1] = w << lz;
-        return new MultiWordFloat(m, n, 64 * (1 - n) - lz, false);
+        a.words[m + n - 1] = w << lz;
+        return new MultiWordFloat(m, n, 64L * (1 - n) - lz, false);
     }
 
-    /// floatFromUnsigned128 is Go's mpInt.
-    private static MultiWordFloat floatFromUnsigned128(ref WordArena a, int n, ulong hi, ulong lo)
+    /// <summary>floatFromUnsigned128 is Go's mpInt.</summary>
+    private static MultiWordFloat floatFromUnsigned128(ref WordArena a, int n, UInt128 c)
     {
+        ulong hi = (ulong)(c >> 64);
+        ulong lo = (ulong)c;
         if (hi == 0)
         {
             return floatFromWord(ref a, n, lo);
         }
-        ulong* m = arenaTakeZeroedWords(ref a, n);
+        int m = arenaTakeZeroedWords(ref a, n);
         int lz = leadingZeros64(hi);
         if (lz != 0)
         {
             hi = (hi << lz) | (lo >> (64 - lz));
-            lo = lo << lz;
+            lo <<= lz;
         }
-        m[n - 1] = hi;
+        Span<ulong> st = a.words;
+        st[m + n - 1] = hi;
         if (n >= 2)
         {
-            m[n - 2] = lo;
+            st[m + n - 2] = lo;
         }
-        return new MultiWordFloat(m, n, 64 * (2 - n) - lz, false);
+        return new MultiWordFloat(m, n, 64L * (2 - n) - lz, false);
     }
 
-    /// negateFloat is Go's mpNeg.
+    /// <summary>negateFloat is Go's mpNeg.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static MultiWordFloat negateFloat(MultiWordFloat x)
     {
@@ -522,9 +485,9 @@ internal static unsafe class MultiPrecisionElementary
         return x;
     }
 
-    /// scaleByPowerOfTwo is Go's mpShift.
+    /// <summary>scaleByPowerOfTwo is Go's mpShift.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static MultiWordFloat scaleByPowerOfTwo(MultiWordFloat x, int k)
+    private static MultiWordFloat scaleByPowerOfTwo(MultiWordFloat x, long k)
     {
         if (x.wordCount != 0)
         {
@@ -535,33 +498,55 @@ internal static unsafe class MultiPrecisionElementary
 
     // MARK: - Three words
 
-    /// topThreeWordsOfProduct (Go's top3) sets z to the first 192 bits of w, the product of
-    /// two three-word numbers whose top bits are set, and returns how far it shifted them up.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int topThreeWordsOfProduct(ulong* z, ulong* w)
+    /// <summary>Three words, least significant first: the operands and results of the
+    /// three-word products, held in registers rather than in the store.</summary>
+    private struct ThreeWords
     {
-        int s = (int)(~w[5] >> 63);
-        z[0] = (w[3] << s) | shiftRightOrZero(w[2], 64 - s);
-        z[1] = (w[4] << s) | shiftRightOrZero(w[3], 64 - s);
-        z[2] = (w[5] << s) | shiftRightOrZero(w[4], 64 - s);
+        public ulong w0, w1, w2;
+
+        public ThreeWords(ulong w0, ulong w1, ulong w2)
+        {
+            this.w0 = w0;
+            this.w1 = w1;
+            this.w2 = w2;
+        }
+    }
+
+    /// <summary>Six words, least significant first: a product of two ThreeWords.</summary>
+    private struct SixWords
+    {
+        public ulong w0, w1, w2, w3, w4, w5;
+    }
+
+    /// <summary>topThreeWordsOfProduct (Go's top3) sets z to the first 192 bits of w, the
+    /// product of two three-word numbers whose top bits are set, and returns how far it
+    /// shifted them up.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int topThreeWordsOfProduct(out ThreeWords z, in SixWords w)
+    {
+        int s = (int)(~w.w5 >> 63);
+        z.w0 = (w.w3 << s) | shiftRightOrZero(w.w2, 64 - s);
+        z.w1 = (w.w4 << s) | shiftRightOrZero(w.w3, 64 - s);
+        z.w2 = (w.w5 << s) | shiftRightOrZero(w.w4, 64 - s);
         return s;
     }
 
-    /// multiplyThreeWords is Go's mulWords3.
-    private static void multiplyThreeWords(ulong* w, ulong* x, ulong* y)
+    /// <summary>multiplyThreeWords is Go's mulWords3.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void multiplyThreeWords(out SixWords w, in ThreeWords x, in ThreeWords y)
     {
         ulong c, h0, l0, h1, l1, h2, l2;
-        h0 = mul64(x[0], y[0], out l0);
-        h1 = mul64(x[0], y[1], out l1);
-        h2 = mul64(x[0], y[2], out l2);
+        h0 = mul64(x.w0, y.w0, out l0);
+        h1 = mul64(x.w0, y.w1, out l1);
+        h2 = mul64(x.w0, y.w2, out l2);
         ulong w0 = l0;
         ulong w1 = add64(l1, h0, 0, out c);
         ulong w2 = add64(l2, h1, c, out c);
         ulong w3 = h2 + c;
 
-        h0 = mul64(x[1], y[0], out l0);
-        h1 = mul64(x[1], y[1], out l1);
-        h2 = mul64(x[1], y[2], out l2);
+        h0 = mul64(x.w1, y.w0, out l0);
+        h1 = mul64(x.w1, y.w1, out l1);
+        h2 = mul64(x.w1, y.w2, out l2);
         w1 = add64(w1, l0, 0, out c);
         w2 = add64(w2, l1, c, out c);
         w3 = add64(w3, l2, c, out c);
@@ -570,9 +555,9 @@ internal static unsafe class MultiPrecisionElementary
         w3 = add64(w3, h1, c, out c);
         w4 += h2 + c;
 
-        h0 = mul64(x[2], y[0], out l0);
-        h1 = mul64(x[2], y[1], out l1);
-        h2 = mul64(x[2], y[2], out l2);
+        h0 = mul64(x.w2, y.w0, out l0);
+        h1 = mul64(x.w2, y.w1, out l1);
+        h2 = mul64(x.w2, y.w2, out l2);
         w2 = add64(w2, l0, 0, out c);
         w3 = add64(w3, l1, c, out c);
         w4 = add64(w4, l2, c, out c);
@@ -581,211 +566,222 @@ internal static unsafe class MultiPrecisionElementary
         w4 = add64(w4, h1, c, out c);
         w5 += h2 + c;
 
-        w[0] = w0;
-        w[1] = w1;
-        w[2] = w2;
-        w[3] = w3;
-        w[4] = w4;
-        w[5] = w5;
+        w.w0 = w0;
+        w.w1 = w1;
+        w.w2 = w2;
+        w.w3 = w3;
+        w.w4 = w4;
+        w.w5 = w5;
     }
 
-    /// squareThreeWords is Go's sqrWords3.
-    private static void squareThreeWords(ulong* w, ulong* x)
+    /// <summary>squareThreeWords is Go's sqrWords3.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void squareThreeWords(out SixWords w, in ThreeWords x)
     {
-        ulong c, c1, l02, l12;
-        ulong h01 = mul64(x[0], x[1], out c1);
-        ulong h02 = mul64(x[0], x[2], out l02);
-        ulong h12 = mul64(x[1], x[2], out l12);
+        ulong c;
+        ulong h01 = mul64(x.w0, x.w1, out ulong c1);
+        ulong h02 = mul64(x.w0, x.w2, out ulong l02);
+        ulong h12 = mul64(x.w1, x.w2, out ulong l12);
         ulong c2 = add64(h01, l02, 0, out c);
         ulong c3 = add64(h02, l12, c, out c);
         ulong c4 = h12 + c;
 
-        ulong w0, l1, l2;
-        ulong h0 = mul64(x[0], x[0], out w0);
-        ulong h1 = mul64(x[1], x[1], out l1);
-        ulong h2 = mul64(x[2], x[2], out l2);
+        ulong h0 = mul64(x.w0, x.w0, out ulong w0);
+        ulong h1 = mul64(x.w1, x.w1, out ulong l1);
+        ulong h2 = mul64(x.w2, x.w2, out ulong l2);
         ulong w1 = add64(c1 << 1, h0, 0, out c);
         ulong w2 = add64((c2 << 1) | (c1 >> 63), l1, c, out c);
         ulong w3 = add64((c3 << 1) | (c2 >> 63), h1, c, out c);
         ulong w4 = add64((c4 << 1) | (c3 >> 63), l2, c, out c);
         ulong w5 = (c4 >> 63) + h2 + c;
 
-        w[0] = w0;
-        w[1] = w1;
-        w[2] = w2;
-        w[3] = w3;
-        w[4] = w4;
-        w[5] = w5;
+        w.w0 = w0;
+        w.w1 = w1;
+        w.w2 = w2;
+        w.w3 = w3;
+        w.w4 = w4;
+        w.w5 = w5;
     }
 
-    /// powerOfThreeWords (Go's powWords3) sets r to b^u for u >= 1, b the three-word number
-    /// b * 2^bexp with its top bit set, and returns r's exponent.
-    private static int powerOfThreeWords(ulong* r, ulong* b, int bexp, ulong u)
+    /// <summary>powerOfThreeWords (Go's powWords3) sets r to b^u for u >= 1, b the
+    /// three-word number b * 2^bexp with its top bit set, and returns r's exponent.</summary>
+    private static long powerOfThreeWords(out ThreeWords r, in ThreeWords b, long bexp, ulong u)
     {
-        r[0] = b[0];
-        r[1] = b[1];
-        r[2] = b[2];
-        int exp = bexp;
-        ulong* w = stackalloc ulong[6];
+        r = b;
+        long exp = bexp;
         for (int i = bitLength64(u) - 2; i >= 0; i--)
         {
-            squareThreeWords(w, r);
-            exp = 2 * exp + 3 * 64 - topThreeWordsOfProduct(r, w);
+            squareThreeWords(out SixWords w, in r);
+            exp = 2 * exp + 3 * 64 - topThreeWordsOfProduct(out r, in w);
             if (((u >> i) & 1) != 0)
             {
-                multiplyThreeWords(w, r, b);
-                exp += bexp + 3 * 64 - topThreeWordsOfProduct(r, w);
+                multiplyThreeWords(out w, in r, in b);
+                exp += bexp + 3 * 64 - topThreeWordsOfProduct(out r, in w);
             }
         }
         return exp;
     }
 
+    /// <summary>The words of x (at most three) at the top of three words, zeros
+    /// below.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ThreeWords threeWordsOf(Span<ulong> st, MultiWordFloat x)
+    {
+        int i = x.words;
+        switch (x.wordCount)
+        {
+            case 3:
+                return new ThreeWords(st[i], st[i + 1], st[i + 2]);
+            case 2:
+                return new ThreeWords(0, st[i], st[i + 1]);
+            default:
+                return new ThreeWords(0, 0, st[i]);
+        }
+    }
+
     // MARK: - Arithmetic
 
-    /// multiplyFloats is Go's mpMul.
+    /// <summary>multiplyFloats is Go's mpMul.</summary>
     private static MultiWordFloat multiplyFloats(ref WordArena a, int n, MultiWordFloat x, MultiWordFloat y)
     {
         if (x.wordCount == 0 || y.wordCount == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        ulong* r = arenaTakeWords(ref a, n);
+        int r = arenaTakeWords(ref a, n);
         if (n == 3 && x.wordCount <= 3 && y.wordCount <= 3)
         {
-            ulong* xs = stackalloc ulong[3];
-            ulong* ys = stackalloc ulong[3];
-            ulong* w3 = stackalloc ulong[6];
-            // xs, ys: the operands' words at the top, zeros below (the C's memcpy into zeros)
-            xs[0] = (x.wordCount == 3) ? x.words[0] : 0;
-            xs[1] = (x.wordCount == 3) ? x.words[1] : (x.wordCount == 2) ? x.words[0] : 0;
-            xs[2] = x.words[x.wordCount - 1];
-            ys[0] = (y.wordCount == 3) ? y.words[0] : 0;
-            ys[1] = (y.wordCount == 3) ? y.words[1] : (y.wordCount == 2) ? y.words[0] : 0;
-            ys[2] = y.words[y.wordCount - 1];
-            multiplyThreeWords(w3, xs, ys);
-            int exp3 = x.binaryExponent + y.binaryExponent + 64 * (x.wordCount + y.wordCount - 3);
-            int shift = topThreeWordsOfProduct(r, w3);
-            return new MultiWordFloat(r, 3, exp3 - shift, x.negative != y.negative);
+            Span<ulong> s3 = a.words;
+            ThreeWords xs = threeWordsOf(s3, x);
+            ThreeWords ys = threeWordsOf(s3, y);
+            multiplyThreeWords(out SixWords w, in xs, in ys);
+            long exp = x.binaryExponent + y.binaryExponent + 64L * (x.wordCount + y.wordCount - 3);
+            int sh = topThreeWordsOfProduct(out ThreeWords z, in w);
+            s3[r] = z.w0;
+            s3[r + 1] = z.w1;
+            s3[r + 2] = z.w2;
+            return new MultiWordFloat(r, 3, exp - sh, x.negative != y.negative);
         }
         int m = arenaCurrentMark(ref a);
         int lw = x.wordCount + y.wordCount;
-        ulong* w = arenaTakeZeroedWords(ref a, lw);
+        int p = arenaTakeZeroedWords(ref a, lw);
+        Span<ulong> st = a.words;
         for (int i = 0; i < x.wordCount; i++)
         {
+            ulong xi = st[x.words + i];
             ulong c = 0;
-            ulong xi = x.words[i];
             for (int j = 0; j < y.wordCount; j++)
             {
-                ulong lo, c1, c2;
-                ulong hi = mul64(xi, y.words[j], out lo);
-                lo = add64(lo, w[i + j], 0, out c1);
-                lo = add64(lo, c, 0, out c2);
-                w[i + j] = lo;
+                ulong hi = mul64(xi, st[y.words + j], out ulong lo);
+                lo = add64(lo, st[p + i + j], 0, out ulong c1);
+                lo = add64(lo, c, 0, out ulong c2);
+                st[p + i + j] = lo;
                 c = hi + c1 + c2;
             }
-            w[i + y.wordCount] = c;
+            st[p + i + y.wordCount] = c;
         }
-        MultiWordFloat z = normalizeIntoWords(r, n, w, lw, x.binaryExponent + y.binaryExponent, x.negative != y.negative);
+        MultiWordFloat result = normalizeIntoWords(st, r, n, p, lw, x.binaryExponent + y.binaryExponent,
+                                                   x.negative != y.negative);
         arenaReleaseToMark(ref a, m);
-        return z;
+        return result;
     }
 
-    /// multiplyFloatByWord is Go's mpMulWord.
+    /// <summary>multiplyFloatByWord is Go's mpMulWord.</summary>
     private static MultiWordFloat multiplyFloatByWord(ref WordArena a, int n, MultiWordFloat x, ulong w)
     {
         if (x.wordCount == 0 || w == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        ulong* r = arenaTakeWords(ref a, n);
+        int r = arenaTakeWords(ref a, n);
         int m = arenaCurrentMark(ref a);
-        ulong* p = arenaTakeWords(ref a, x.wordCount + 1);
+        int p = arenaTakeWords(ref a, x.wordCount + 1);
+        Span<ulong> st = a.words;
         ulong c = 0;
         for (int i = 0; i < x.wordCount; i++)
         {
-            ulong lo, c1;
-            ulong hi = mul64(x.words[i], w, out lo);
-            p[i] = add64(lo, c, 0, out c1);
+            ulong hi = mul64(st[x.words + i], w, out ulong lo);
+            st[p + i] = add64(lo, c, 0, out ulong c1);
             c = hi + c1;
         }
-        p[x.wordCount] = c;
-        MultiWordFloat z = normalizeIntoWords(r, n, p, x.wordCount + 1, x.binaryExponent, x.negative);
+        st[p + x.wordCount] = c;
+        MultiWordFloat z = normalizeIntoWords(st, r, n, p, x.wordCount + 1, x.binaryExponent, x.negative);
         arenaReleaseToMark(ref a, m);
         return z;
     }
 
-    /// divideBySmallWord (Go's divSmall) returns the quotient and remainder of hi*2^64 + lo
-    /// by d, for hi < d < 2^32.
+    /// <summary>divideBySmallWord (Go's divSmall) returns the quotient and remainder of
+    /// hi*2^64 + lo by d, for hi &lt; d &lt; 2^32.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong divideBySmallWord(ulong hi, ulong lo, ulong d, out ulong rem)
     {
         ulong t = (hi << 32) | (lo >> 32);
-        ulong qh = t / d;
-        ulong r = t - qh * d;
+        ulong qh = t / d, r = t % d;
         t = (r << 32) | (lo & 0xffffffffUL);
-        ulong ql = t / d;
-        rem = t - ql * d;
-        return (qh << 32) | ql;
+        rem = t % d;
+        return (qh << 32) | (t / d);
     }
 
-    /// divideFloatByWord is Go's mpDivWord.
+    /// <summary>divideFloatByWord is Go's mpDivWord.</summary>
     private static MultiWordFloat divideFloatByWord(ref WordArena a, int n, MultiWordFloat x, ulong w)
     {
         if (x.wordCount == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        ulong* r = arenaTakeWords(ref a, n);
+        int r = arenaTakeWords(ref a, n);
         int m = arenaCurrentMark(ref a);
-        int k = maxInt(n - x.wordCount, 0) + 1;
+        int k = Math.Max(n - x.wordCount, 0) + 1;
         int lq = x.wordCount + k;
-        ulong* q = arenaTakeWords(ref a, lq);
+        int q = arenaTakeWords(ref a, lq);
+        Span<ulong> st = a.words;
         ulong rem = 0;
         if (w >> 32 == 0)
         {
             for (int i = x.wordCount - 1; i >= 0; i--)
             {
-                q[i + k] = divideBySmallWord(rem, x.words[i], w, out rem);
+                st[q + i + k] = divideBySmallWord(rem, st[x.words + i], w, out rem);
             }
             for (int i = k - 1; i >= 0; i--)
             {
-                q[i] = divideBySmallWord(rem, 0, w, out rem);
+                st[q + i] = divideBySmallWord(rem, 0, w, out rem);
             }
         }
         else
         {
             for (int i = x.wordCount - 1; i >= 0; i--)
             {
-                q[i + k] = divide128By64(rem, x.words[i], w, out rem);
+                st[q + i + k] = divide128By64(rem, st[x.words + i], w, out rem);
             }
             for (int i = k - 1; i >= 0; i--)
             {
-                q[i] = divide128By64(rem, 0, w, out rem);
+                st[q + i] = divide128By64(rem, 0, w, out rem);
             }
         }
-        MultiWordFloat z = normalizeIntoWords(r, n, q, lq, x.binaryExponent - 64 * k, x.negative);
+        MultiWordFloat z = normalizeIntoWords(st, r, n, q, lq, x.binaryExponent - 64L * k, x.negative);
         arenaReleaseToMark(ref a, m);
         return z;
     }
 
-    /// shiftWordsLeft (Go's shlWords) sets r, which is zero and long enough, to w (l words)
-    /// * 2^s.
-    private static void shiftWordsLeft(ulong* r, ulong* w, int l, int s)
+    /// <summary>shiftWordsLeft (Go's shlWords) sets r, which is zero and long enough, to w
+    /// (l words) * 2^s.</summary>
+    private static void shiftWordsLeft(Span<ulong> st, int r, int w, int l, long s)
     {
-        int ws = s / 64;
-        int bs = s % 64;
+        int ws = (int)(s / 64);
+        int bs = (int)(s % 64);
         for (int i = 0; i < l; i++)
         {
-            r[i + ws] |= w[i] << bs;
+            ulong wi = st[w + i];
+            st[r + i + ws] |= wi << bs;
             if (bs != 0)
             {
-                r[i + ws + 1] = w[i] >> (64 - bs);
+                st[r + i + ws + 1] = wi >> (64 - bs);
             }
         }
     }
 
-    /// compareMagnitudes is Go's mpCmpAbs.
-    private static int compareMagnitudes(MultiWordFloat x, MultiWordFloat y)
+    /// <summary>compareMagnitudes is Go's mpCmpAbs.</summary>
+    private static int compareMagnitudes(Span<ulong> st, MultiWordFloat x, MultiWordFloat y)
     {
         if (x.wordCount == 0 && y.wordCount == 0)
         {
@@ -806,21 +802,22 @@ internal static unsafe class MultiPrecisionElementary
         int i = x.wordCount - 1, j = y.wordCount - 1;
         for (; i >= 0 && j >= 0; i--, j--)
         {
-            if (x.words[i] != y.words[j])
+            ulong xw = st[x.words + i], yw = st[y.words + j];
+            if (xw != yw)
             {
-                return (x.words[i] < y.words[j]) ? -1 : 1;
+                return (xw < yw) ? -1 : 1;
             }
         }
         for (; i >= 0; i--)
         {
-            if (x.words[i] != 0)
+            if (st[x.words + i] != 0)
             {
                 return 1;
             }
         }
         for (; j >= 0; j--)
         {
-            if (y.words[j] != 0)
+            if (st[y.words + j] != 0)
             {
                 return -1;
             }
@@ -828,110 +825,87 @@ internal static unsafe class MultiPrecisionElementary
         return 0;
     }
 
-    /// addFloats is Go's mpAdd.
+    /// <summary>addFloats is Go's mpAdd.</summary>
     private static MultiWordFloat addFloats(ref WordArena a, int n, MultiWordFloat x, MultiWordFloat y)
     {
         if (x.wordCount == 0)
         {
-            return normalizeInArena(ref a, n, y.words, y.wordCount, y.binaryExponent, y.negative);
+            return normalizeInArena(ref a, n, y);
         }
         if (y.wordCount == 0)
         {
-            return normalizeInArena(ref a, n, x.words, x.wordCount, x.binaryExponent, x.negative);
+            return normalizeInArena(ref a, n, x);
         }
         if (binaryExponentAbove(x) < binaryExponentAbove(y))
         {
-            MultiWordFloat t = x;
-            x = y;
-            y = t;
+            (x, y) = (y, x);
         }
-        if (binaryExponentAbove(x) - binaryExponentAbove(y) > 64 * n + 64)
+        if (binaryExponentAbove(x) - binaryExponentAbove(y) > 64L * n + 64)
         {
-            return normalizeInArena(ref a, n, x.words, x.wordCount, x.binaryExponent, x.negative);
+            return normalizeInArena(ref a, n, x);
         }
         bool sub = x.negative != y.negative;
-        if (sub && compareMagnitudes(x, y) < 0)
+        if (sub && compareMagnitudes(a.words, x, y) < 0)
         {
-            MultiWordFloat t = x;
-            x = y;
-            y = t;
+            (x, y) = (y, x);
         }
-        ulong* r = arenaTakeWords(ref a, n);
+        int r = arenaTakeWords(ref a, n);
         int m = arenaCurrentMark(ref a);
-        int e = minInt(x.binaryExponent, y.binaryExponent);
-        int sx = x.binaryExponent - e, sy = y.binaryExponent - e;
-        int l = maxInt(x.wordCount + sx / 64, y.wordCount + sy / 64) + 2;
-        ulong* p = arenaTakeZeroedWords(ref a, l);
-        shiftWordsLeft(p, x.words, x.wordCount, sx);
-        int ws = sy / 64;
-        int bs = sy % 64;
+        long e = Math.Min(x.binaryExponent, y.binaryExponent);
+        long sx = x.binaryExponent - e, sy = y.binaryExponent - e;
+        int l = (int)Math.Max(x.wordCount + sx / 64, y.wordCount + sy / 64) + 2;
+        int p = arenaTakeZeroedWords(ref a, l);
+        Span<ulong> st = a.words;
+        shiftWordsLeft(st, p, x.words, x.wordCount, sx);
+        int ws = (int)(sy / 64);
+        int bs = (int)(sy % 64);
         ulong c = 0, low = 0;
-        ulong* tw = p + ws;
-        if (sub)
+        int t = p + ws;
+        for (int i = 0; i < y.wordCount; i++)
         {
-            for (int i = 0; i < y.wordCount; i++)
+            ulong w = st[y.words + i];
+            ulong v = (w << bs) | low;
+            low = 0;
+            if (bs != 0)
             {
-                ulong w = y.words[i];
-                ulong v = (w << bs) | low;
-                low = 0;
-                if (bs != 0)
-                {
-                    low = w >> (64 - bs);
-                }
-                tw[i] = sub64(tw[i], v, c, out c);
+                low = w >> (64 - bs);
             }
-            for (int i = y.wordCount; (c | low) != 0; i++)
-            {
-                tw[i] = sub64(tw[i], low, c, out c);
-                low = 0;
-            }
+            st[t + i] = sub ? sub64(st[t + i], v, c, out c) : add64(st[t + i], v, c, out c);
         }
-        else
+        for (int i = y.wordCount; (c | low) != 0; i++)
         {
-            for (int i = 0; i < y.wordCount; i++)
-            {
-                ulong w = y.words[i];
-                ulong v = (w << bs) | low;
-                low = 0;
-                if (bs != 0)
-                {
-                    low = w >> (64 - bs);
-                }
-                tw[i] = add64(tw[i], v, c, out c);
-            }
-            for (int i = y.wordCount; (c | low) != 0; i++)
-            {
-                tw[i] = add64(tw[i], low, c, out c);
-                low = 0;
-            }
+            st[t + i] = sub ? sub64(st[t + i], low, c, out c) : add64(st[t + i], low, c, out c);
+            low = 0;
         }
-        MultiWordFloat z = normalizeIntoWords(r, n, p, l, e, x.negative);
+        MultiWordFloat z = normalizeIntoWords(st, r, n, p, l, e, x.negative);
         arenaReleaseToMark(ref a, m);
         return z;
     }
 
-    /// subtractFloats is Go's mpSub.
+    /// <summary>subtractFloats is Go's mpSub.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static MultiWordFloat subtractFloats(ref WordArena a, int n, MultiWordFloat x, MultiWordFloat y)
     {
         return addFloats(ref a, n, x, negateFloat(y));
     }
 
-    /// wordReciprocal (Go's reciprocal) returns floor((2^128-1)/d) - 2^64 for d with its top
-    /// bit set.
+    /// <summary>wordReciprocal (Go's reciprocal) returns floor((2^128-1)/d) - 2^64 for d with
+    /// its top bit set.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong wordReciprocal(ulong d)
     {
         return divide128By64(~d, ~0UL, d, out _);
     }
 
-    /// divideByReciprocal (Go's divRecip) returns the quotient and remainder of hi*2^64 + lo
-    /// by d, whose top bit is set and whose reciprocal is inv, for hi < d.
+    /// <summary>divideByReciprocal (Go's divRecip) returns the quotient and remainder of
+    /// hi*2^64 + lo by d, whose top bit is set and whose reciprocal is inv, for hi &lt;
+    /// d.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong divideByReciprocal(ulong hi, ulong lo, ulong d, ulong inv, out ulong rem)
     {
-        ulong q0, c;
-        ulong q = mul64(inv, hi, out q0);
-        q0 = add64(q0, lo, 0, out c);
-        q = add64(q, hi, c, out c);
+        ulong q = mul64(inv, hi, out ulong q0);
+        q0 = add64(q0, lo, 0, out ulong c);
+        q = add64(q, hi, c, out _);
         q++;
         ulong r = lo - q * d;
         if (r > q0)
@@ -948,10 +922,10 @@ internal static unsafe class MultiPrecisionElementary
         return q;
     }
 
-    /// divideWords (Go's divWords) sets q (lq words) to the quotient of the integer u (lu
-    /// words) by v (nv words), whose top bit is set. The top word of u is zero, lq = lu - nv,
-    /// and u is overwritten.
-    private static void divideWords(ulong* q, int lq, ulong* u, ulong* v, int nv)
+    /// <summary>divideWords (Go's divWords) sets q (lq words) to the quotient of the integer
+    /// u (lu words) by v (nv words), whose top bit is set. The top word of u is zero, lq =
+    /// lu - nv, and u is overwritten. q, u and v may be spans of the same store.</summary>
+    private static void divideWords(Span<ulong> q, int lq, Span<ulong> u, ReadOnlySpan<ulong> v, int nv)
     {
         ulong inv = wordReciprocal(v[nv - 1]);
         if (nv == 1)
@@ -970,12 +944,10 @@ internal static unsafe class MultiPrecisionElementary
             ulong ujn = u[j + nv];
             if (ujn < vn1)
             {
-                ulong rhat;
-                qhat = divideByReciprocal(ujn, u[j + nv - 1], vn1, inv, out rhat);
-                while (true)
+                qhat = divideByReciprocal(ujn, u[j + nv - 1], vn1, inv, out ulong rhat);
+                for (;;)
                 {
-                    ulong lo;
-                    ulong hi = mul64(qhat, vn2, out lo);
+                    ulong hi = mul64(qhat, vn2, out ulong lo);
                     if (hi < rhat || (hi == rhat && lo <= u[j + nv - 2]))
                     {
                         break;
@@ -991,9 +963,8 @@ internal static unsafe class MultiPrecisionElementary
             ulong borrow = 0, carry = 0;
             for (int i = 0; i < nv; i++)
             {
-                ulong lo, c;
-                ulong hi = mul64(qhat, v[i], out lo);
-                lo = add64(lo, carry, 0, out c);
+                ulong hi = mul64(qhat, v[i], out ulong lo);
+                lo = add64(lo, carry, 0, out ulong c);
                 carry = hi + c;
                 u[j + i] = sub64(u[j + i], lo, borrow, out borrow);
             }
@@ -1012,74 +983,83 @@ internal static unsafe class MultiPrecisionElementary
         }
     }
 
-    /// divideFloats is Go's mpDiv.
+    /// <summary>divideFloats is Go's mpDiv.</summary>
     private static MultiWordFloat divideFloats(ref WordArena a, int n, MultiWordFloat x, MultiWordFloat y)
     {
         if (x.wordCount == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        ulong* r = arenaTakeWords(ref a, n);
+        int r = arenaTakeWords(ref a, n);
         int m = arenaCurrentMark(ref a);
-        int k = maxInt(n + 1 + y.wordCount - x.wordCount, 0);
+        int k = Math.Max(n + 1 + y.wordCount - x.wordCount, 0);
         int lu = k + x.wordCount + 1;
-        ulong* u = arenaTakeWords(ref a, lu);
-        zeroWords(u, k);
-        copyWords(u + k, x.words, x.wordCount);
-        u[lu - 1] = 0;
+        int u = arenaTakeZeroedWords(ref a, lu);
         int lq = lu - y.wordCount;
-        ulong* q = arenaTakeWords(ref a, lq);
-        divideWords(q, lq, u, y.words, y.wordCount);
-        MultiWordFloat z = normalizeIntoWords(r, n, q, lq, x.binaryExponent - 64 * k - y.binaryExponent,
+        int q = arenaTakeWords(ref a, lq);
+        Span<ulong> st = a.words;
+        copyWords(st, u + k, x.words, x.wordCount);
+        divideWords(st.Slice(q, lq), lq, st.Slice(u, lu), st.Slice(y.words, y.wordCount), y.wordCount);
+        MultiWordFloat z = normalizeIntoWords(st, r, n, q, lq, x.binaryExponent - 64L * k - y.binaryExponent,
                                               x.negative != y.negative);
         arenaReleaseToMark(ref a, m);
         return z;
     }
 
-    /// The most words divideWordStrings takes in its dividend or its divisor.
+    /// <summary>shiftWordStringLeft sets shifted to words shifted left by shift bits (shift
+    /// &lt; 64), both of the same length, and returns the bits shifted out of the top word.
+    /// The bits from the word below come from a shift by 64 - shift done in two steps, which
+    /// gives 0 for shift 0.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong shiftWordStringLeft(Span<ulong> shifted, ReadOnlySpan<ulong> words, int shift)
+    {
+        ulong below = 0;
+        for (int i = 0; i < words.Length; i++)
+        {
+            ulong w = words[i];
+            shifted[i] = (w << shift) | ((below >> 1) >> (63 - shift));
+            below = w;
+        }
+        return (below >> 1) >> (63 - shift);
+    }
+
+    /// <summary>The most words divideWordStrings takes in its dividend or its
+    /// divisor.</summary>
     internal const int WORD_STRING_MAX_WORDS = 24;
 
-    /// divideWordStrings sets quotient to floor(dividend / divisor), where both are
+    /// <summary>divideWordStrings sets quotient to floor(dividend / divisor), where both are
     /// unsigned integers stored as words, least significant first, and returns whether the
-    /// remainder is nonzero. divisor's top word is not zero, divisorCount <= dividendCount
-    /// <= WORD_STRING_MAX_WORDS, and quotient has room for dividendCount - divisorCount + 2
-    /// words, the top ones zero.
-    internal static bool divideWordStrings(ulong* quotient, ulong* dividend, int dividendCount,
-                                           ulong* divisor, int divisorCount)
+    /// remainder is nonzero. divisor's top word is not zero, divisorCount &lt;=
+    /// dividendCount &lt;= WORD_STRING_MAX_WORDS, and quotient has room for dividendCount -
+    /// divisorCount + 2 words, the top ones zero.</summary>
+    internal static bool divideWordStrings(Span<ulong> quotient, ReadOnlySpan<ulong> dividend, int dividendCount,
+                                           ReadOnlySpan<ulong> divisor, int divisorCount)
     {
         if (divisorCount == 1)
         {
-            // One word: the reciprocal division (divideByReciprocal) on the divisor
-            // shifted up to set its top bit, and the dividend shifted with it.
-            int shift1 = leadingZeros64(divisor[0]);
-            ulong normalized = divisor[0] << shift1;
+            // One word: the reciprocal division (divideByReciprocal) on the divisor shifted
+            // up to set its top bit, and the dividend shifted with it.
+            int shift = leadingZeros64(divisor[0]);
+            ulong normalized = divisor[0] << shift;
             ulong inverse = wordReciprocal(normalized);
-            ulong remainder = (shift1 == 0) ? 0 : dividend[dividendCount - 1] >> (64 - shift1);
+            ulong remainder = (shift == 0) ? 0 : dividend[dividendCount - 1] >> (64 - shift);
             for (int i = dividendCount - 1; i >= 0; i--)
             {
                 ulong below = (i > 0) ? dividend[i - 1] : 0;
-                ulong word = (shift1 == 0) ? dividend[i] : ((dividend[i] << shift1) | (below >> (64 - shift1)));
+                ulong word = (shift == 0) ? dividend[i] : ((dividend[i] << shift) | (below >> (64 - shift)));
                 quotient[i] = divideByReciprocal(remainder, word, normalized, inverse, out remainder);
             }
             quotient[dividendCount] = 0;
             return remainder != 0;
         }
-        // Knuth's algorithm D (divideWords) on the operands shifted so that the
-        // divisor's top bit is set, with a zero word on top of the dividend.
-        ulong* shiftedDivisor = stackalloc ulong[WORD_STRING_MAX_WORDS];
-        ulong* shiftedDividend = stackalloc ulong[WORD_STRING_MAX_WORDS + 2];
-        int shift = leadingZeros64(divisor[divisorCount - 1]);
-        for (int i = divisorCount - 1; i >= 0; i--)
-        {
-            ulong below = (i > 0) ? divisor[i - 1] : 0;
-            shiftedDivisor[i] = (shift == 0) ? divisor[i] : ((divisor[i] << shift) | (below >> (64 - shift)));
-        }
-        for (int i = dividendCount; i >= 0; i--)
-        {
-            ulong word = (i < dividendCount) ? dividend[i] : 0;
-            ulong below = (i > 0) ? dividend[i - 1] : 0;
-            shiftedDividend[i] = (shift == 0) ? word : ((word << shift) | (below >> (64 - shift)));
-        }
+        // Knuth's algorithm D (divideWords) on the operands shifted so that the divisor's top
+        // bit is set, with a zero word on top of the dividend.
+        Span<ulong> shiftedDivisor = stackalloc ulong[WORD_STRING_MAX_WORDS];
+        Span<ulong> shiftedDividend = stackalloc ulong[WORD_STRING_MAX_WORDS + 2];
+        int sh = leadingZeros64(divisor[divisorCount - 1]);
+        shiftWordStringLeft(shiftedDivisor.Slice(0, divisorCount), divisor.Slice(0, divisorCount), sh);
+        shiftedDividend[dividendCount] =
+            shiftWordStringLeft(shiftedDividend.Slice(0, dividendCount), dividend.Slice(0, dividendCount), sh);
         shiftedDividend[dividendCount + 1] = 0;
         int dividendWords = dividendCount + 2;
         divideWords(quotient, dividendWords - divisorCount, shiftedDividend, shiftedDivisor, divisorCount);
@@ -1095,126 +1075,77 @@ internal static unsafe class MultiPrecisionElementary
 
     // MARK: - 128-bit integers
 
-    /// makeUnsigned128 is Go's u128.
+    /// <summary>powerOfTen128 (Go's pow10U) returns 10^k, for k in [0, 38].</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static UnsignedInt128 makeUnsigned128(ulong hi, ulong lo)
+    internal static UInt128 powerOfTen128(long k)
     {
-        return new UnsignedInt128(hi, lo);
+        return new UInt128(p10hi((int)k), p10lo((int)k));
     }
 
-    /// powerOfTen128 (Go's pow10U) returns 10^k, for k in [0, 38].
+    /// <summary>isOneUnsigned128 is Go's isOneU.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static UnsignedInt128 powerOfTen128(int k)
+    private static bool isOneUnsigned128(UInt128 a)
     {
-        return makeUnsigned128(p10hi(k), p10lo(k));
+        return a == UInt128.One;
     }
 
-    /// compareUnsigned128 is Go's cmpU.
-    private static int compareUnsigned128(UnsignedInt128 a, UnsignedInt128 b)
+    /// <summary>multiplyUnsigned128 (Go's mulU) returns a * b and whether it fits in 128
+    /// bits (when it does not, the product is not used).</summary>
+    private static UInt128 multiplyUnsigned128(UInt128 a, UInt128 b, out bool fits)
     {
-        if (a.hi != b.hi)
-        {
-            return (a.hi < b.hi) ? -1 : 1;
-        }
-        if (a.lo != b.lo)
-        {
-            return (a.lo < b.lo) ? -1 : 1;
-        }
-        return 0;
-    }
-
-    /// isOneUnsigned128 is Go's isOneU.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool isOneUnsigned128(UnsignedInt128 a)
-    {
-        return a.hi == 0 && a.lo == 1;
-    }
-
-    /// isZeroUnsigned128 is Go's isZeroU.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool isZeroUnsigned128(UnsignedInt128 a)
-    {
-        return (a.hi | a.lo) == 0;
-    }
-
-    /// addUnsigned128 is Go's addU.
-    private static UnsignedInt128 addUnsigned128(UnsignedInt128 a, UnsignedInt128 b)
-    {
-        ulong c;
-        ulong lo = add64(a.lo, b.lo, 0, out c);
-        ulong hi = add64(a.hi, b.hi, c, out c);
-        return makeUnsigned128(hi, lo);
-    }
-
-    /// subtractUnsigned128 is Go's subU.
-    private static UnsignedInt128 subtractUnsigned128(UnsignedInt128 a, UnsignedInt128 b)
-    {
-        ulong c;
-        ulong lo = sub64(a.lo, b.lo, 0, out c);
-        ulong hi = sub64(a.hi, b.hi, c, out c);
-        return makeUnsigned128(hi, lo);
-    }
-
-    /// multiplyUnsigned128 (Go's mulU) returns a * b and whether it fits in 128 bits.
-    private static UnsignedInt128 multiplyUnsigned128(UnsignedInt128 a, UnsignedInt128 b, out bool fits)
-    {
-        if (a.hi != 0 && b.hi != 0)
+        ulong ahi = (ulong)(a >> 64), alo = (ulong)a, bhi = (ulong)(b >> 64), blo = (ulong)b;
+        if (ahi != 0 && bhi != 0)
         {
             fits = false;
-            return makeUnsigned128(0, 0);
+            return UInt128.Zero;
         }
-        ulong lo, l1, l2, c1, c2;
-        ulong hi = mul64(a.lo, b.lo, out lo);
-        ulong h1 = mul64(a.hi, b.lo, out l1);
-        ulong h2 = mul64(a.lo, b.hi, out l2);
-        hi = add64(hi, l1, 0, out c1);
-        hi = add64(hi, l2, 0, out c2);
+        ulong hi = mul64(alo, blo, out ulong lo);
+        ulong h1 = mul64(ahi, blo, out ulong l1);
+        ulong h2 = mul64(alo, bhi, out ulong l2);
+        hi = add64(hi, l1, 0, out ulong c1);
+        hi = add64(hi, l2, 0, out ulong c2);
         fits = (h1 | h2 | c1 | c2) == 0;
-        return makeUnsigned128(hi, lo);
+        return new UInt128(hi, lo);
     }
 
-    /// divideUnsigned128ByWord (Go's divWordU) returns the quotient and remainder of a by d.
-    private static UnsignedInt128 divideUnsigned128ByWord(UnsignedInt128 a, ulong d, out ulong rem)
-    {
-        ulong hi = a.hi / d;
-        ulong r = a.hi - hi * d;
-        ulong lo = divide128By64(r, a.lo, d, out r);
-        rem = r;
-        return makeUnsigned128(hi, lo);
-    }
-
-    /// bitLengthUnsigned128 is Go's lenU.
+    /// <summary>divideUnsigned128ByWord (Go's divWordU) returns the quotient and remainder
+    /// of a by d.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int bitLengthUnsigned128(UnsignedInt128 a)
+    private static UInt128 divideUnsigned128ByWord(UInt128 a, ulong d, out ulong rem)
     {
-        if (a.hi != 0)
-        {
-            return 64 + bitLength64(a.hi);
-        }
-        return bitLength64(a.lo);
+        ulong ahi = (ulong)(a >> 64);
+        ulong hi = ahi / d, r = ahi % d;
+        ulong lo = divide128By64(r, (ulong)a, d, out rem);
+        return new UInt128(hi, lo);
     }
 
-    /// decimalDigitCount128 (Go's digitsU) returns the number of decimal digits of a, and 0
-    /// for zero.
-    private static int decimalDigitCount128(UnsignedInt128 a)
+    /// <summary>bitLengthUnsigned128 is Go's lenU.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int bitLengthUnsigned128(UInt128 a)
+    {
+        return 128 - (int)UInt128.LeadingZeroCount(a);
+    }
+
+    /// <summary>decimalDigitCount128 (Go's digitsU) returns the number of decimal digits of
+    /// a, and 0 for zero.</summary>
+    private static int decimalDigitCount128(UInt128 a)
     {
         int d = (bitLengthUnsigned128(a) * 1233) >> 12;
-        if (d < 39 && compareUnsigned128(a, powerOfTen128(d)) >= 0)
+        if (d < 39 && a >= powerOfTen128(d))
         {
             d++;
         }
         return d;
     }
 
-    /// stripTrailingZeros128 (Go's stripU) returns a nonzero a without its trailing decimal
-    /// zeros, and how many there were.
-    private static UnsignedInt128 stripTrailingZeros128(UnsignedInt128 a, out int n)
+    /// <summary>stripTrailingZeros128 (Go's stripU) returns a nonzero a without its trailing
+    /// decimal zeros, and how many there were.</summary>
+    private static UInt128 stripTrailingZeros128(UInt128 a, out long n)
     {
         n = 0;
-        while ((a.lo & 1) == 0)
+        while (((ulong)a & 1) == 0)
         {
-            ulong r;
-            UnsignedInt128 q = divideUnsigned128ByWord(a, 10, out r);
+            UInt128 q = divideUnsigned128ByWord(a, 10, out ulong r);
             if (r != 0)
             {
                 break;
@@ -1225,20 +1156,20 @@ internal static unsafe class MultiPrecisionElementary
         return a;
     }
 
-    /// powerUnsigned128 (Go's powU) returns a^n and whether it fits in 128 bits.
-    private static UnsignedInt128 powerUnsigned128(UnsignedInt128 a, uint n, out bool ok)
+    /// <summary>powerUnsigned128 (Go's powU) returns a^n and whether it fits in 128
+    /// bits.</summary>
+    private static UInt128 powerUnsigned128(UInt128 a, ulong n, out bool ok)
     {
-        uint l = (uint)bitLengthUnsigned128(a);
+        ulong l = (ulong)bitLengthUnsigned128(a);
         if (l > 1 && (n >= 128 || (l - 1) * n >= 128))
         {
             ok = false;
-            return makeUnsigned128(0, 0);
+            return UInt128.Zero;
         }
-        UnsignedInt128 r = makeUnsigned128(0, 1);
+        UInt128 r = UInt128.One;
         for (int i = bitLength64(n) - 1; i >= 0; i--)
         {
-            bool fits;
-            r = multiplyUnsigned128(r, r, out fits);
+            r = multiplyUnsigned128(r, r, out bool fits);
             if (!fits)
             {
                 ok = false;
@@ -1260,17 +1191,20 @@ internal static unsafe class MultiPrecisionElementary
 
     // MARK: - Decimals
 
-    /// FAR_EXPONENT is an exponent beyond every format's range in either direction (Go's farExp).
-    private const int FAR_EXPONENT = 1 << 24;
+    /// <summary>farExp is an exponent beyond every format's range in either
+    /// direction.</summary>
+    private const long FAR_EXPONENT = 1L << 24;
 
-    /// clampExponent is Go's clampExp.
-    private static int clampExponent(long e)
+    /// <summary>clampExponent is Go's clampExp.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static long clampExponent(long e)
     {
-        return (int)minInt64(maxInt64(e, -FAR_EXPONENT), FAR_EXPONENT);
+        return Math.Clamp(e, -FAR_EXPONENT, FAR_EXPONENT);
     }
 
-    /// multiplyExponent (Go's mulExp) returns e * n, limited to +-2*farExp.
-    private static long multiplyExponent(int e, long n)
+    /// <summary>multiplyExponent (Go's mulExp) returns e * n, limited to
+    /// +-2*farExp.</summary>
+    private static long multiplyExponent(long e, long n)
     {
         if (e == 0 || n == 0)
         {
@@ -1280,124 +1214,130 @@ internal static unsafe class MultiPrecisionElementary
         {
             if ((e < 0) != (n < 0))
             {
-                return -2 * (long)FAR_EXPONENT;
+                return -2 * FAR_EXPONENT;
             }
-            return 2 * (long)FAR_EXPONENT;
+            return 2 * FAR_EXPONENT;
         }
-        return (long)e * n;
+        return e * n;
     }
 
     private const int DECIMAL128_DIGITS = 34; // decimal128's digits
 
-    /// nanResult is Go's resNaN.
+    private static UnpackedDecimal unpacked(UnpackedKind kind, bool negative, UInt128 coefficient, long exponent)
+    {
+        return new UnpackedDecimal(kind, negative, coefficient, exponent);
+    }
+
+    /// <summary>nanResult is Go's resNaN.</summary>
     private static UnroundedResult nanResult()
     {
-        return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_NAN, false, default, 0), false);
+        return new UnroundedResult(unpacked(UnpackedKind.NaN, false, 0, 0), false);
     }
 
-    /// infinityResult is Go's resInf.
+    /// <summary>infinityResult is Go's resInf.</summary>
     private static UnroundedResult infinityResult(bool neg)
     {
-        return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_INFINITY, neg, default, 0), false);
+        return new UnroundedResult(unpacked(UnpackedKind.Infinity, neg, 0, 0), false);
     }
 
-    /// zeroResult is Go's resZero.
+    /// <summary>zeroResult is Go's resZero.</summary>
     private static UnroundedResult zeroResult(bool neg, long e)
     {
-        return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, neg, default, clampExponent(e)), false);
+        return new UnroundedResult(unpacked(UnpackedKind.Finite, neg, 0, clampExponent(e)), false);
     }
 
-    /// oneResult is Go's resOne.
+    /// <summary>oneResult is Go's resOne.</summary>
     private static UnroundedResult oneResult()
     {
-        return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, makeUnsigned128(0, 1), 0), false);
+        return new UnroundedResult(unpacked(UnpackedKind.Finite, false, 1, 0), false);
     }
 
-    /// exactResult (Go's exact) returns the result for the exact value (-1)^neg * c * 10^e,
-    /// written with the exponent nearest to pref that the precision allows.
-    private static UnroundedResult exactResult(bool neg, UnsignedInt128 c, long e, long pref)
+    /// <summary>exactResult (Go's exact) returns the result for the exact value (-1)^neg * c
+    /// * 10^e, written with the exponent nearest to pref that the precision allows.</summary>
+    private static UnroundedResult exactResult(bool neg, UInt128 c, long e, long pref)
     {
-        if (isZeroUnsigned128(c))
+        if (c == 0)
         {
             return zeroResult(neg, pref);
         }
-        long k = minInt64(e - pref, (long)(DECIMAL128_DIGITS - decimalDigitCount128(c)));
+        long k = Math.Min(e - pref, DECIMAL128_DIGITS - decimalDigitCount128(c));
         if (k > 0)
         {
-            c = multiplyUnsigned128(c, powerOfTen128((int)k), out _);
+            c = multiplyUnsigned128(c, powerOfTen128(k), out _);
             e -= k;
         }
-        return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, neg, c, clampExponent(e)), false);
+        return new UnroundedResult(unpacked(UnpackedKind.Finite, neg, c, clampExponent(e)), false);
     }
 
-    /// stripOperandTrailingZeros (Go's strip) returns x, finite and not zero, with no
-    /// trailing zeros.
-    private static UnsignedInt128 stripOperandTrailingZeros(UnpackedDecimal x, out int e)
+    /// <summary>stripOperandTrailingZeros (Go's strip) returns x, finite and not zero, with
+    /// no trailing zeros: its coefficient and exponent.</summary>
+    private static UInt128 stripOperandTrailingZeros(UnpackedDecimal x, out long e)
     {
-        int n;
-        UnsignedInt128 c = stripTrailingZeros128(x.coefficient, out n);
+        UInt128 c = stripTrailingZeros128(x.coefficient, out long n);
         e = x.exponent + n;
         return c;
     }
 
-    /// isExactlyOne is Go's isOne.
-    private static bool isExactlyOne(UnsignedInt128 c, int e)
+    /// <summary>isExactlyOne is Go's isOne.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool isExactlyOne(UInt128 c, long e)
     {
         return isOneUnsigned128(c) && e == 0;
     }
 
-    /// isBelowOne is Go's belowOne.
-    private static bool isBelowOne(UnsignedInt128 c, int e)
+    /// <summary>isBelowOne is Go's belowOne.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool isBelowOne(UInt128 c, long e)
     {
         return decimalDigitCount128(c) + e <= 0;
     }
 
-    /// isZeroOperand is Go's decIsZero.
+    /// <summary>isZeroOperand is Go's decIsZero.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool isZeroOperand(UnpackedDecimal x)
     {
-        return x.kind == UnpackedKind.UNPACKED_FINITE && isZeroUnsigned128(x.coefficient);
+        return x.kind == UnpackedKind.Finite && x.coefficient == 0;
     }
 
-    /// exactPower (Go's powExact) returns (c * 10^e)^n as N * 10^exp when that is a decimal
-    /// of at most 38 digits; c has no trailing zeros and n is not 0.
-    private static bool exactPower(UnsignedInt128 c, int e, long n, out UnsignedInt128 N, out long exp)
+    /// <summary>exactPower (Go's powExact) returns (c * 10^e)^n as N * 10^exp when that is a
+    /// decimal of at most 38 digits; c has no trailing zeros and n is not 0. False
+    /// otherwise.</summary>
+    private static bool exactPower(UInt128 c, long e, long n, out UInt128 bigN, out long exp)
     {
         exp = multiplyExponent(e, n);
-        N = default;
+        bigN = c;
         if (isOneUnsigned128(c))
         {
-            N = c;
             return true;
         }
-        if (n > 127 || n < -127)
+        if (n < -127 || n > 127)
         {
             return false;
         }
         bool ok;
         if (n > 0)
         {
-            N = powerUnsigned128(c, (uint)n, out ok);
+            bigN = powerUnsigned128(c, (ulong)n, out ok);
             return ok;
         }
         long m = -n;
-        if ((c.hi == 0 && (c.lo & (c.lo - 1)) == 0) || (c.lo == 0 && (c.hi & (c.hi - 1)) == 0))
+        if ((c & (c - 1)) == 0)
         {
             // 1/2^a = 5^a / 10^a
-            long a = (long)(bitLengthUnsigned128(c) - 1) * m;
+            long a = (bitLengthUnsigned128(c) - 1) * m;
             if (a > 55)
             {
                 return false;
             }
-            N = powerUnsigned128(makeUnsigned128(0, 5), (uint)a, out ok);
+            bigN = powerUnsigned128(5, (ulong)a, out ok);
             exp -= a;
             return ok;
         }
         // 1/5^b = 2^b / 10^b
         long b = 0;
-        while (true)
+        for (;;)
         {
-            ulong r;
-            UnsignedInt128 q = divideUnsigned128ByWord(c, 5, out r);
+            UInt128 q = divideUnsigned128ByWord(c, 5, out ulong r);
             if (r != 0)
             {
                 break;
@@ -1410,86 +1350,83 @@ internal static unsafe class MultiPrecisionElementary
             return false;
         }
         b *= m;
-        N = (b >= 64) ? makeUnsigned128(1UL << (int)(b - 64), 0) : makeUnsigned128(0, 1UL << (int)b);
         exp -= b;
+        bigN = UInt128.One << (int)b;
         return true;
     }
 
-    /// onePlusOperand (Go's onePlus) returns 1 + x as c * 10^e with c below 10^38 and no
-    /// trailing zeros, if it can be written so. x is finite, not zero and above -1.
-    private static bool onePlusOperand(UnpackedDecimal x, out UnsignedInt128 cOut, out int eOut)
+    /// <summary>onePlusOperand (Go's onePlus) returns 1 + x as c * 10^e with c below 10^38
+    /// and no trailing zeros, if it can be written so (ok); it returns x stripped when it
+    /// cannot. x is finite, not zero and above -1.</summary>
+    private static UInt128 onePlusOperand(UnpackedDecimal x, out long eOut, out bool ok)
     {
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
-        cOut = c;
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
         eOut = e;
-        int n;
+        ok = false;
         if (e >= 0)
         {
             if (x.negative || e > 37)
             {
-                return false;
+                return c;
             }
-            bool fits;
-            UnsignedInt128 v = multiplyUnsigned128(c, powerOfTen128(e), out fits);
-            if (!fits || compareUnsigned128(v, powerOfTen128(38)) >= 0)
+            UInt128 v0 = multiplyUnsigned128(c, powerOfTen128(e), out bool fits);
+            if (!fits || v0 >= powerOfTen128(38))
             {
-                return false;
+                return c;
             }
-            v = addUnsigned128(v, makeUnsigned128(0, 1));
-            v = stripTrailingZeros128(v, out n);
-            cOut = v;
-            eOut = n;
-            return compareUnsigned128(v, powerOfTen128(38)) < 0;
+            UInt128 v = stripTrailingZeros128(v0 + 1, out long nz);
+            eOut = nz;
+            ok = v < powerOfTen128(38);
+            return v;
         }
         if (-e > 37)
         {
-            return false;
+            return c;
         }
-        UnsignedInt128 one = powerOfTen128(-e);
-        c = x.negative ? subtractUnsigned128(one, c) : addUnsigned128(one, c);
-        c = stripTrailingZeros128(c, out n);
-        cOut = c;
+        UInt128 one = powerOfTen128(-e);
+        UInt128 s = stripTrailingZeros128(x.negative ? one - c : one + c, out long n);
         eOut = e + n;
-        return true;
+        ok = true;
+        return s;
     }
 
     // MARK: - Constants
 
-    private const int LN2_BINARY_EXPONENT = -576;
-    private const int LN10_BINARY_EXPONENT = -574;
+    private const long LN2_BINARY_EXPONENT = -576;
+    private const long LN10_BINARY_EXPONENT = -574;
     private const int LOG_CONSTANT_WORDS = 9;
+    private const long MAX_POWER_OF_TEN_RECIPROCAL = 38;
 
-    private const int MAX_POWER_OF_TEN_RECIPROCAL = 38;
-
-    // The functions below never write the words of an operand, so the constant tables can
-    // be operands (ElementaryTables: POWER_OF_TEN_RECIPROCALS, MULTI_PRECISION_LN2_WORDS,
-    // MULTI_PRECISION_LN10_WORDS).
-    private static MultiWordFloat powerOfTenReciprocal(int k)
+    /// <summary>powerOfTenReciprocal returns the first 192 bits of 10^-k, for k in [1,
+    /// 38].</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MultiWordFloat powerOfTenReciprocal(ref WordArena a, long k)
     {
-        return new MultiWordFloat(POWER_OF_TEN_RECIPROCALS + 3 * (k - 1), 3,
-                                  -(bitLengthUnsigned128(powerOfTen128(k)) + 191), false);
+        return constantFloat(ref a,
+                             POWER_OF_TEN_RECIPROCALS.Slice((int)(k - 1) * POWER_OF_TEN_RECIPROCALS_ROW_WORDS,
+                                                            POWER_OF_TEN_RECIPROCALS_ROW_WORDS),
+                             -(bitLengthUnsigned128(powerOfTen128(k)) + 191));
     }
 
     // MARK: - Powers of ten
 
-    /// powerOfTenFloat is Go's mpPow10.
-    private static MultiWordFloat powerOfTenFloat(ref WordArena a, int n, int e)
+    /// <summary>powerOfTenFloat is Go's mpPow10.</summary>
+    private static MultiWordFloat powerOfTenFloat(ref WordArena a, int n, long e)
     {
-        uint u = (e < 0) ? (uint)(-e) : (uint)e;
+        ulong u = unsignedAbs(e);
         int m0 = arenaCurrentMark(ref a);
         if (u < 20)
         {
             if (e < 0)
             {
-                return arenaReleaseKeeping(
-                    ref a, m0, divideFloatByWord(ref a, n, floatFromWord(ref a, n, 1), pow10_64((int)u)));
+                MultiWordFloat one = floatFromWord(ref a, n, 1);
+                MultiWordFloat q = divideFloatByWord(ref a, n, one, p10lo((int)u));
+                return arenaReleaseKeeping(ref a, m0, q);
             }
-            return floatFromWord(ref a, n, pow10_64((int)u));
+            return floatFromWord(ref a, n, p10lo((int)u));
         }
-        ulong* slot = arenaTakeWords(ref a, n + 1);
-        ulong one = 1;
-        MultiWordFloat r = normalizeIntoWords(slot, n + 1, &one, 1, 0, false);
+        int slot = arenaTakeWords(ref a, n + 1);
+        MultiWordFloat r = oneIntoWords(a.words, slot, n + 1);
         MultiWordFloat p = floatFromWord(ref a, n + 1, 10);
         for (int i = bitLength64(u) - 1; i >= 0; i--)
         {
@@ -1499,134 +1436,164 @@ internal static unsafe class MultiPrecisionElementary
             {
                 t = multiplyFloats(ref a, n + 1, t, p);
             }
-            r = copyIntoSlot(slot, t);
+            r = copyIntoSlot(a.words, slot, t);
             arenaReleaseToMark(ref a, m);
         }
         if (e < 0)
         {
-            return arenaReleaseKeeping(ref a, m0, divideFloats(ref a, n, floatFromWord(ref a, n + 1, 1), r));
+            MultiWordFloat one = floatFromWord(ref a, n + 1, 1);
+            MultiWordFloat q = divideFloats(ref a, n, one, r);
+            return arenaReleaseKeeping(ref a, m0, q);
         }
-        return arenaReleaseKeeping(ref a, m0, normalizeInArena(ref a, n, r.words, r.wordCount, r.binaryExponent, false));
+        r.negative = false;
+        MultiWordFloat z = normalizeInArena(ref a, n, r);
+        return arenaReleaseKeeping(ref a, m0, z);
     }
 
-    private const int MAX_EXACT_POWER_OF_TEN = 76;
+    private const long MAX_EXACT_POWER_OF_TEN = 76;
 
-    /// exactPowerOfTenFloat is Go's mpPow10Exact.
-    private static MultiWordFloat exactPowerOfTenFloat(ref WordArena a, int k)
+    /// <summary>exactPowerOfTenFloat is Go's mpPow10Exact.</summary>
+    private static MultiWordFloat exactPowerOfTenFloat(ref WordArena a, long k)
     {
         if (k <= 38)
         {
-            UnsignedInt128 p = powerOfTen128(k);
-            if (p.hi == 0)
+            UInt128 p = powerOfTen128(k);
+            if ((p >> 64) == 0)
             {
-                return floatFromWord(ref a, 1, p.lo);
+                return floatFromWord(ref a, 1, (ulong)p);
             }
-            return floatFromUnsigned128(ref a, 2, p.hi, p.lo);
+            return floatFromUnsigned128(ref a, 2, p);
         }
-        UnsignedInt128 x = powerOfTen128(38), y = powerOfTen128(k - 38);
-        ulong* w = stackalloc ulong[4];
-        ulong c, hi, lo, w0;
-        w[1] = mul64(x.lo, y.lo, out w0);
-        w[0] = w0;
-        hi = mul64(x.hi, y.lo, out lo);
-        w[1] = add64(w[1], lo, 0, out c);
-        w[2] = hi + c;
-        hi = mul64(x.lo, y.hi, out lo);
-        w[1] = add64(w[1], lo, 0, out c);
-        w[2] = add64(w[2], hi, c, out c);
-        w[3] = c;
-        hi = mul64(x.hi, y.hi, out lo);
-        w[2] = add64(w[2], lo, 0, out c);
-        w[3] += hi + c;
-        int l = 4;
-        while (w[l - 1] == 0)
+        UInt128 x = powerOfTen128(38);
+        UInt128 y = powerOfTen128(k - 38);
+        ulong xlo = (ulong)x, xhi = (ulong)(x >> 64), ylo = (ulong)y, yhi = (ulong)(y >> 64);
+        ulong c, hi, lo;
+        ulong w1 = mul64(xlo, ylo, out ulong w0);
+        hi = mul64(xhi, ylo, out lo);
+        w1 = add64(w1, lo, 0, out c);
+        ulong w2 = hi + c;
+        hi = mul64(xlo, yhi, out lo);
+        w1 = add64(w1, lo, 0, out c);
+        w2 = add64(w2, hi, c, out c);
+        ulong w3 = c;
+        hi = mul64(xhi, yhi, out lo);
+        w2 = add64(w2, lo, 0, out c);
+        w3 += hi + c;
+        int l = (w3 != 0) ? 4 : (w2 != 0) ? 3 : (w1 != 0) ? 2 : 1;
+        // The words in the store, then normalized in place (each word is read before the one
+        // above it is written, from the top down).
+        int t = arenaTakeWords(ref a, l);
+        Span<ulong> st = a.words;
+        st[t] = w0;
+        if (l > 1) { st[t + 1] = w1; }
+        if (l > 2) { st[t + 2] = w2; }
+        if (l > 3) { st[t + 3] = w3; }
+        int lz = leadingZeros64(st[t + l - 1]);
+        if (lz != 0)
         {
-            l--;
+            for (int i = l - 1; i >= 0; i--)
+            {
+                ulong below = (i > 0) ? st[t + i - 1] : 0;
+                st[t + i] = (st[t + i] << lz) | (below >> (64 - lz));
+            }
         }
-        return normalizeIntoWords(arenaTakeWords(ref a, l), l, w, l, 0, false);
+        return new MultiWordFloat(t, l, -lz, false);
     }
 
-    /// floatFromDecimal (Go's mpDec) returns (-1)^neg * c * 10^e to within four units in the
-    /// last of n words.
-    private static MultiWordFloat floatFromDecimal(ref WordArena a, int n, bool neg, UnsignedInt128 c, int e)
+    /// <summary>floatFromDecimal (Go's mpDec) returns (-1)^neg * c * 10^e to within four
+    /// units in the last of n words.</summary>
+    private static MultiWordFloat floatFromDecimal(ref WordArena a, int n, bool neg, UInt128 c, long e)
     {
-        MultiWordFloat v;
         if (e < 0 && -e <= MAX_POWER_OF_TEN_RECIPROCAL && n == 3)
         {
-            ulong* store = stackalloc ulong[3];
-            WordArena t = new WordArena(store, 3);
-            v = multiplyFloats(ref a, n, floatFromUnsigned128(ref t, n, c.hi, c.lo), powerOfTenReciprocal(-e));
-            v.negative = neg;
-            return v;
+            // The C puts c in a store of its own; here it takes three words of the arena,
+            // which the caller's release gives back.
+            MultiWordFloat cf = floatFromUnsigned128(ref a, n, c);
+            MultiWordFloat rp = powerOfTenReciprocal(ref a, -e);
+            MultiWordFloat product = multiplyFloats(ref a, n, cf, rp);
+            product.negative = neg;
+            return product;
         }
         int m = arenaCurrentMark(ref a);
-        v = floatFromUnsigned128(ref a, n, c.hi, c.lo);
+        MultiWordFloat v = floatFromUnsigned128(ref a, n, c);
         if (e > 0 && e < 20)
         {
-            v = multiplyFloatByWord(ref a, n, v, pow10_64(e));
+            v = multiplyFloatByWord(ref a, n, v, p10lo((int)e));
         }
         else if (e < 0 && -e < 20)
         {
-            v = divideFloatByWord(ref a, n, v, pow10_64(-e));
+            v = divideFloatByWord(ref a, n, v, p10lo((int)-e));
         }
         else if (e > 0 && e <= MAX_EXACT_POWER_OF_TEN)
         {
-            v = multiplyFloats(ref a, n, v, exactPowerOfTenFloat(ref a, e));
+            MultiWordFloat p = exactPowerOfTenFloat(ref a, e);
+            v = multiplyFloats(ref a, n, v, p);
         }
         else if (e < 0 && -e <= MAX_EXACT_POWER_OF_TEN)
         {
-            v = divideFloats(ref a, n, v, exactPowerOfTenFloat(ref a, -e));
+            MultiWordFloat p = exactPowerOfTenFloat(ref a, -e);
+            v = divideFloats(ref a, n, v, p);
         }
         else if (e != 0)
         {
-            v = multiplyFloats(ref a, n, v, powerOfTenFloat(ref a, n, e));
+            MultiWordFloat p = powerOfTenFloat(ref a, n, e);
+            v = multiplyFloats(ref a, n, v, p);
         }
         v.negative = neg;
         return arenaReleaseKeeping(ref a, m, v);
     }
 
-    /// scaleByPowerOfTen (Go's mpScale10) returns v * 10^-q to within four units in the last
-    /// of n words.
-    private static MultiWordFloat scaleByPowerOfTen(ref WordArena a, int n, MultiWordFloat v, int q)
+    /// <summary>scaleByPowerOfTen (Go's mpScale10) returns v * 10^-q to within four units
+    /// in the last of n words.</summary>
+    private static MultiWordFloat scaleByPowerOfTen(ref WordArena a, int n, MultiWordFloat v, long q)
     {
         if (q == 0)
         {
-            return normalizeInArena(ref a, n, v.words, v.wordCount, v.binaryExponent, v.negative);
+            return normalizeInArena(ref a, n, v);
         }
         if (q > 0 && q <= MAX_POWER_OF_TEN_RECIPROCAL && n == 3)
         {
-            return multiplyFloats(ref a, n, v, powerOfTenReciprocal(q));
+            MultiWordFloat rp = powerOfTenReciprocal(ref a, q);
+            return multiplyFloats(ref a, n, v, rp);
         }
-        ulong* store = stackalloc ulong[4];
-        WordArena t = new WordArena(store, 4);
-        if (q < 0 && q >= -MAX_EXACT_POWER_OF_TEN)
+        if (q >= -MAX_EXACT_POWER_OF_TEN && q <= MAX_EXACT_POWER_OF_TEN)
         {
-            return multiplyFloats(ref a, n, v, exactPowerOfTenFloat(ref t, -q));
-        }
-        if (q > 0 && q <= MAX_EXACT_POWER_OF_TEN)
-        {
-            return divideFloats(ref a, n, v, exactPowerOfTenFloat(ref t, q));
+            // The C puts the exact power in a store of its own; here it takes words of the
+            // arena, which the caller's release gives back.
+            if (q < 0)
+            {
+                MultiWordFloat pn = exactPowerOfTenFloat(ref a, -q);
+                return multiplyFloats(ref a, n, v, pn);
+            }
+            MultiWordFloat pp = exactPowerOfTenFloat(ref a, q);
+            return divideFloats(ref a, n, v, pp);
         }
         int m = arenaCurrentMark(ref a);
-        return arenaReleaseKeeping(ref a, m, multiplyFloats(ref a, n, v, powerOfTenFloat(ref a, n, -q)));
+        MultiWordFloat p = powerOfTenFloat(ref a, n, -q);
+        MultiWordFloat z = multiplyFloats(ref a, n, v, p);
+        return arenaReleaseKeeping(ref a, m, z);
     }
 
     // MARK: - Powers, logarithms, the exponential
 
-    // The outcomes of an evaluation other than a value (Go's ev* constants).
-    private const int EVALUATION_VALUE = 0;
-    private const int EVALUATION_JUST_ABOVE = 1;
-    private const int EVALUATION_JUST_BELOW = 2;
-    private const int EVALUATION_OVERFLOW = 3;
-    private const int EVALUATION_UNDERFLOW = 4;
-
-    private const long MAX_POWER_BY_SQUARING = 1 << 20;
-
-    /// integerPower (Go's mpPowInt) returns b^k for a positive b and |k| <= 2^20, by repeated
-    /// squaring.
-    private static MultiWordFloat integerPower(ref WordArena a, int n, MultiWordFloat b, long k, out int ev)
+    /// <summary>The outcomes of an evaluation (Go's ev* constants).</summary>
+    private enum EvaluationOutcome
     {
-        ulong u = (k < 0) ? (ulong)(-k) : (ulong)k;
+        Value,
+        JustAbove,
+        JustBelow,
+        Overflow,
+        Underflow,
+    }
+
+    private const long MAX_POWER_BY_SQUARING = 1L << 20;
+
+    /// <summary>integerPower (Go's mpPowInt) returns b^k for a positive b and |k| &lt;= 2^20,
+    /// by repeated squaring.</summary>
+    private static MultiWordFloat integerPower(ref WordArena a, int n, MultiWordFloat b, long k,
+                                               out EvaluationOutcome ev)
+    {
+        ulong u = unsignedAbs(k);
         bool huge = false, tiny = false;
         long t = binaryExponentAbove(b);
         if (t > 1)
@@ -1639,31 +1606,35 @@ internal static unsafe class MultiPrecisionElementary
         }
         if ((huge && k > 0) || (tiny && k < 0))
         {
-            ev = EVALUATION_OVERFLOW;
-            return MULTI_WORD_FLOAT_ZERO;
+            ev = EvaluationOutcome.Overflow;
+            return zeroFloat();
         }
         if (huge || tiny)
         {
-            ev = EVALUATION_UNDERFLOW;
-            return MULTI_WORD_FLOAT_ZERO;
+            ev = EvaluationOutcome.Underflow;
+            return zeroFloat();
         }
-        ev = EVALUATION_VALUE;
+        ev = EvaluationOutcome.Value;
         int m0 = arenaCurrentMark(ref a);
-        ulong* slot = arenaTakeWords(ref a, n);
+        int slot = arenaTakeWords(ref a, n);
         if (u == 0)
         {
-            ulong one = 1;
-            return normalizeIntoWords(slot, n, &one, 1, 0, false);
+            return oneIntoWords(a.words, slot, n);
         }
         MultiWordFloat r;
         if (n == 3 && b.wordCount == 3)
         {
-            int exp = powerOfThreeWords(slot, b.words, b.binaryExponent, u);
+            Span<ulong> st = a.words;
+            ThreeWords bw = new ThreeWords(st[b.words], st[b.words + 1], st[b.words + 2]);
+            long exp = powerOfThreeWords(out ThreeWords rw, in bw, b.binaryExponent, u);
+            st[slot] = rw.w0;
+            st[slot + 1] = rw.w1;
+            st[slot + 2] = rw.w2;
             r = new MultiWordFloat(slot, 3, exp, false);
         }
         else
         {
-            r = normalizeIntoWords(slot, n, b.words, b.wordCount, b.binaryExponent, b.negative);
+            r = normalizeIntoWords(a.words, slot, n, b.words, b.wordCount, b.binaryExponent, b.negative);
             for (int i = bitLength64(u) - 2; i >= 0 && !a.overflowed; i--)
             {
                 int m = arenaCurrentMark(ref a);
@@ -1672,141 +1643,172 @@ internal static unsafe class MultiPrecisionElementary
                 {
                     tt = multiplyFloats(ref a, n, tt, b);
                 }
-                r = copyIntoSlot(slot, tt);
+                r = copyIntoSlot(a.words, slot, tt);
                 arenaReleaseToMark(ref a, m);
             }
         }
         if (k < 0)
         {
-            r = divideFloats(ref a, n, floatFromWord(ref a, n, 1), r);
+            MultiWordFloat one = floatFromWord(ref a, n, 1);
+            r = divideFloats(ref a, n, one, r);
         }
         return arenaReleaseKeeping(ref a, m0, r);
     }
 
-    /// seriesTermWords is Go's termWords.
-    private static int seriesTermWords(int n, int top)
+    /// <summary>seriesTermWords is Go's termWords.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int seriesTermWords(int n, long top)
     {
-        return minInt(maxInt((64 * n + top + 8 + bitLength64((ulong)n) + 63) / 64, 1), n);
+        return (int)Math.Clamp((64L * n + top + 8 + bitLength64((ulong)n) + 63) / 64, 1L, (long)n);
     }
 
-    /// truncateToTopWords (Go's mpTop) returns x truncated to its first k words, if it has
-    /// more.
+    /// <summary>truncateToTopWords (Go's mpTop) returns x truncated to its first k words, if
+    /// it has more.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static MultiWordFloat truncateToTopWords(MultiWordFloat x, int k)
     {
-        int d = x.wordCount - k;
-        if (d > 0)
+        if (x.wordCount > k)
         {
+            int d = x.wordCount - k;
             x.words += d;
             x.wordCount = k;
-            x.binaryExponent += 64 * d;
+            x.binaryExponent += 64L * d;
         }
         return x;
     }
 
-    /// multiplyFloatByInteger is Go's mpMulInt.
+    /// <summary>multiplyFloatByInteger is Go's mpMulInt.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static MultiWordFloat multiplyFloatByInteger(ref WordArena a, int n, MultiWordFloat x, long k)
     {
         if (k < 0)
         {
-            return negateFloat(multiplyFloatByWord(ref a, n, x, (ulong)(-k)));
+            return negateFloat(multiplyFloatByWord(ref a, n, x, unsignedAbs(k)));
         }
         return multiplyFloatByWord(ref a, n, x, (ulong)k);
     }
 
-    /// twiceAtanh (Go's mpAtanh2) returns 2 atanh(z) = ln((1+z)/(1-z)), for |z| <= 1/2.
+    /// <summary>twiceAtanh (Go's mpAtanh2) returns 2 atanh(z) = ln((1+z)/(1-z)), for |z|
+    /// &lt;= 1/2.</summary>
     private static MultiWordFloat twiceAtanh(ref WordArena a, int n, MultiWordFloat z)
     {
         if (z.wordCount == 0)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
         int m0 = arenaCurrentMark(ref a);
         MultiWordFloat w = multiplyFloats(ref a, n, z, z);
-        ulong* sumSlot = arenaTakeWords(ref a, n);
-        ulong* pSlot = arenaTakeWords(ref a, n);
-        ulong one = 1;
-        MultiWordFloat sum = normalizeIntoWords(sumSlot, n, &one, 1, 0, false);
-        MultiWordFloat p = copyIntoSlot(pSlot, sum);
+        int sumSlot = arenaTakeWords(ref a, n);
+        int pSlot = arenaTakeWords(ref a, n);
+        MultiWordFloat sum = oneIntoWords(a.words, sumSlot, n);
+        MultiWordFloat p = copyIntoSlot(a.words, pSlot, sum);
         for (ulong k = 3; !a.overflowed; k += 2)
         {
             int m = arenaCurrentMark(ref a);
             int nk = seriesTermWords(n, binaryExponentAbove(p) + binaryExponentAbove(w));
-            p = copyIntoSlot(pSlot, multiplyFloats(ref a, nk, truncateToTopWords(p, nk), truncateToTopWords(w, nk)));
-            if (p.wordCount == 0 || binaryExponentAbove(p) < -(64 * n + 2))
+            MultiWordFloat pw = multiplyFloats(ref a, nk, truncateToTopWords(p, nk), truncateToTopWords(w, nk));
+            p = copyIntoSlot(a.words, pSlot, pw);
+            if (p.wordCount == 0 || binaryExponentAbove(p) < -(64L * n + 2))
             {
                 break;
             }
-            sum = copyIntoSlot(sumSlot, addFloats(ref a, n, sum, divideFloatByWord(ref a, nk, p, k)));
+            MultiWordFloat term = divideFloatByWord(ref a, nk, p, k);
+            MultiWordFloat s = addFloats(ref a, n, sum, term);
+            sum = copyIntoSlot(a.words, sumSlot, s);
             arenaReleaseToMark(ref a, m);
         }
-        return arenaReleaseKeeping(ref a, m0, scaleByPowerOfTwo(multiplyFloats(ref a, n, z, sum), 1));
+        MultiWordFloat zs = multiplyFloats(ref a, n, z, sum);
+        return arenaReleaseKeeping(ref a, m0, scaleByPowerOfTwo(zs, 1));
     }
 
-    /// ln2BySeries is Go's mpLn2Series.
+    /// <summary>ln2BySeries is Go's mpLn2Series.</summary>
     private static MultiWordFloat ln2BySeries(ref WordArena a, int n)
     {
         int m = arenaCurrentMark(ref a);
-        return arenaReleaseKeeping(ref a, m, twiceAtanh(ref a, n, divideFloatByWord(ref a, n, floatFromWord(ref a, n, 1), 3)));
+        MultiWordFloat one = floatFromWord(ref a, n, 1);
+        MultiWordFloat third = divideFloatByWord(ref a, n, one, 3);
+        MultiWordFloat r = twiceAtanh(ref a, n, third);
+        return arenaReleaseKeeping(ref a, m, r);
     }
 
-    /// ln2Float is Go's mpLn2.
+    /// <summary>ln2Float is Go's mpLn2.</summary>
     private static MultiWordFloat ln2Float(ref WordArena a, int n)
     {
         if (n <= LOG_CONSTANT_WORDS)
         {
-            return new MultiWordFloat(MULTI_PRECISION_LN2_WORDS + (LOG_CONSTANT_WORDS - n), n,
-                                      LN2_BINARY_EXPONENT + 64 * (LOG_CONSTANT_WORDS - n), false);
+            int d = LOG_CONSTANT_WORDS - n;
+            return constantFloat(ref a, MULTI_PRECISION_LN2_WORDS.Slice(d), LN2_BINARY_EXPONENT + 64L * d);
         }
         return ln2BySeries(ref a, n);
     }
 
-    /// ln10Float is Go's mpLn10.
+    /// <summary>ln10Float is Go's mpLn10.</summary>
     private static MultiWordFloat ln10Float(ref WordArena a, int n)
     {
         if (n <= LOG_CONSTANT_WORDS)
         {
-            return new MultiWordFloat(MULTI_PRECISION_LN10_WORDS + (LOG_CONSTANT_WORDS - n), n,
-                                      LN10_BINARY_EXPONENT + 64 * (LOG_CONSTANT_WORDS - n), false);
+            int d = LOG_CONSTANT_WORDS - n;
+            return constantFloat(ref a, MULTI_PRECISION_LN10_WORDS.Slice(d), LN10_BINARY_EXPONENT + 64L * d);
         }
         int m = arenaCurrentMark(ref a);
-        MultiWordFloat threeLn2 = multiplyFloatByWord(ref a, n, ln2BySeries(ref a, n), 3);
-        MultiWordFloat atanhNinth = twiceAtanh(ref a, n, divideFloatByWord(ref a, n, floatFromWord(ref a, n, 1), 9));
-        return arenaReleaseKeeping(ref a, m, addFloats(ref a, n, threeLn2, atanhNinth));
+        MultiWordFloat ln2 = ln2BySeries(ref a, n);
+        MultiWordFloat threeLn2 = multiplyFloatByWord(ref a, n, ln2, 3);
+        MultiWordFloat one = floatFromWord(ref a, n, 1);
+        MultiWordFloat ninth = divideFloatByWord(ref a, n, one, 9);
+        MultiWordFloat atanh = twiceAtanh(ref a, n, ninth);
+        MultiWordFloat r = addFloats(ref a, n, threeLn2, atanh);
+        return arenaReleaseKeeping(ref a, m, r);
     }
 
-    /// multiplyWordsTo128 is Go's mulWordU.
-    private static UnsignedInt128 multiplyWordsTo128(ulong a, ulong b)
+    /// <summary>The top word of c normalized (its top bit set): floatFromUnsigned128(1, c)'s
+    /// word.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong topWordOf(UInt128 c)
     {
-        ulong lo;
-        ulong hi = mul64(a, b, out lo);
-        return makeUnsigned128(hi, lo);
+        if (c == 0)
+        {
+            return 0;
+        }
+        int lz = (int)UInt128.LeadingZeroCount(c);
+        return (ulong)((c << lz) >> 64);
     }
 
-    /// naturalLog (Go's mpLn) returns ln(c * 10^e), for 0 < c < 10^38. The value must not be 1.
-    private static MultiWordFloat naturalLog(ref WordArena a, int n, UnsignedInt128 c, int e)
+    /// <summary>Whether a * b >= c * d for words a, b, c, d: Go's mulWordU products
+    /// compared.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool productAtLeast(ulong a, ulong b, ulong c, ulong d)
     {
-        int d = decimalDigitCount128(c) - 1;
-        UnsignedInt128 p = powerOfTen128(d);
-        if (compareUnsigned128(c, addUnsigned128(p, addUnsigned128(p, p))) >= 0)
+        ulong h1 = mul64(a, b, out ulong l1);
+        ulong h2 = mul64(c, d, out ulong l2);
+        return h1 > h2 || (h1 == h2 && l1 >= l2);
+    }
+
+    /// <summary>naturalLog (Go's mpLn) returns ln(c * 10^e), for 0 &lt; c &lt; 10^38. The
+    /// value must not be 1.</summary>
+    private static MultiWordFloat naturalLog(ref WordArena a, int n, UInt128 c, long e)
+    {
+        long d = decimalDigitCount128(c) - 1;
+        UInt128 p = powerOfTen128(d);
+        if (c >= p + p + p)
         {
             d++;
         }
         p = powerOfTen128(d);
-        int b = bitLengthUnsigned128(c) - bitLengthUnsigned128(p);
+        long b = bitLengthUnsigned128(c) - bitLengthUnsigned128(p);
         int m0 = arenaCurrentMark(ref a);
-        ulong tc = floatFromUnsigned128(ref a, 1, c.hi, c.lo).words[0];
-        ulong tp = floatFromUnsigned128(ref a, 1, p.hi, p.lo).words[0];
-        if (compareUnsigned128(multiplyWordsTo128(tc, 70), multiplyWordsTo128(tp, 99)) >= 0)
+        // The C takes these words from one-word floats in the arena.
+        ulong tc = topWordOf(c);
+        ulong tp = topWordOf(p);
+        if (productAtLeast(tc, 70, tp, 99))
         {
             b++;
         }
-        else if (compareUnsigned128(multiplyWordsTo128(tc, 99), multiplyWordsTo128(tp, 70)) < 0)
+        else if (!productAtLeast(tc, 99, tp, 70))
         {
             b--;
         }
-        MultiWordFloat num = floatFromUnsigned128(ref a, n, c.hi, c.lo);
-        MultiWordFloat den = floatFromUnsigned128(ref a, n, p.hi, p.lo);
+        MultiWordFloat num = floatFromUnsigned128(ref a, n, c);
+        MultiWordFloat den = floatFromUnsigned128(ref a, n, p);
         if (b < 0)
         {
             num = scaleByPowerOfTwo(num, -b);
@@ -1816,89 +1818,99 @@ internal static unsafe class MultiPrecisionElementary
             den = scaleByPowerOfTwo(den, b);
         }
         MultiWordFloat difference = subtractFloats(ref a, n, num, den);
-        MultiWordFloat sum = addFloats(ref a, n, num, den);
-        MultiWordFloat z = divideFloats(ref a, n, difference, sum);
+        MultiWordFloat total = addFloats(ref a, n, num, den);
+        MultiWordFloat z = divideFloats(ref a, n, difference, total);
         MultiWordFloat v = twiceAtanh(ref a, n, z);
         if (b != 0)
         {
-            v = addFloats(ref a, n, v, multiplyFloatByInteger(ref a, n, ln2Float(ref a, n), (long)b));
+            MultiWordFloat ln2 = ln2Float(ref a, n);
+            MultiWordFloat term = multiplyFloatByInteger(ref a, n, ln2, b);
+            v = addFloats(ref a, n, v, term);
         }
         if (e + d != 0)
         {
-            v = addFloats(ref a, n, v, multiplyFloatByInteger(ref a, n, ln10Float(ref a, n), (long)(e + d)));
+            MultiWordFloat ln10 = ln10Float(ref a, n);
+            MultiWordFloat term = multiplyFloatByInteger(ref a, n, ln10, e + d);
+            v = addFloats(ref a, n, v, term);
         }
         return arenaReleaseKeeping(ref a, m0, v);
     }
 
-    /// naturalLogOnePlus (Go's mpLn1p) returns ln(1+x) for a finite x above -1 and not zero.
+    /// <summary>naturalLogOnePlus (Go's mpLn1p) returns ln(1+x) for a finite x above -1 and
+    /// not zero.</summary>
     private static MultiWordFloat naturalLogOnePlus(ref WordArena a, int n, UnpackedDecimal x)
     {
-        UnsignedInt128 c;
-        int e;
-        if (onePlusOperand(x, out c, out e))
+        UInt128 bc = onePlusOperand(x, out long be, out bool bok);
+        if (bok)
         {
-            return naturalLog(ref a, n, c, e);
+            return naturalLog(ref a, n, bc, be);
         }
         int m = arenaCurrentMark(ref a);
-        c = stripOperandTrailingZeros(x, out e);
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
         MultiWordFloat xf = floatFromDecimal(ref a, n, x.negative, c, e);
         MultiWordFloat two = floatFromWord(ref a, n, 2);
         if (e < 0)
         {
-            MultiWordFloat twoPlusX = addFloats(ref a, n, two, xf);
-            return arenaReleaseKeeping(ref a, m, twiceAtanh(ref a, n, divideFloats(ref a, n, xf, twoPlusX)));
+            MultiWordFloat denominator = addFloats(ref a, n, two, xf);
+            MultiWordFloat z = divideFloats(ref a, n, xf, denominator);
+            MultiWordFloat r = twiceAtanh(ref a, n, z);
+            return arenaReleaseKeeping(ref a, m, r);
         }
-        MultiWordFloat inv = divideFloats(ref a, n, floatFromWord(ref a, n, 1), xf);
-        MultiWordFloat lnX = naturalLog(ref a, n, c, e);
-        MultiWordFloat twoPlusInv = addFloats(ref a, n, two, inv);
-        MultiWordFloat lnOnePlusInv = twiceAtanh(ref a, n, divideFloats(ref a, n, inv, twoPlusInv));
-        return arenaReleaseKeeping(ref a, m, addFloats(ref a, n, lnX, lnOnePlusInv));
+        MultiWordFloat one = floatFromWord(ref a, n, 1);
+        MultiWordFloat inv = divideFloats(ref a, n, one, xf);
+        MultiWordFloat lnx = naturalLog(ref a, n, c, e);
+        MultiWordFloat denominator2 = addFloats(ref a, n, two, inv);
+        MultiWordFloat z2 = divideFloats(ref a, n, inv, denominator2);
+        MultiWordFloat atanh = twiceAtanh(ref a, n, z2);
+        MultiWordFloat sum = addFloats(ref a, n, lnx, atanh);
+        return arenaReleaseKeeping(ref a, m, sum);
     }
 
-    /// wordAtBit returns the 64 bits of x's words from bit p up (zeros past the top).
-    private static ulong wordAtBit(MultiWordFloat x, int p)
+    /// <summary>wordAtBit returns the 64 bits of x's words from bit p up.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong wordAtBit(Span<ulong> st, MultiWordFloat x, long p)
     {
-        int i = p >> 6;
-        int s = p & 63;
+        long i = p >> 6;
+        int s = (int)(p & 63);
         ulong w = 0;
-        if (i < x.wordCount)
+        if (i >= 0 && i < x.wordCount)
         {
-            w = x.words[i] >> s;
+            w = st[x.words + (int)i] >> s;
         }
-        if (s != 0 && i + 1 < x.wordCount)
+        if (s != 0 && i + 1 >= 0 && i + 1 < x.wordCount)
         {
-            w |= x.words[i + 1] << (64 - s);
+            w |= st[x.words + (int)i + 1] << (64 - s);
         }
         return w;
     }
 
-    /// integerPartAndNearness (Go's mpFloor) returns the integer part of |x| as a 128-bit
-    /// integer; near reports that the fraction is within 2^guard units of x's last bit of 0
-    /// or of 1. It returns false if the integer part does not fit or x has too few fraction
-    /// bits.
-    private static bool integerPartAndNearness(MultiWordFloat x, int guard, out ulong hi, out ulong lo, out bool near)
+    /// <summary>integerPartAndNearness (Go's mpFloor) returns the integer part of |x| as a
+    /// 128-bit integer; near reports that the fraction is within 2^guard units of x's last
+    /// bit of 0 or of 1. False if the integer part does not fit or x has too few fraction
+    /// bits.</summary>
+    private static bool integerPartAndNearness(Span<ulong> st, MultiWordFloat x, long guardBits, out UInt128 part,
+                                               out bool near)
     {
-        int fracBits = -x.binaryExponent;
-        if (x.wordCount == 0 || fracBits < guard + 2 || binaryExponentAbove(x) > 128)
+        part = 0;
+        near = false;
+        long fracBits = -x.binaryExponent;
+        if (x.wordCount == 0 || fracBits < guardBits + 2 || binaryExponentAbove(x) > 128)
         {
-            hi = 0;
-            lo = 0;
-            near = false;
             return false;
         }
         bool zeros = true, ones = true;
-        for (int p = guard; p < fracBits; p += 64)
+        for (long p = guardBits; p < fracBits; p += 64)
         {
-            ulong w = wordAtBit(x, p);
-            int k = fracBits - p;
+            ulong w = wordAtBit(st, x, p);
+            long k = fracBits - p;
             if (k < 64)
             {
-                w |= ~0UL << k;
+                w |= ~0UL << (int)k;
                 if (w != ~0UL)
                 {
                     ones = false;
                 }
-                w &= ~(~0UL << k);
+                w &= ~(~0UL << (int)k);
                 if (w != 0)
                 {
                     zeros = false;
@@ -1914,65 +1926,70 @@ internal static unsafe class MultiPrecisionElementary
                 ones = false;
             }
         }
-        hi = wordAtBit(x, fracBits + 64);
-        lo = wordAtBit(x, fracBits);
+        part = new UInt128(wordAtBit(st, x, fracBits + 64), wordAtBit(st, x, fracBits));
         near = zeros || ones;
         return true;
     }
 
-    /// exponentialOfSmall is Go's mpExpSmall.
-    private static MultiWordFloat exponentialOfSmall(ref WordArena a, int n, MultiWordFloat r)
+    /// <summary>exponentialOfSmall is Go's mpExpSmall.</summary>
+    private static MultiWordFloat exponentialOfSmall(ref WordArena a, int n, MultiWordFloat rIn)
     {
         const int j = 12;
         int m0 = arenaCurrentMark(ref a);
-        ulong* sumSlot = arenaTakeWords(ref a, n);
-        ulong* termSlot = arenaTakeWords(ref a, n);
-        ulong one = 1;
-        MultiWordFloat sum = normalizeIntoWords(sumSlot, n, &one, 1, 0, false);
-        int m;
-        if (r.wordCount != 0)
+        int sumSlot = arenaTakeWords(ref a, n);
+        int termSlot = arenaTakeWords(ref a, n);
+        MultiWordFloat sum = oneIntoWords(a.words, sumSlot, n);
+        if (rIn.wordCount != 0)
         {
-            r = scaleByPowerOfTwo(r, -j);
-            m = arenaCurrentMark(ref a);
-            sum = copyIntoSlot(sumSlot, addFloats(ref a, n, sum, r));
+            MultiWordFloat r = scaleByPowerOfTwo(rIn, -j);
+            int m = arenaCurrentMark(ref a);
+            MultiWordFloat s = addFloats(ref a, n, sum, r);
+            sum = copyIntoSlot(a.words, sumSlot, s);
             arenaReleaseToMark(ref a, m);
             MultiWordFloat term = r;
             for (ulong i = 2; !a.overflowed; i++)
             {
                 m = arenaCurrentMark(ref a);
                 int ni = seriesTermWords(n, binaryExponentAbove(term) + binaryExponentAbove(r));
-                MultiWordFloat product = multiplyFloats(ref a, ni, truncateToTopWords(term, ni), truncateToTopWords(r, ni));
-                term = copyIntoSlot(termSlot, divideFloatByWord(ref a, ni, product, i));
-                if (term.wordCount == 0 || binaryExponentAbove(term) < -(64 * n + 2))
+                MultiWordFloat product =
+                    multiplyFloats(ref a, ni, truncateToTopWords(term, ni), truncateToTopWords(r, ni));
+                MultiWordFloat q = divideFloatByWord(ref a, ni, product, i);
+                term = copyIntoSlot(a.words, termSlot, q);
+                if (term.wordCount == 0 || binaryExponentAbove(term) < -(64L * n + 2))
                 {
                     break;
                 }
-                sum = copyIntoSlot(sumSlot, addFloats(ref a, n, sum, term));
+                s = addFloats(ref a, n, sum, term);
+                sum = copyIntoSlot(a.words, sumSlot, s);
                 arenaReleaseToMark(ref a, m);
             }
         }
         for (int i = 0; i < j; i++)
         {
-            m = arenaCurrentMark(ref a);
-            sum = copyIntoSlot(sumSlot, multiplyFloats(ref a, n, sum, sum));
+            int m = arenaCurrentMark(ref a);
+            MultiWordFloat s = multiplyFloats(ref a, n, sum, sum);
+            sum = copyIntoSlot(a.words, sumSlot, s);
             arenaReleaseToMark(ref a, m);
         }
         return arenaReleaseKeeping(ref a, m0, sum);
     }
 
-    /// exponential (Go's mpExp) returns e^t, t not zero.
-    private static MultiWordFloat exponential(ref WordArena a, int n, MultiWordFloat t, out int ev)
+    /// <summary>The one-word float 1/2, the C's static {1 &lt;&lt; 63} at exponent -64.</summary>
+    private static ReadOnlySpan<ulong> HALF_WORDS => [1UL << 63];
+
+    /// <summary>exponential (Go's mpExp) returns e^t, t not zero.</summary>
+    private static MultiWordFloat exponential(ref WordArena a, int n, MultiWordFloat t, out EvaluationOutcome ev)
     {
-        ev = EVALUATION_VALUE;
+        ev = EvaluationOutcome.Value;
         if (binaryExponentAbove(t) > 15)
         {
-            ev = t.negative ? EVALUATION_UNDERFLOW : EVALUATION_OVERFLOW;
-            return MULTI_WORD_FLOAT_ZERO;
+            ev = t.negative ? EvaluationOutcome.Underflow : EvaluationOutcome.Overflow;
+            return zeroFloat();
         }
-        if (binaryExponentAbove(t) < -(64 * n - 50))
+        if (binaryExponentAbove(t) < -(64L * n - 50))
         {
-            ev = t.negative ? EVALUATION_JUST_BELOW : EVALUATION_JUST_ABOVE;
-            return MULTI_WORD_FLOAT_ZERO;
+            ev = t.negative ? EvaluationOutcome.JustBelow : EvaluationOutcome.JustAbove;
+            return zeroFloat();
         }
         if (binaryExponentAbove(t) < -1)
         {
@@ -1980,324 +1997,341 @@ internal static unsafe class MultiPrecisionElementary
         }
         int m = arenaCurrentMark(ref a);
         MultiWordFloat ln2 = ln2Float(ref a, n + 1);
-        ulong halfWord = 1UL << 63;
-        MultiWordFloat half = new MultiWordFloat(&halfWord, 1, -64, t.negative);
-        ulong hi, lo;
-        bool near;
-        integerPartAndNearness(addFloats(ref a, 2, divideFloats(ref a, 2, t, ln2), half), 0, out hi, out lo, out near);
-        long k = (long)lo;
+        MultiWordFloat quotient = divideFloats(ref a, 2, t, ln2);
+        MultiWordFloat half = constantFloat(ref a, HALF_WORDS, -64);
+        half.negative = t.negative;
+        MultiWordFloat rounded = addFloats(ref a, 2, quotient, half);
+        integerPartAndNearness(a.words, rounded, 0, out UInt128 part, out _);
+        long k = (long)(ulong)part;
         if (t.negative)
         {
             k = -k;
         }
-        MultiWordFloat r = subtractFloats(ref a, n + 1, t, multiplyFloatByInteger(ref a, n + 1, ln2, k));
-        MultiWordFloat rn = normalizeInArena(ref a, n, r.words, r.wordCount, r.binaryExponent, r.negative);
-        return arenaReleaseKeeping(ref a, m, scaleByPowerOfTwo(exponentialOfSmall(ref a, n, rn), (int)k));
+        MultiWordFloat kLn2 = multiplyFloatByInteger(ref a, n + 1, ln2, k);
+        MultiWordFloat r = subtractFloats(ref a, n + 1, t, kLn2);
+        MultiWordFloat rn = normalizeInArena(ref a, n, r);
+        MultiWordFloat ex = exponentialOfSmall(ref a, n, rn);
+        return arenaReleaseKeeping(ref a, m, scaleByPowerOfTwo(ex, k));
     }
 
     // MARK: - The digits
 
-    private const int GUARD_BITS = 44;
-    private const long LOG10_TWO = 330985980541L; // log10(2) * 2^40, truncated
+    private const long GUARD_BITS = 44;
+    private const long LOG10_TWO = 330_985_980_541; // log10(2) * 2^40, truncated
 
-    /// leadingDecimalDigits (Go's mpDigits) returns the first k digits of v, which is
-    /// positive: c with 10^(k-1) <= c < 10^k and c <= v/10^q < c+1. It returns false if an
-    /// error of up to 2^GUARD_BITS units in the last place of v could change c.
-    private static bool leadingDecimalDigits(ref WordArena a, int n, MultiWordFloat v, int k, out UnsignedInt128 c, out int qOut)
+    /// <summary>leadingDecimalDigits (Go's mpDigits) returns the first k digits of v, which
+    /// is positive: c with 10^(k-1) &lt;= c &lt; 10^k and c &lt;= v/10^q &lt; c+1. ok is
+    /// false if an error of up to 2^GUARD_BITS units in the last place of v could change
+    /// c.</summary>
+    private static UInt128 leadingDecimalDigits(ref WordArena a, int n, MultiWordFloat v, long k, out long qOut,
+                                                out bool ok)
     {
-        int q = (int)(((long)(binaryExponentAbove(v) - 1) * LOG10_TWO) >> 40) - (k - 1);
-        c = default;
+        long q = (((binaryExponentAbove(v) - 1) * LOG10_TWO) >> 40) - (k - 1);
+        UInt128 c = 0;
         for (int attempt = 0; attempt < 4; attempt++)
         {
             int m = arenaCurrentMark(ref a);
-            ulong hi, lo;
-            bool near;
-            bool fits = integerPartAndNearness(scaleByPowerOfTen(ref a, n, v, q), GUARD_BITS, out hi, out lo, out near);
+            MultiWordFloat s = scaleByPowerOfTen(ref a, n, v, q);
+            bool fits = integerPartAndNearness(a.words, s, GUARD_BITS, out UInt128 part, out bool near);
             arenaReleaseToMark(ref a, m);
-            c = makeUnsigned128(hi, lo);
-            qOut = q;
-            if (!fits || compareUnsigned128(c, powerOfTen128(k)) >= 0)
+            c = fits ? part : 0;
+            if (fits && c < powerOfTen128(k) && c >= powerOfTen128(k - 1))
             {
-                q++;
+                qOut = q;
+                ok = !near;
+                return c;
             }
-            else if (compareUnsigned128(c, powerOfTen128(k - 1)) < 0)
+            if (fits && c < powerOfTen128(k))
             {
                 q--;
             }
             else
             {
-                return !near;
+                q++;
             }
         }
         qOut = q;
-        return false;
+        ok = false;
+        return c;
     }
 
     // MARK: - Evaluation
 
     private enum EvaluationKind
     {
-        EVALUATE_POWER_BY_SQUARING,
-        EVALUATE_COMPOUND_OF_HUGE,
-        EVALUATE_POWER_BY_LOG,
-        EVALUATE_COMPOUND_BY_LOG,
-        EVALUATE_EXP,                // Go's evalExp: e^(+-c * 10^e)
-        EVALUATE_LOG,                // Go's evalLog: |ln(c * 10^e)|
-        EVALUATE_LOG10,              // Go's evalLog10: |log10(c * 10^e)|
-        EVALUATE_ROOTN,              // Go's evalRootn: the nth root of c * 10^e
-        EVALUATE_POW,                // Go's evalPow: (c * 10^e)^(+-c2 * 10^e2)
-        EVALUATE_EXP10,              // not in Go: 10^(+-c * 10^e), as e^(x ln 10)
-        EVALUATE_LOG_ONE_PLUS,       // not in Go: |ln(1 + x)|, |log2(1 + x)| or |log10(1 + x)|
-        EVALUATE_EXP_MINUS_ONE       // not in Go: |e^x - 1| or |10^x - 1|
+        PowerBySquaring,
+        CompoundOfHuge,
+        PowerByLog,
+        CompoundByLog,
+        Exp,         // Go's evalExp: e^(+-c * 10^e)
+        Log,         // Go's evalLog: |ln(c * 10^e)|
+        Log10,       // Go's evalLog10: |log10(c * 10^e)|
+        Rootn,       // Go's evalRootn: the nth root of c * 10^e
+        Pow,         // Go's evalPow: (c * 10^e)^(+-c2 * 10^e2)
+        Exp10,       // not in Go: 10^(+-c * 10^e), as e^(x ln 10)
+        LogOnePlus,  // not in Go: |ln(1 + x)|, |log2(1 + x)| or |log10(1 + x)|
+        ExpMinusOne, // not in Go: |e^x - 1| or |10^x - 1|
     }
 
-    /// A value for evaluateWithRisingPrecision to compute (Go's eval).
+    private static readonly UnpackedDecimal NO_NEAR = new UnpackedDecimal(UnpackedKind.Finite, false, 0, 0);
+
+    /// <summary>A value for evaluateWithRisingPrecision to compute (Go's eval).</summary>
     private struct Evaluation
     {
         public EvaluationKind kind;
-        public UnsignedInt128 baseCoefficient;  // the base of a power, the operand of exp, log or rootn:
-        public int baseExponent;                // baseCoefficient * 10^baseExponent, without trailing zeros
-        public long power;                      // the count of a power or a root
-        public UnpackedDecimal compoundOperand; // the operand of a compound or of ln(1 + x)
-        public int farBit;    // EVALUATE_COMPOUND_OF_HUGE (Go's evalCompoundFar): 2|n|/x is below 2^farBit
-        public bool farExact; // EVALUATE_COMPOUND_OF_HUGE: x^n is a short decimal
-        public bool negative; // the sign of exp's argument or of pow's y
-        public UnsignedInt128 exponentCoefficient; // pow's |y| = exponentCoefficient * 10^exponentExponent
-        public int exponentExponent;
-        public int logBase;   // EVALUATE_LOG_ONE_PLUS: 0 (e), 2 or 10; EVALUATE_EXP_MINUS_ONE: 0 (e) or 10
-        public int operandBitsAbove; // EVALUATE_LOG_ONE_PLUS, EVALUATE_EXP_MINUS_ONE: |x| < 2^operandBitsAbove
-        public long tenPower;        // EVALUATE_LOG_ONE_PLUS, base 10: k > 0 when x = 10^k, else 0
+        public UInt128 baseCoefficient;           // the base of a power, the operand of exp, log or rootn:
+        public long baseExponent;                 // baseCoefficient * 10^baseExponent, without trailing zeros
+        public long power;                        // the count of a power or a root
+        public UnpackedDecimal compoundOperand;   // the operand of a compound or of ln(1 + x)
+        public long farBit;                       // CompoundOfHuge (Go's evalCompoundFar): 2|n|/x is below 2^farBit
+        public bool farExact;                     // CompoundOfHuge: x^n is a short decimal
+        public bool negative;                     // the sign of exp's argument or of pow's y
+        public UInt128 exponentCoefficient;       // pow's |y| = exponentCoefficient * 10^exponentExponent
+        public long exponentExponent;
+        public long logBase;                      // LogOnePlus: 0 (e), 2 or 10; ExpMinusOne: 0 (e) or 10
+        public long operandBitsAbove;             // LogOnePlus, ExpMinusOne: |x| < 2^operandBitsAbove
+        public long tenPower;                     // LogOnePlus, base 10: k > 0 when x = 10^k, else 0
+
+        public Evaluation(EvaluationKind kind)
+        {
+            this = default;
+            this.kind = kind;
+            compoundOperand = NO_NEAR;
+        }
     }
 
-    /// approximateFloat returns x as a double, from its top word: within a part in 2^52.
-    private static double approximateFloat(MultiWordFloat x)
+    /// <summary>approximateFloat returns x as a double, from its top word: within a part in
+    /// 2^52.</summary>
+    private static double approximateFloat(Span<ulong> st, MultiWordFloat x)
     {
         if (x.wordCount == 0)
         {
-            return 0;
+            return 0.0;
         }
-        double v = Math.ScaleB((double)x.words[x.wordCount - 1], x.binaryExponent + 64 * (x.wordCount - 1));
+        double v = Math.ScaleB((double)st[x.words + x.wordCount - 1],
+                               (int)(x.binaryExponent + 64L * (x.wordCount - 1)));
         return x.negative ? -v : v;
     }
 
-    /// expMinusOneValue returns |b^x - 1| (b is e, or 10 when base10) for the decimal x =
-    /// (-1)^neg * c * 10^e, to within a relative 2^-(64n-30), or reports the outcomes that
-    /// are not a value. The subtraction loses as many bits as |b^x - 1| is below b^x, and |x|
-    /// is at least 2^-(64n-50) here, so the exponential runs at up to n + 1 more words.
-    private static MultiWordFloat expMinusOneValue(ref WordArena a, int n, in Evaluation v, out int ev)
+    /// <summary>expMinusOneValue returns |b^x - 1| (b is e, or 10 when logBase is 10) for the
+    /// decimal x = (-1)^neg * c * 10^e, to within a relative 2^-(64n-30), or reports the
+    /// outcomes that are not a value. The subtraction loses as many bits as |b^x - 1| is
+    /// below b^x, and |x| is at least 2^-(64n-50) here, so the exponential runs at up to n +
+    /// 1 more words.</summary>
+    private static MultiWordFloat expMinusOneValue(ref WordArena a, int n, in Evaluation v, out EvaluationOutcome ev)
     {
-        ev = EVALUATION_VALUE;
+        ev = EvaluationOutcome.Value;
         MultiWordFloat t = floatFromDecimal(ref a, n, v.negative, v.baseCoefficient, v.baseExponent);
         if (v.logBase == 10)
         {
-            t = multiplyFloats(ref a, n, t, ln10Float(ref a, n));
+            MultiWordFloat ln10 = ln10Float(ref a, n);
+            t = multiplyFloats(ref a, n, t, ln10);
         }
-        int top = binaryExponentAbove(t);
+        long top = binaryExponentAbove(t);
         if (top > 15)
         {
             if (t.negative)
-            { // b^x < 2^-40000: 1 less a little
-                ev = EVALUATION_JUST_BELOW;
-                return MULTI_WORD_FLOAT_ZERO;
+            {
+                // b^x < 2^-40000: 1 less a little
+                ev = EvaluationOutcome.JustBelow;
+                return zeroFloat();
             }
-            ev = EVALUATION_OVERFLOW;
-            return MULTI_WORD_FLOAT_ZERO;
+            ev = EvaluationOutcome.Overflow;
+            return zeroFloat();
         }
-        if (t.negative && -approximateFloat(t) > 0.6932 * (64 * n - 50) + 1)
+        if (t.negative && -approximateFloat(a.words, t) > 0.6932 * (64 * n - 50) + 1.0)
         {
             // b^x = e^t is below 2^-(64n-50): |b^x - 1| is 1 less a little.
-            ev = EVALUATION_JUST_BELOW;
-            return MULTI_WORD_FLOAT_ZERO;
+            ev = EvaluationOutcome.JustBelow;
+            return zeroFloat();
         }
-        if (top < -(64 * n - 31))
+        if (top < -(64L * n - 31))
         {
             // e^t - 1 = t (1 + t/2 + ...): t is within a relative 2^-(64n-31) of it (only
             // 10^x - 1 comes here; a tiny e^x - 1 is reported as x and a bit).
             t.negative = false;
             return t;
         }
-        int m = n + ((top < 0) ? (-top + 2 + 63) / 64 : 0);
+        int m = n + ((top < 0) ? (int)((-top + 2 + 63) / 64) : 0);
         if (m != n)
         {
             t = floatFromDecimal(ref a, m, v.negative, v.baseCoefficient, v.baseExponent);
             if (v.logBase == 10)
             {
-                t = multiplyFloats(ref a, m, t, ln10Float(ref a, m));
+                MultiWordFloat ln10 = ln10Float(ref a, m);
+                t = multiplyFloats(ref a, m, t, ln10);
             }
         }
         MultiWordFloat bx = exponential(ref a, m, t, out ev);
-        if (ev == EVALUATION_UNDERFLOW)
+        if (ev == EvaluationOutcome.Underflow)
         {
-            ev = EVALUATION_JUST_BELOW;
+            ev = EvaluationOutcome.JustBelow;
         }
-        if (ev != EVALUATION_VALUE)
+        if (ev != EvaluationOutcome.Value)
         {
-            return MULTI_WORD_FLOAT_ZERO;
+            return zeroFloat();
         }
-        MultiWordFloat r = subtractFloats(ref a, m, bx, floatFromWord(ref a, m, 1));
-        return normalizeInArena(ref a, n, r.words, r.wordCount, r.binaryExponent, false);
+        MultiWordFloat one = floatFromWord(ref a, m, 1);
+        MultiWordFloat r = subtractFloats(ref a, m, bx, one);
+        r.negative = false;
+        return normalizeInArena(ref a, n, r);
     }
 
-    /// runEvaluation is Go's evalRun.
-    private static MultiWordFloat runEvaluation(in Evaluation v, ref WordArena a, int n, out int ev)
+    /// <summary>runEvaluation is Go's evalRun.</summary>
+    private static MultiWordFloat runEvaluation(in Evaluation v, ref WordArena a, int n, out EvaluationOutcome ev)
     {
-        ev = EVALUATION_VALUE;
+        ev = EvaluationOutcome.Value;
         MultiWordFloat t;
         switch (v.kind)
         {
-            case EvaluationKind.EVALUATE_POWER_BY_SQUARING:
-                return integerPower(ref a, n, floatFromDecimal(ref a, n, false, v.baseCoefficient, v.baseExponent),
-                                    v.power, out ev);
-            case EvaluationKind.EVALUATE_COMPOUND_OF_HUGE:
-                if (v.farBit >= -(64 * n - 50))
+            case EvaluationKind.PowerBySquaring:
+            {
+                MultiWordFloat b = floatFromDecimal(ref a, n, false, v.baseCoefficient, v.baseExponent);
+                return integerPower(ref a, n, b, v.power, out ev);
+            }
+            case EvaluationKind.CompoundOfHuge:
+                if (v.farBit >= -(64L * n - 50))
                 {
-                    t = multiplyFloatByInteger(ref a, n, naturalLogOnePlus(ref a, n, v.compoundOperand), v.power);
+                    MultiWordFloat l = naturalLogOnePlus(ref a, n, v.compoundOperand);
+                    t = multiplyFloatByInteger(ref a, n, l, v.power);
                 }
                 else if (!v.farExact)
                 {
-                    t = multiplyFloatByInteger(ref a, n, naturalLog(ref a, n, v.baseCoefficient, v.baseExponent), v.power);
+                    MultiWordFloat l = naturalLog(ref a, n, v.baseCoefficient, v.baseExponent);
+                    t = multiplyFloatByInteger(ref a, n, l, v.power);
                 }
                 else
                 {
-                    ev = (v.power < 0) ? EVALUATION_JUST_BELOW : EVALUATION_JUST_ABOVE;
-                    return MULTI_WORD_FLOAT_ZERO;
+                    ev = (v.power < 0) ? EvaluationOutcome.JustBelow : EvaluationOutcome.JustAbove;
+                    return zeroFloat();
                 }
                 break;
-            case EvaluationKind.EVALUATE_POWER_BY_LOG:
-                t = multiplyFloatByInteger(ref a, n, naturalLog(ref a, n, v.baseCoefficient, v.baseExponent), v.power);
+            case EvaluationKind.PowerByLog:
+            {
+                MultiWordFloat l = naturalLog(ref a, n, v.baseCoefficient, v.baseExponent);
+                t = multiplyFloatByInteger(ref a, n, l, v.power);
                 break;
-            case EvaluationKind.EVALUATE_COMPOUND_BY_LOG:
-                t = multiplyFloatByInteger(ref a, n, naturalLogOnePlus(ref a, n, v.compoundOperand), v.power);
+            }
+            case EvaluationKind.CompoundByLog:
+            {
+                MultiWordFloat l = naturalLogOnePlus(ref a, n, v.compoundOperand);
+                t = multiplyFloatByInteger(ref a, n, l, v.power);
                 break;
-            case EvaluationKind.EVALUATE_EXP:
+            }
+            case EvaluationKind.Exp:
                 t = floatFromDecimal(ref a, n, v.negative, v.baseCoefficient, v.baseExponent);
                 break;
-            case EvaluationKind.EVALUATE_EXP10:
+            case EvaluationKind.Exp10:
+            {
+                MultiWordFloat x = floatFromDecimal(ref a, n, v.negative, v.baseCoefficient, v.baseExponent);
+                MultiWordFloat ln10 = ln10Float(ref a, n);
+                t = multiplyFloats(ref a, n, x, ln10);
+                break;
+            }
+            case EvaluationKind.Log:
+            case EvaluationKind.Log10:
+            {
+                MultiWordFloat r = naturalLog(ref a, n, v.baseCoefficient, v.baseExponent);
+                if (v.kind == EvaluationKind.Log10)
                 {
-                    MultiWordFloat x10 = floatFromDecimal(ref a, n, v.negative, v.baseCoefficient, v.baseExponent);
-                    t = multiplyFloats(ref a, n, x10, ln10Float(ref a, n));
-                    break;
+                    MultiWordFloat ln10 = ln10Float(ref a, n);
+                    r = divideFloats(ref a, n, r, ln10);
                 }
-            case EvaluationKind.EVALUATE_LOG:
-            case EvaluationKind.EVALUATE_LOG10:
+                r.negative = false;
+                return r;
+            }
+            case EvaluationKind.Rootn:
+            {
+                ulong u = unsignedAbs(v.power);
+                MultiWordFloat l = naturalLog(ref a, n, v.baseCoefficient, v.baseExponent);
+                MultiWordFloat q = divideFloatByWord(ref a, n, l, u);
+                q.negative = q.negative != (v.power < 0);
+                t = q;
+                break;
+            }
+            case EvaluationKind.Pow:
+            {
+                MultiWordFloat y = floatFromDecimal(ref a, n, v.negative, v.exponentCoefficient, v.exponentExponent);
+                MultiWordFloat l = naturalLog(ref a, n, v.baseCoefficient, v.baseExponent);
+                t = multiplyFloats(ref a, n, y, l);
+                break;
+            }
+            case EvaluationKind.LogOnePlus:
+            {
+                if (v.logBase == 0 && v.operandBitsAbove < -(64L * n - 50))
                 {
-                    MultiWordFloat r = naturalLog(ref a, n, v.baseCoefficient, v.baseExponent);
-                    if (v.kind == EvaluationKind.EVALUATE_LOG10)
-                    {
-                        r = divideFloats(ref a, n, r, ln10Float(ref a, n));
-                    }
-                    r.negative = false;
-                    return r;
+                    // ln(1 + x) = x - x^2/2 + ...: |x| and a little less for x > 0, a little
+                    // more for x < 0.
+                    ev = v.compoundOperand.negative ? EvaluationOutcome.JustAbove : EvaluationOutcome.JustBelow;
+                    return zeroFloat();
                 }
-            case EvaluationKind.EVALUATE_ROOTN:
+                if (v.tenPower * 3321 / 1000 > 64L * n - 50)
                 {
-                    ulong u = (v.power < 0) ? 0UL - (ulong)v.power : (ulong)v.power;
-                    t = divideFloatByWord(ref a, n, naturalLog(ref a, n, v.baseCoefficient, v.baseExponent), u);
-                    t.negative = t.negative != (v.power < 0);
-                    break;
+                    // log10(1 + 10^k) = k + log10(1 + 10^-k): k and a little more, the little
+                    // being below what n words show.
+                    ev = EvaluationOutcome.JustAbove;
+                    return zeroFloat();
                 }
-            case EvaluationKind.EVALUATE_POW:
+                MultiWordFloat r = naturalLogOnePlus(ref a, n, v.compoundOperand);
+                if (v.logBase == 2)
                 {
-                    MultiWordFloat y = floatFromDecimal(ref a, n, v.negative, v.exponentCoefficient, v.exponentExponent);
-                    t = multiplyFloats(ref a, n, y, naturalLog(ref a, n, v.baseCoefficient, v.baseExponent));
-                    break;
+                    MultiWordFloat ln2 = ln2Float(ref a, n);
+                    r = divideFloats(ref a, n, r, ln2);
                 }
-            case EvaluationKind.EVALUATE_LOG_ONE_PLUS:
+                else if (v.logBase == 10)
                 {
-                    if (v.logBase == 0 && v.operandBitsAbove < -(64 * n - 50))
-                    {
-                        // ln(1 + x) = x - x^2/2 + ...: |x| and a little less for x > 0, a
-                        // little more for x < 0.
-                        ev = v.compoundOperand.negative ? EVALUATION_JUST_ABOVE : EVALUATION_JUST_BELOW;
-                        return MULTI_WORD_FLOAT_ZERO;
-                    }
-                    if (v.tenPower * 3321 / 1000 > 64 * n - 50)
-                    {
-                        // log10(1 + 10^k) = k + log10(1 + 10^-k): k and a little more, the
-                        // little being below what n words show.
-                        ev = EVALUATION_JUST_ABOVE;
-                        return MULTI_WORD_FLOAT_ZERO;
-                    }
-                    MultiWordFloat r = naturalLogOnePlus(ref a, n, v.compoundOperand);
-                    if (v.logBase == 2)
-                    {
-                        r = divideFloats(ref a, n, r, ln2Float(ref a, n));
-                    }
-                    else if (v.logBase == 10)
-                    {
-                        r = divideFloats(ref a, n, r, ln10Float(ref a, n));
-                    }
-                    r.negative = false;
-                    return r;
+                    MultiWordFloat ln10 = ln10Float(ref a, n);
+                    r = divideFloats(ref a, n, r, ln10);
                 }
-            default: // EVALUATE_EXP_MINUS_ONE
-                if (v.logBase == 0 && v.operandBitsAbove < -(64 * n - 50))
+                r.negative = false;
+                return r;
+            }
+            default: // EvaluationKind.ExpMinusOne
+                if (v.logBase == 0 && v.operandBitsAbove < -(64L * n - 50))
                 {
                     // e^x - 1 = x + x^2/2 + ...: |x| and a little more for x > 0, a little
                     // less for x < 0.
-                    ev = v.negative ? EVALUATION_JUST_BELOW : EVALUATION_JUST_ABOVE;
-                    return MULTI_WORD_FLOAT_ZERO;
+                    ev = v.negative ? EvaluationOutcome.JustBelow : EvaluationOutcome.JustAbove;
+                    return zeroFloat();
                 }
-                return expMinusOneValue(ref a, n, v, out ev);
+                return expMinusOneValue(ref a, n, in v, out ev);
         }
         return exponential(ref a, n, t, out ev);
     }
 
-    private const int FAR_BINARY_EXPONENT = 1 << 17;
+    private const long FAR_BINARY_EXPONENT = 1L << 17;
 
     // The store of an evaluation. Go's first evaluation, at 3 words, uses up to 53 words of
     // it and a second, at 6, up to 101; each doubling about doubles that. An evaluation runs
     // at n words only if STORE_WORDS_PER_PRECISION_WORD * n + STORE_SLACK_WORDS fit, which
     // allows 3, 6, ..., 96 words: beyond Go's first two attempts (one value in 2^24 needs a
     // second) by four doublings.
-    private const int EVALUATION_STORE_WORDS = 4096;
     private const int STORE_WORDS_PER_PRECISION_WORD = 24;
     private const int STORE_SLACK_WORDS = 128;
 
-    // The small store an evaluation starts in, on the stack: every pass in the test inputs
-    // needs at most 78 words (at 3 and 6 words of precision). A pass that needs more spills
-    // into the full store and is run again there (evaluateWithRisingPrecision).
-    private const int SMALL_STORE_WORDS = 128;
-
-    /// evaluateWithRisingPrecision (Go's ziv) returns the result for the positive, inexact
-    /// value that v computes, with the sign neg (with scale 0): the first 37 digits of the
-    /// value and sticky, once an evaluation is close enough to be sure of them.
+    /// <summary>evaluateWithRisingPrecision (Go's ziv) returns the result for the positive,
+    /// inexact value that v computes, with the sign neg (with scale 0): the first 37 digits
+    /// of the value and sticky, once an evaluation is close enough to be sure of
+    /// them.</summary>
     private static UnroundedResult evaluateWithRisingPrecision(bool neg, UnpackedDecimal near, in Evaluation v)
     {
-        ulong* store = stackalloc ulong[SMALL_STORE_WORDS];
-        WordArena a = new WordArena(store, SMALL_STORE_WORDS);
-        UnroundedResult r = evaluateInArena(neg, near, v, ref a);
-        GC.KeepAlive(a.fullStoreArray);
-        return r;
+        if (near.coefficient == 0)
+        {
+            near.coefficient = 1;
+        }
+        Span<ulong> store = stackalloc ulong[SMALL_STORE_WORDS];
+        WordArena a = new WordArena { words = store };
+        return evaluationPasses(neg, near, in v, ref a);
     }
 
-    /// moveToFullStore makes a an arena over the full store: the one its spill allocated, or
-    /// a new one.
-    private static void moveToFullStore(ref WordArena a)
+    /// <summary>evaluationPasses runs evaluateWithRisingPrecision's passes, from 3 words, in
+    /// the arena.</summary>
+    private static UnroundedResult evaluationPasses(bool neg, UnpackedDecimal near, in Evaluation v, ref WordArena a)
     {
-        ulong[]? array = a.fullStoreArray;
-        ulong* words = a.fullStore;
-        if (array == null)
-        {
-            array = GC.AllocateUninitializedArray<ulong>(EVALUATION_STORE_WORDS, pinned: true);
-            words = (ulong*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
-        }
-        a = new WordArena(words, EVALUATION_STORE_WORDS);
-        a.fullStoreArray = array; // kept alive with the arena
-    }
-
-    /// evaluateInArena is evaluateWithRisingPrecision's loop, starting in the arena a.
-    private static UnroundedResult evaluateInArena(bool neg, UnpackedDecimal near, in Evaluation v, ref WordArena a)
-    {
-        const int k = DECIMAL128_DIGITS + 3;
-        if (isZeroUnsigned128(near.coefficient))
-        {
-            near.coefficient.lo = 1;
-        }
-        UnroundedResult last = new UnroundedResult(
-            new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, neg, makeUnsigned128(0, 1), 0), true);
+        const long k = DECIMAL128_DIGITS + 3;
+        UnroundedResult last = new UnroundedResult(unpacked(UnpackedKind.Finite, neg, 1, 0), true);
         int n = 3;
-        while (true)
+        for (;;)
         {
             if (STORE_WORDS_PER_PRECISION_WORD * n + STORE_SLACK_WORDS > EVALUATION_STORE_WORDS)
             {
@@ -2308,89 +2342,71 @@ internal static unsafe class MultiPrecisionElementary
             }
             arenaReleaseToMark(ref a, 0);
             a.overflowed = false;
-            int ev;
-            MultiWordFloat x = runEvaluation(v, ref a, n, out ev);
+            MultiWordFloat x = runEvaluation(in v, ref a, n, out EvaluationOutcome ev);
             if (a.overflowed)
             {
-                if (a.capacity < EVALUATION_STORE_WORDS)
-                {
-                    moveToFullStore(ref a); // the same precision, in the full store
-                }
-                else
-                {
-                    n *= 2; // the value is not used: try a precision that fits
-                }
-                continue;
+                n *= 2;
+                continue; // the value is not used: try a precision that fits
             }
-            if (ev == EVALUATION_VALUE)
+            if (ev == EvaluationOutcome.Value)
             {
-                int t = binaryExponentAbove(x);
+                long t = binaryExponentAbove(x);
                 if (t > FAR_BINARY_EXPONENT)
                 {
-                    ev = EVALUATION_OVERFLOW;
+                    ev = EvaluationOutcome.Overflow;
                 }
                 else if (t < -FAR_BINARY_EXPONENT)
                 {
-                    ev = EVALUATION_UNDERFLOW;
+                    ev = EvaluationOutcome.Underflow;
                 }
             }
-            UnroundedResult r = new UnroundedResult(
-                new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, neg, default, 0), true);
+            UnroundedResult r = new UnroundedResult(unpacked(UnpackedKind.Finite, neg, 0, 0), true);
             switch (ev)
             {
-                case EVALUATION_JUST_ABOVE:
-                case EVALUATION_JUST_BELOW:
+                case EvaluationOutcome.JustAbove:
+                case EvaluationOutcome.JustBelow:
+                {
+                    r.value.coefficient = near.coefficient;
+                    r.value.exponent = near.exponent;
+                    long j = k - decimalDigitCount128(r.value.coefficient);
+                    if (j > 0)
                     {
-                        r.value.coefficient = near.coefficient;
-                        r.value.exponent = near.exponent;
-                        int j = k - decimalDigitCount128(r.value.coefficient);
-                        if (j > 0)
-                        {
-                            r.value.coefficient = multiplyUnsigned128(r.value.coefficient, powerOfTen128(j), out _);
-                            r.value.exponent -= j;
-                        }
-                        if (ev == EVALUATION_JUST_BELOW)
-                        {
-                            r.value.coefficient = subtractUnsigned128(r.value.coefficient, makeUnsigned128(0, 1));
-                        }
-                        break;
+                        r.value.coefficient = multiplyUnsigned128(r.value.coefficient, powerOfTen128(j), out _);
+                        r.value.exponent -= j;
                     }
-                case EVALUATION_OVERFLOW:
-                    r.value.coefficient = makeUnsigned128(0, 1);
+                    if (ev == EvaluationOutcome.JustBelow)
+                    {
+                        r.value.coefficient -= 1;
+                    }
+                    break;
+                }
+                case EvaluationOutcome.Overflow:
+                    r.value.coefficient = 1;
                     r.value.exponent = FAR_EXPONENT;
                     break;
-                case EVALUATION_UNDERFLOW:
-                    r.value.coefficient = makeUnsigned128(0, 1);
+                case EvaluationOutcome.Underflow:
+                    r.value.coefficient = 1;
                     r.value.exponent = -FAR_EXPONENT;
                     break;
-                default:
+                default: // EvaluationOutcome.Value
+                {
+                    UInt128 c = leadingDecimalDigits(ref a, n, x, k, out long q, out bool ok);
+                    if (a.overflowed)
                     {
-                        UnsignedInt128 c;
-                        int q;
-                        bool ok = leadingDecimalDigits(ref a, n, x, k, out c, out q);
-                        if (a.overflowed)
-                        {
-                            if (a.capacity < EVALUATION_STORE_WORDS)
-                            {
-                                moveToFullStore(ref a);
-                            }
-                            else
-                            {
-                                n *= 2;
-                            }
-                            continue;
-                        }
-                        last.value.coefficient = c;
-                        last.value.exponent = clampExponent(q);
-                        if (!ok)
-                        {
-                            n *= 2;
-                            continue;
-                        }
-                        r.value.coefficient = c;
-                        r.value.exponent = q;
-                        break;
+                        n *= 2;
+                        continue;
                     }
+                    last.value.coefficient = c;
+                    last.value.exponent = clampExponent(q);
+                    if (!ok)
+                    {
+                        n *= 2;
+                        continue;
+                    }
+                    r.value.coefficient = c;
+                    r.value.exponent = q;
+                    break;
+                }
             }
             r.value.exponent = clampExponent(r.value.exponent);
             return r;
@@ -2399,10 +2415,8 @@ internal static unsafe class MultiPrecisionElementary
 
     // MARK: - pown and compound
 
-    private static readonly UnpackedDecimal NO_NEAR = new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, default, 0);
-
-    /// multiPrecisionPown128 is Go's mp_pown128: pown(x, n) = x^n for decimal128, x the
-    /// unpacked operand, not a NaN unless n is 0.
+    /// <summary>multiPrecisionPown128 is Go's mp_pown128: pown(x, n) = x^n for decimal128, x
+    /// the unpacked operand, not a NaN unless n is 0.</summary>
     internal static UnroundedResult multiPrecisionPown128(UnpackedDecimal x, long n)
     {
         bool neg = x.negative && (n & 1) != 0;
@@ -2418,7 +2432,7 @@ internal static unsafe class MultiPrecisionElementary
             }
             return zeroResult(neg, multiplyExponent(x.exponent, n));
         }
-        if (x.kind == UnpackedKind.UNPACKED_INFINITY)
+        if (x.kind == UnpackedKind.Infinity)
         {
             if (n < 0)
             {
@@ -2426,34 +2440,29 @@ internal static unsafe class MultiPrecisionElementary
             }
             return infinityResult(neg);
         }
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
-        UnsignedInt128 N;
-        long exp;
-        if (exactPower(c, e, n, out N, out exp))
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
+        if (exactPower(c, e, n, out UInt128 bigN, out long exp))
         {
-            return exactResult(neg, N, exp, multiplyExponent(x.exponent, n));
+            return exactResult(neg, bigN, exp, multiplyExponent(x.exponent, n));
         }
-        EvaluationKind op = (n <= MAX_POWER_BY_SQUARING && n >= -MAX_POWER_BY_SQUARING)
-                                ? EvaluationKind.EVALUATE_POWER_BY_SQUARING
-                                : EvaluationKind.EVALUATE_POWER_BY_LOG;
-        Evaluation v = default;
-        v.kind = op;
+        Evaluation v = new Evaluation((n >= -MAX_POWER_BY_SQUARING && n <= MAX_POWER_BY_SQUARING)
+                                          ? EvaluationKind.PowerBySquaring
+                                          : EvaluationKind.PowerByLog);
         v.baseCoefficient = c;
         v.baseExponent = e;
         v.power = n;
-        return evaluateWithRisingPrecision(neg, NO_NEAR, v);
+        return evaluateWithRisingPrecision(neg, NO_NEAR, in v);
     }
 
-    /// multiPrecisionCompound128 is Go's mp_compound128: compound(x, n) = (1+x)^n for
-    /// decimal128, x the unpacked operand, not a NaN unless n is 0.
+    /// <summary>multiPrecisionCompound128 is Go's mp_compound128: compound(x, n) = (1+x)^n
+    /// for decimal128, x the unpacked operand, not a NaN unless n is 0.</summary>
     internal static UnroundedResult multiPrecisionCompound128(UnpackedDecimal x, long n)
     {
-        if (x.kind == UnpackedKind.UNPACKED_NAN)
+        if (x.kind == UnpackedKind.NaN)
         {
             return oneResult(); // n is 0
         }
-        if (x.kind == UnpackedKind.UNPACKED_INFINITY)
+        if (x.kind == UnpackedKind.Infinity)
         {
             if (x.negative)
             {
@@ -2469,8 +2478,8 @@ internal static unsafe class MultiPrecisionElementary
             }
             return infinityResult(false);
         }
-        int e;
-        UnsignedInt128 c;
+        long e;
+        UInt128 c;
         if (isZeroOperand(x) || n == 0)
         {
             if (x.negative && !isZeroOperand(x))
@@ -2496,110 +2505,95 @@ internal static unsafe class MultiPrecisionElementary
             }
             // An exact zero: the preferred exponent floor(n * min(0, Q(x))) (IEEE 754-2019
             // 9.2.2). Go returns +0E+0 here; fixed there too.
-            return zeroResult(false, multiplyExponent(minInt(x.exponent, 0), n));
+            return zeroResult(false, multiplyExponent(Math.Min(x.exponent, 0), n));
         }
-        UnsignedInt128 b;
-        int eb;
-        bool shortB = onePlusOperand(x, out b, out eb);
-        UnsignedInt128 N;
+        UInt128 bc = onePlusOperand(x, out long be, out bool bok);
+        UInt128 bigN;
         long exp;
-        if (shortB)
+        if (bok)
         {
-            if (exactPower(b, eb, n, out N, out exp))
+            if (exactPower(bc, be, n, out bigN, out exp))
             {
-                return exactResult(false, N, exp, multiplyExponent(minInt(x.exponent, 0), n));
+                return exactResult(false, bigN, exp, multiplyExponent(Math.Min(x.exponent, 0), n));
             }
         }
-        Evaluation v = default;
-        if (shortB && n <= MAX_POWER_BY_SQUARING && n >= -MAX_POWER_BY_SQUARING)
+        if (bok && n >= -MAX_POWER_BY_SQUARING && n <= MAX_POWER_BY_SQUARING)
         {
-            v.kind = EvaluationKind.EVALUATE_POWER_BY_SQUARING;
-            v.baseCoefficient = b;
-            v.baseExponent = eb;
-            v.power = n;
-            return evaluateWithRisingPrecision(false, NO_NEAR, v);
+            Evaluation vs = new Evaluation(EvaluationKind.PowerBySquaring);
+            vs.baseCoefficient = bc;
+            vs.baseExponent = be;
+            vs.power = n;
+            return evaluateWithRisingPrecision(false, NO_NEAR, in vs);
         }
-        if (shortB || e < 0)
+        if (bok || e < 0)
         {
-            v.kind = EvaluationKind.EVALUATE_COMPOUND_BY_LOG;
-            v.power = n;
-            v.compoundOperand = x;
-            return evaluateWithRisingPrecision(false, NO_NEAR, v);
+            Evaluation vl = new Evaluation(EvaluationKind.CompoundByLog);
+            vl.power = n;
+            vl.compoundOperand = x;
+            return evaluateWithRisingPrecision(false, NO_NEAR, in vl);
         }
         // x is 10^37 or more: the result is x^n, a little more or less of it.
-        bool exact = exactPower(c, e, n, out N, out exp); // N, exp as exactPower leaves them, as in the C
-        ulong an = (n < 0) ? (ulong)(-n) : (ulong)n;
-        int bit = bitLength64(an) + 1 - 3 * (decimalDigitCount128(c) - 1 + e);
-        UnpackedDecimal nearValue = new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, N, clampExponent(exp));
-        v.kind = EvaluationKind.EVALUATE_COMPOUND_OF_HUGE;
+        bool pok = exactPower(c, e, n, out bigN, out exp);
+        ulong an = unsignedAbs(n);
+        long bit = bitLength64(an) + 1 - 3 * (decimalDigitCount128(c) - 1 + e);
+        UnpackedDecimal near = unpacked(UnpackedKind.Finite, false, pok ? bigN : 0, clampExponent(pok ? exp : 0));
+        Evaluation v = new Evaluation(EvaluationKind.CompoundOfHuge);
         v.baseCoefficient = c;
         v.baseExponent = e;
         v.power = n;
         v.compoundOperand = x;
         v.farBit = bit;
-        v.farExact = exact;
-        return evaluateWithRisingPrecision(false, nearValue, v);
+        v.farExact = pok;
+        return evaluateWithRisingPrecision(false, near, in v);
     }
 
     // MARK: - exp, exp10, log, log10, rootn and pow
 
-    /// rootUnsigned128 (Go's rootU) returns the integer u with u^n == a, if there is one,
-    /// for n >= 1.
-    private static bool rootUnsigned128(UnsignedInt128 a, uint n, out UnsignedInt128 root)
+    /// <summary>rootUnsigned128 (Go's rootU) returns the integer u with u^n == a, if there is
+    /// one, for n >= 1.</summary>
+    private static bool rootUnsigned128(UInt128 a, ulong n, out UInt128 root)
     {
+        root = a;
         if (n == 1 || isOneUnsigned128(a))
         {
-            root = a;
             return true;
         }
-        root = default;
         if (n >= 128)
         {
             return false; // 2^128 is too large already
         }
         // The root has at most ceil(128/n) bits; find it a bit at a time.
-        UnsignedInt128 u = default;
-        bool ok;
-        UnsignedInt128 p;
-        for (int b = (127 / (int)n + 1) - 1; b >= 0; b--)
+        UInt128 u = 0;
+        for (int b = (int)(127 / n + 1) - 1; b >= 0; b--)
         {
-            UnsignedInt128 t = u;
-            if (b >= 64)
-            {
-                t.hi |= 1UL << (b - 64);
-            }
-            else
-            {
-                t.lo |= 1UL << b;
-            }
-            p = powerUnsigned128(t, n, out ok);
-            if (ok && compareUnsigned128(p, a) <= 0)
+            UInt128 t = u | (UInt128.One << b);
+            UInt128 pt = powerUnsigned128(t, n, out bool okt);
+            if (okt && pt <= a)
             {
                 u = t;
             }
         }
-        p = powerUnsigned128(u, n, out ok);
+        UInt128 p = powerUnsigned128(u, n, out bool ok);
         root = u;
-        return ok && compareUnsigned128(p, a) == 0;
+        return ok && p == a;
     }
 
-    /// divideUnsigned128ByPowerOfTen (Go's divPow10U) returns a / 10^k truncated, for k in
-    /// [0, 38], and whether the division is exact.
-    private static UnsignedInt128 divideUnsigned128ByPowerOfTen(UnsignedInt128 a, int k, out bool exact)
+    /// <summary>divideUnsigned128ByPowerOfTen (Go's divPow10U) returns a / 10^k truncated,
+    /// for k in [0, 38], and whether the division is exact.</summary>
+    private static UInt128 divideUnsigned128ByPowerOfTen(UInt128 a, long k, out bool exact)
     {
         exact = true;
         while (k > 0)
         {
-            int j = minInt(k, 19);
-            ulong r;
-            a = divideUnsigned128ByWord(a, pow10_64(j), out r);
+            long j = Math.Min(k, 19);
+            a = divideUnsigned128ByWord(a, p10lo((int)j), out ulong r);
             exact = exact && r == 0;
             k -= j;
         }
         return a;
     }
 
-    /// floorDivide (Go's floorDiv) returns the floor of a/b.
+    /// <summary>floorDivide (Go's floorDiv) returns the floor of a/b.</summary>
     private static long floorDivide(long a, long b)
     {
         long q = a / b;
@@ -2610,134 +2604,127 @@ internal static unsafe class MultiPrecisionElementary
         return q;
     }
 
-    /// operandBitsAbove returns a b with |c * 10^e| < 2^b for c not zero: for |x| below 1 it
-    /// is at most a few bits above log2|x|.
-    private static int operandBitsAbove(UnsignedInt128 c, int e)
+    /// <summary>operandBitsAbove returns a b with |c * 10^e| &lt; 2^b for c not zero: for |x|
+    /// below 1 it is at most a few bits above log2|x|.</summary>
+    private static long operandBitsAbove(UInt128 c, long e)
     {
-        long s = (long)decimalDigitCount128(c) + e; // |x| < 10^s
+        long s = decimalDigitCount128(c) + e; // |x| < 10^s
         if (s > 0)
         {
-            return (int)minInt64(s * 4, FAR_EXPONENT);
+            return Math.Min(s * 4, FAR_EXPONENT);
         }
-        return (int)maxInt64(s * 332 / 100, -4 * (long)FAR_EXPONENT) + 1; // 332/100 < log2(10)
+        return Math.Max(s * 332 / 100, -4 * FAR_EXPONENT) + 1; // 332/100 < log2(10)
     }
 
-    /// multiPrecisionExp128 is Go's expDec: exp(x) = e^x, for a finite x other than zero.
+    /// <summary>multiPrecisionExp128 is Go's expDec: exp(x) = e^x, for a finite x other than
+    /// zero.</summary>
     internal static UnroundedResult multiPrecisionExp128(UnpackedDecimal x)
     {
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
-        Evaluation v = default;
-        v.kind = EvaluationKind.EVALUATE_EXP;
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
+        Evaluation v = new Evaluation(EvaluationKind.Exp);
         v.baseCoefficient = c;
         v.baseExponent = e;
         v.negative = x.negative;
-        return evaluateWithRisingPrecision(false, NO_NEAR, v);
+        return evaluateWithRisingPrecision(false, NO_NEAR, in v);
     }
 
-    /// multiPrecisionExp10_128 returns 10^x, for a finite x other than zero with |x| < 10^6.
-    /// Not in Go: an integer x gives 1 * 10^x exactly; any other x an irrational value.
+    /// <summary>multiPrecisionExp10_128 returns 10^x, for a finite x other than zero with |x|
+    /// &lt; 10^6. Not in Go: an integer x gives 1 * 10^x exactly; any other x an irrational
+    /// value.</summary>
     internal static UnroundedResult multiPrecisionExp10_128(UnpackedDecimal x)
     {
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
         if (e >= 0)
         {
-            long k = (long)c.lo * (long)powerOfTen128(e).lo; // below 10^6
-            return exactResult(false, makeUnsigned128(0, 1), x.negative ? -k : k, x.negative ? -k : k);
+            long k = (long)(ulong)c * (long)p10lo((int)e); // below 10^6
+            long sk = x.negative ? -k : k;
+            return exactResult(false, 1, sk, sk);
         }
-        Evaluation v = default;
-        v.kind = EvaluationKind.EVALUATE_EXP10;
+        Evaluation v = new Evaluation(EvaluationKind.Exp10);
         v.baseCoefficient = c;
         v.baseExponent = e;
         v.negative = x.negative;
-        return evaluateWithRisingPrecision(false, NO_NEAR, v);
+        return evaluateWithRisingPrecision(false, NO_NEAR, in v);
     }
 
-    /// multiPrecisionLog128 is Go's logDec: ln(x), or log10(x) when base10, for a finite x
-    /// above zero.
+    /// <summary>multiPrecisionLog128 is Go's logDec: ln(x), or log10(x) when base10, for a
+    /// finite x above zero.</summary>
     internal static UnroundedResult multiPrecisionLog128(UnpackedDecimal x, bool base10)
     {
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
         if (isOneUnsigned128(c) && (base10 || e == 0))
         {
             // The logarithm of 1 is 0, and log10 of 10^e is e. No other logarithm is rational.
-            long a = (e < 0) ? -(long)e : e;
-            return exactResult(e < 0, makeUnsigned128(0, (ulong)a), 0, 0);
+            return exactResult(e < 0, unsignedAbs(e), 0, 0);
         }
-        Evaluation v = default;
-        v.kind = base10 ? EvaluationKind.EVALUATE_LOG10 : EvaluationKind.EVALUATE_LOG;
+        Evaluation v = new Evaluation(base10 ? EvaluationKind.Log10 : EvaluationKind.Log);
         v.baseCoefficient = c;
         v.baseExponent = e;
-        return evaluateWithRisingPrecision(isBelowOne(c, e), NO_NEAR, v);
+        return evaluateWithRisingPrecision(isBelowOne(c, e), NO_NEAR, in v);
     }
 
-    /// multiPrecisionLogOnePlus128 returns ln(1 + x), log2(1 + x) or log10(1 + x) (base 0, 2
-    /// or 10), for a finite x above -1 and not zero. Not in Go. Only 1 + x = 2^k or 10^k
-    /// gives a rational result, k; and 1 + x is then a short decimal.
-    internal static UnroundedResult multiPrecisionLogOnePlus128(UnpackedDecimal x, int logBase)
+    /// <summary>multiPrecisionLogOnePlus128 returns ln(1 + x), log2(1 + x) or log10(1 + x)
+    /// (base 0, 2 or 10), for a finite x above -1 and not zero. Not in Go. Only 1 + x = 2^k
+    /// or 10^k gives a rational result, k; and 1 + x is then a short decimal.</summary>
+    internal static UnroundedResult multiPrecisionLogOnePlus128(UnpackedDecimal x, long logBase)
     {
-        UnsignedInt128 b;
-        int eb;
-        if (logBase != 0 && onePlusOperand(x, out b, out eb))
+        if (logBase != 0)
         {
-            long k = 0;
-            bool exact = false;
-            if (logBase == 10)
+            UInt128 bc = onePlusOperand(x, out long be, out bool bok);
+            if (bok)
             {
-                exact = isOneUnsigned128(b); // 10^eb, eb not 0 as x is not 0
-                k = eb;
-            }
-            else if (eb == 0 && !isOneUnsigned128(b) && (b.hi & (b.hi - ((b.lo == 0) ? 1UL : 0UL))) == 0 &&
-                     ((b.hi == 0) ? (b.lo & (b.lo - 1)) == 0 : b.lo == 0))
-            {
-                exact = true; // 2^k, k > 0
-                k = bitLengthUnsigned128(b) - 1;
-            }
-            else if (eb < 0 && -eb <= 55)
-            {
-                bool ok;
-                UnsignedInt128 p = powerUnsigned128(makeUnsigned128(0, 5), (uint)(-eb), out ok);
-                exact = ok && compareUnsigned128(p, b) == 0; // 5^-eb * 10^eb = 2^eb
-                k = eb;
-            }
-            if (exact)
-            {
-                return exactResult(k < 0, makeUnsigned128(0, (ulong)((k < 0) ? -k : k)), 0, 0);
+                long k = 0;
+                bool exact = false;
+                if (logBase == 10)
+                {
+                    exact = isOneUnsigned128(bc); // 10^eb, eb not 0 as x is not 0
+                    k = be;
+                }
+                else if (be == 0 && !isOneUnsigned128(bc) && (bc & (bc - 1)) == 0)
+                {
+                    exact = true; // 2^k, k > 0
+                    k = bitLengthUnsigned128(bc) - 1;
+                }
+                else if (be < 0 && -be <= 55)
+                {
+                    UInt128 p = powerUnsigned128(5, (ulong)(-be), out bool ok);
+                    exact = ok && p == bc; // 5^-eb * 10^eb = 2^eb
+                    k = be;
+                }
+                if (exact)
+                {
+                    return exactResult(k < 0, unsignedAbs(k), 0, 0);
+                }
             }
         }
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
         // The number a result just above or below is: x for a tiny x (base e), k for x = 10^k
         // (base 10).
-        UnpackedDecimal nearValue = new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, c, e);
+        UnpackedDecimal near = unpacked(UnpackedKind.Finite, false, c, e);
         long tenPower = 0;
         if (logBase == 10 && !x.negative && isOneUnsigned128(c) && e > 0)
         {
             tenPower = e;
-            nearValue = new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, makeUnsigned128(0, (ulong)e), 0);
+            near = unpacked(UnpackedKind.Finite, false, (ulong)e, 0);
         }
-        Evaluation v = default;
-        v.kind = EvaluationKind.EVALUATE_LOG_ONE_PLUS;
+        Evaluation v = new Evaluation(EvaluationKind.LogOnePlus);
         v.compoundOperand = x;
         v.logBase = logBase;
         v.operandBitsAbove = operandBitsAbove(c, e);
         v.tenPower = tenPower;
-        return evaluateWithRisingPrecision(x.negative, nearValue, v);
+        return evaluateWithRisingPrecision(x.negative, near, in v);
     }
 
-    /// multiPrecisionExpMinusOne128 returns e^x - 1, or 10^x - 1 when base10, for a finite x
-    /// other than zero with |x| < 10^6. Not in Go. Only 10^k - 1 for an integer k is
-    /// rational.
+    /// <summary>multiPrecisionExpMinusOne128 returns e^x - 1, or 10^x - 1 when base10, for a
+    /// finite x other than zero with |x| &lt; 10^6. Not in Go. Only 10^k - 1 for an integer
+    /// k is rational.</summary>
     internal static UnroundedResult multiPrecisionExpMinusOne128(UnpackedDecimal x, bool base10)
     {
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
         if (base10 && e >= 0)
         {
-            long k = (long)c.lo * (long)powerOfTen128(e).lo; // 0 < |k| < 10^6
-            UnsignedInt128 nines = subtractUnsigned128(powerOfTen128((int)minInt64(k, 37)), makeUnsigned128(0, 1));
+            long k = (long)(ulong)c * (long)p10lo((int)e); // 0 < |k| < 10^6
+            UInt128 nines = powerOfTen128(Math.Min(k, 37)) - 1;
             if (x.negative)
             {
                 // 10^-|k| - 1 = -(0.99...9, |k| nines)
@@ -2745,104 +2732,91 @@ internal static unsafe class MultiPrecisionElementary
                 {
                     return exactResult(true, nines, -k, -k);
                 }
-                nines = subtractUnsigned128(powerOfTen128(37), makeUnsigned128(0, 1));
-                return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, true, nines, -37), true);
+                nines = powerOfTen128(37) - 1;
+                return new UnroundedResult(unpacked(UnpackedKind.Finite, true, nines, -37), true);
             }
             if (k <= 37)
             {
                 return exactResult(false, nines, 0, 0); // 99...9, k nines
             }
-            return new UnroundedResult(new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, nines, clampExponent(k - 37)), true);
+            return new UnroundedResult(unpacked(UnpackedKind.Finite, false, nines, clampExponent(k - 37)), true);
         }
-        // The number a result just above or below is: x for a tiny x (base e), else 1 (b^x -
-        // 1 for a large negative x is -1 and a little).
-        UnpackedDecimal nearValue = NO_NEAR;
+        // The number a result just above or below is: x for a tiny x (base e), else 1 (b^x - 1
+        // for a large negative x is -1 and a little).
+        UnpackedDecimal near = NO_NEAR;
         if (!base10 && isBelowOne(c, e))
         {
-            nearValue = new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, false, c, e);
+            near = unpacked(UnpackedKind.Finite, false, c, e);
         }
-        Evaluation v = default;
-        v.kind = EvaluationKind.EVALUATE_EXP_MINUS_ONE;
+        Evaluation v = new Evaluation(EvaluationKind.ExpMinusOne);
         v.baseCoefficient = c;
         v.baseExponent = e;
         v.negative = x.negative;
         v.logBase = base10 ? 10 : 0;
         v.operandBitsAbove = operandBitsAbove(c, e);
-        return evaluateWithRisingPrecision(x.negative, nearValue, v);
+        return evaluateWithRisingPrecision(x.negative, near, in v);
     }
 
-    /// multiPrecisionRootn128 is Go's rootnDec: rootn(x, n), the nth root, for a finite x
-    /// other than zero, n not zero, and x above zero unless n is odd.
+    /// <summary>multiPrecisionRootn128 is Go's rootnDec: rootn(x, n), the nth root, for a
+    /// finite x other than zero, n not zero, and x above zero unless n is odd.</summary>
     internal static UnroundedResult multiPrecisionRootn128(UnpackedDecimal x, long n)
     {
         bool neg = x.negative && (n & 1) != 0;
-        int e;
-        UnsignedInt128 c = stripOperandTrailingZeros(x, out e);
-        ulong a = (n < 0) ? 0UL - (ulong)n : (ulong)n;
-        if (e == 0 || (a <= FAR_EXPONENT && (long)e % (long)a == 0))
+        UInt128 c = stripOperandTrailingZeros(x, out long e);
+        ulong a = unsignedAbs(n);
+        if (e == 0 || (a <= (ulong)FAR_EXPONENT && e % (long)a == 0))
         {
             // The root is rational only if c is an nth power and the exponent a multiple of
             // n: c has no trailing zeros, so neither has an nth power it might be.
-            UnsignedInt128 u;
-            if (rootUnsigned128(c, (a > 128) ? 128u : (uint)a, out u))
+            if (rootUnsigned128(c, (a > 128) ? 128 : a, out UInt128 u))
             {
                 long sgn = (n < 0) ? -1 : 1;
-                int q = (e != 0) ? e / (int)a : 0;
-                UnsignedInt128 N;
-                long exp;
-                if (exactPower(u, q, sgn, out N, out exp))
+                long q = (e != 0) ? e / (long)a : 0;
+                if (exactPower(u, q, sgn, out UInt128 bigN, out long exp))
                 {
-                    return exactResult(neg, N, exp, floorDivide(x.exponent, n));
+                    return exactResult(neg, bigN, exp, floorDivide(x.exponent, n));
                 }
             }
         }
-        Evaluation v = default;
-        v.kind = EvaluationKind.EVALUATE_ROOTN;
+        Evaluation v = new Evaluation(EvaluationKind.Rootn);
         v.baseCoefficient = c;
         v.baseExponent = e;
         v.power = n;
-        return evaluateWithRisingPrecision(neg, NO_NEAR, v);
+        return evaluateWithRisingPrecision(neg, NO_NEAR, in v);
     }
 
-    /// preferredPowerExponent (Go's prefPow) returns floor(y * q), the preferred exponent of
-    /// an exact x^y where q is the exponent of x, limited to +-farExp.
-    private static long preferredPowerExponent(UnpackedDecimal y, int q)
+    /// <summary>preferredPowerExponent (Go's prefPow) returns floor(y * q), the preferred
+    /// exponent of an exact x^y where q is the exponent of x, limited to +-farExp.</summary>
+    private static long preferredPowerExponent(UnpackedDecimal y, long q)
     {
-        long a = q;
-        bool neg = y.negative != (a < 0);
-        if (a < 0)
-        {
-            a = -a;
-        }
-        bool ok;
-        UnsignedInt128 m = multiplyUnsigned128(y.coefficient, makeUnsigned128(0, (ulong)a), out ok);
+        bool neg = y.negative != (q < 0);
+        UInt128 m = multiplyUnsigned128(y.coefficient, unsignedAbs(q), out bool ok);
         bool exact = true;
-        if (ok && isZeroUnsigned128(m))
+        if (ok && m == 0)
         {
             // 0
         }
-        else if (!ok || (y.exponent > 0 && !isZeroUnsigned128(m) &&
-                         (y.exponent > 7 || m.hi != 0 || m.lo >= FAR_EXPONENT)))
+        else if (!ok || (y.exponent > 0 && m != 0 && (y.exponent > 7 || m >= (ulong)FAR_EXPONENT)))
         {
-            m = makeUnsigned128(0, FAR_EXPONENT);
+            m = (ulong)FAR_EXPONENT;
         }
         else if (y.exponent > 0)
         {
-            m = multiplyUnsigned128(m, powerOfTen128(y.exponent), out ok);
+            m = multiplyUnsigned128(m, powerOfTen128(y.exponent), out _);
         }
         else if (y.exponent < -38)
         {
-            exact = isZeroUnsigned128(m);
-            m = makeUnsigned128(0, 0);
+            exact = m == 0;
+            m = 0;
         }
         else if (y.exponent < 0)
         {
             m = divideUnsigned128ByPowerOfTen(m, -y.exponent, out exact);
         }
         long v = FAR_EXPONENT;
-        if (m.hi == 0 && m.lo < FAR_EXPONENT)
+        if (m < (ulong)FAR_EXPONENT)
         {
-            v = (long)m.lo;
+            v = (long)(ulong)m;
         }
         if (neg)
         {
@@ -2855,22 +2829,21 @@ internal static unsafe class MultiPrecisionElementary
         return v;
     }
 
-    /// multiPrecisionPow128 is Go's powDec, from the point where x is finite and not zero,
-    /// positive unless y is an integer, and y is finite, not zero, and not an integer within
-    /// +-2^62 (those go to pown, as in Go).
+    /// <summary>multiPrecisionPow128 is Go's powDec, from the point where x is finite and
+    /// not zero, positive unless y is an integer, and y is finite, not zero, and not an
+    /// integer within +-2^62 (those go to pown, as in Go).</summary>
     internal static UnroundedResult multiPrecisionPow128(UnpackedDecimal x, UnpackedDecimal y)
     {
-        int ex, ey;
-        UnsignedInt128 cx = stripOperandTrailingZeros(x, out ex);
-        UnsignedInt128 cy = stripOperandTrailingZeros(y, out ey);
-        bool yInt = ey >= 0, yOdd = ey == 0 && (cy.lo & 1) != 0;
+        UInt128 cx = stripOperandTrailingZeros(x, out long ex);
+        UInt128 cy = stripOperandTrailingZeros(y, out long ey);
+        bool yInt = ey >= 0;
+        bool yOdd = ey == 0 && ((ulong)cy & 1) != 0;
         if (yInt && ey <= 18)
         {
-            bool fits;
-            UnsignedInt128 yv = multiplyUnsigned128(cy, powerOfTen128(ey), out fits);
-            if (fits && yv.hi == 0 && yv.lo < (1UL << 62))
+            UInt128 v62 = multiplyUnsigned128(cy, powerOfTen128(ey), out bool fits);
+            if (fits && v62 < (UInt128.One << 62))
             {
-                long yn = (long)yv.lo;
+                long yn = (long)(ulong)v62;
                 return multiPrecisionPown128(x, y.negative ? -yn : yn);
             }
         }
@@ -2880,16 +2853,15 @@ internal static unsafe class MultiPrecisionElementary
         {
             // x is 10^ex, and x^y is 10^(ex * y): exact if that exponent is an integer, and
             // irrational if not.
-            long a = (ex < 0) ? -(long)ex : ex;
+            ulong a = unsignedAbs(ex);
             if (a == 0)
             {
-                return exactResult(neg, makeUnsigned128(0, 1), 0, pref); // |x| is 1
+                return exactResult(neg, 1, 0, pref); // |x| is 1
             }
-            bool ok;
-            UnsignedInt128 m = multiplyUnsigned128(cy, makeUnsigned128(0, (ulong)a), out ok);
+            UInt128 m = multiplyUnsigned128(cy, a, out bool ok);
             if (ey > 0)
             {
-                m = makeUnsigned128(0, FAR_EXPONENT);
+                m = (ulong)FAR_EXPONENT;
                 ok = true;
             }
             else if (ey < 0)
@@ -2903,15 +2875,15 @@ internal static unsafe class MultiPrecisionElementary
             if (ok)
             {
                 long exp = FAR_EXPONENT;
-                if (m.hi == 0 && m.lo < FAR_EXPONENT)
+                if (m < (ulong)FAR_EXPONENT)
                 {
-                    exp = (long)m.lo;
+                    exp = (long)(ulong)m;
                 }
                 if ((ex < 0) != y.negative)
                 {
                     exp = -exp;
                 }
-                return exactResult(neg, makeUnsigned128(0, 1), exp, pref);
+                return exactResult(neg, 1, exp, pref);
             }
         }
         else if (!yInt)
@@ -2919,97 +2891,84 @@ internal static unsafe class MultiPrecisionElementary
             // y is p/q in lowest terms with q > 1 a divisor of 10^-ey, and x^y is rational
             // only if x is the qth power of a rational: cx = u^q and q divides ex. Then x^y =
             // (u * 10^(ex/q))^p.
-            int v2 = 0, v5 = 0;
-            for (UnsignedInt128 t = cy; ; v5++)
+            long v5 = 0;
+            UInt128 t = cy;
+            for (;;)
             {
-                ulong r;
-                UnsignedInt128 q5 = divideUnsigned128ByWord(t, 5, out r);
+                UInt128 q5 = divideUnsigned128ByWord(t, 5, out ulong r);
                 if (r != 0)
                 {
                     break;
                 }
                 t = q5;
+                v5++;
             }
-            v2 = (cy.lo != 0) ? BitOperations.TrailingZeroCount(cy.lo) : 64 + BitOperations.TrailingZeroCount(cy.hi);
-            int a = (int)maxInt64(-ey - v2, 0), b = (int)maxInt64(-ey - v5, 0);
+            long v2 = (long)UInt128.TrailingZeroCount(cy);
+            long a = Math.Max(-ey - v2, 0);
+            long b = Math.Max(-ey - v5, 0);
             if (a <= 6 && b <= 2)
             {
-                long q = 1L << a;
-                for (int i = 0; i < b; i++)
+                long q = 1L << (int)a;
+                for (long i = 0; i < b; i++)
                 {
                     q *= 5;
                 }
-                UnsignedInt128 u;
-                if (q <= 127 && (long)ex % q == 0 && rootUnsigned128(cx, (uint)q, out u))
+                if (q <= 127 && ex % q == 0)
                 {
-                    // p = cy / (2^(-ey-a) * 5^(-ey-b)), an exact division.
-                    UnsignedInt128 p = cy;
-                    int s = -ey - a;
-                    if (s >= 64)
+                    if (rootUnsigned128(cx, (ulong)q, out UInt128 u))
                     {
-                        p = makeUnsigned128(0, p.hi >> (s - 64));
-                    }
-                    else if (s > 0)
-                    {
-                        p = makeUnsigned128(p.hi >> s, (p.lo >> s) | (p.hi << (64 - s)));
-                    }
-                    for (int i = -ey - b; i > 0; i--)
-                    {
-                        p = divideUnsigned128ByWord(p, 5, out _);
-                    }
-                    if (p.hi == 0 && p.lo <= (1UL << 31))
-                    {
-                        long pn = (long)p.lo;
-                        if (y.negative)
+                        // p = cy / (2^(-ey-a) * 5^(-ey-b)), an exact division.
+                        long sh = -ey - a;
+                        UInt128 p = (sh >= 128) ? 0 : cy >> (int)sh; // Go's shift, as the C's two cases
+                        for (long i = -ey - b; i > 0; i--)
                         {
-                            pn = -pn;
+                            p = divideUnsigned128ByWord(p, 5, out _);
                         }
-                        UnsignedInt128 N;
-                        long exp;
-                        if (exactPower(u, (int)((long)ex / q), pn, out N, out exp))
+                        if (p <= (UInt128.One << 31))
                         {
-                            return exactResult(false, N, exp, pref);
+                            long pn = (long)(ulong)p;
+                            if (y.negative)
+                            {
+                                pn = -pn;
+                            }
+                            if (exactPower(u, ex / q, pn, out UInt128 bigN, out long exp))
+                            {
+                                return exactResult(false, bigN, exp, pref);
+                            }
                         }
                     }
                 }
             }
         }
-        Evaluation v = default;
-        v.kind = EvaluationKind.EVALUATE_POW;
+        Evaluation v = new Evaluation(EvaluationKind.Pow);
         v.baseCoefficient = cx;
         v.baseExponent = ex;
         v.negative = y.negative;
         v.exponentCoefficient = cy;
         v.exponentExponent = ey;
-        return evaluateWithRisingPrecision(neg, NO_NEAR, v);
+        return evaluateWithRisingPrecision(neg, NO_NEAR, in v);
     }
 
     // MARK: - To and from decimal128
 
-    /// unpackedFromD128 returns the finite or infinite x unpacked.
+    /// <summary>unpackedFromD128 returns the finite or infinite (canonical) x
+    /// unpacked.</summary>
     internal static UnpackedDecimal unpackedFromD128(d128 x)
     {
-        UnpackedDecimal d = new UnpackedDecimal(UnpackedKind.UNPACKED_FINITE, d128.d128_signFlag(x), default, 0);
         if (d128.d128_isINF(x))
         {
-            d.kind = UnpackedKind.UNPACKED_INFINITY;
-            return d;
+            return unpacked(UnpackedKind.Infinity, d128.d128_signFlag(x), 0, 0);
         }
-        U128 c = d128.d128_u128(x);
-        d.coefficient.lo = (ulong)c.dw0;
-        d.coefficient.hi = (ulong)c.dw1;
-        d.exponent = d128.d128_qExp(x);
-        return d;
+        return unpacked(UnpackedKind.Finite, d128.d128_signFlag(x), d128.d128_u128(x).Value, d128.d128_qExp(x));
     }
 
-    /// roundUnroundedResult_ctxnull rounds a finite r into decimal128 with the rounding
-    /// direction, raising inexact, overflow and underflow as they apply. r carries 37 digits
-    /// and sticky when inexact, so the rounding drops at least three digits and the
-    /// fraction below the last only breaks a tie among them.
+    /// <summary>roundUnroundedResult_ctxnull rounds a finite r into decimal128 with the
+    /// rounding direction, raising inexact, overflow and underflow as they apply. r carries
+    /// 37 digits and sticky when inexact, so the rounding drops at least three digits and
+    /// the fraction below the last only breaks a tie among them.</summary>
     internal static d128 roundUnroundedResult_ctxnull(UnroundedResult r, Round rounding, context? ctxnull)
     {
-        U128 c = U128Arith.fromLoHi_128_64x64((long)r.value.coefficient.lo, (long)r.value.coefficient.hi);
-        return finalize_128_ctxnull(r.value.negative, r.value.exponent, c,
+        return finalize_128_ctxnull(r.value.negative, (int)r.value.exponent, new U128(r.value.coefficient),
                                              r.sticky ? Residue.LT_HALF : Residue.EXACT, rounding, ctxnull);
     }
 }

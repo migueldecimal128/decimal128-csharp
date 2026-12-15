@@ -1,17 +1,22 @@
-// IEEE 754-2019 Section 9.2 pown(x, n) = x^n, Go's math/decimal Pown: the special cases
-// and the exact powers decided from the coefficients, and the rest computed in multiple
-// precision (MultiPrecisionElementary) and rounded once, so that the results are Go's bit
-// for bit under ties to even. Go rounds only to nearest with ties to even; the other
-// rounding directions round the same 37 digits and sticky bit, which serve any
-// direction. The flags are decimal128-c's: zero to a negative power is a division by
-// zero, and the rounding signals inexact, overflow and underflow.
+// SPDX-License-Identifier: MIT
+// IEEE 754-2019 §9.2 pown(x, n) = x^n, Go's math/decimal Pown: the special cases and the
+// exact powers decided from the coefficients, and the rest computed in multiple precision
+// (MultiPrecisionElementary.cs) and rounded once, so that the results are Go's bit for bit
+// under ties to even. Go rounds only to nearest with ties to even; the other rounding
+// directions round the same 37 digits and sticky bit, which serve any direction. The
+// flags are the port's: zero to a negative power is a division by zero, and the rounding
+// signals inexact, overflow and underflow. Ported from decimal128-c (core/src/D128Pown.c).
 //
-// In C#: the exact path's word strings are stack words reached through pointers, as in
-// decimal128-c, and are not cleared before use (SkipLocalsInit): a product stores its
-// first row instead of adding it to zeros, and the power is left in whichever of the
-// two buffers holds it.
+// In C#: n stays int, as in C; |n| is taken as a ulong, so int.MinValue needs no
+// special case. The exact path's word strings live in one stack buffer of 114 words
+// (912 bytes), allocated only after the early returns, so that its zeroing (the library
+// does not skip locals initialization) is paid only when the path runs. Its word loops
+// read and write through references from MemoryMarshal (spans of known length), without
+// bounds checks.
 
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using static Decimal128.Internal.d128;
 using static Decimal128.Internal.PrimitiveTables;
 using static Decimal128.Internal.Finalize;
 using static Decimal128.Internal.FinalizeTte;
@@ -23,22 +28,29 @@ using static Decimal128.Internal.Round05Up;
 
 namespace Decimal128.Internal;
 
-[SkipLocalsInit]
-internal static unsafe class D128Pown
+internal static class D128Pown
 {
     // --- small n: the exact power, rounded once ---
 
-    // The exact path keeps c^|n| whole when it fits in this many bits (16 words).
+    /// <summary>The exact path keeps c^|n| whole when it fits in this many bits (16
+    /// words).</summary>
     private const int EXACT_POWER_MAX_BITS = 1024;
     private const int EXACT_POWER_MAX_WORDS = EXACT_POWER_MAX_BITS / 64;
 
-    // The digits the exact path hands to the rounding: the format's 34 and 3 more, as the
-    // multiple-precision path does, so a nonzero remainder below them only needs to be
-    // marked (Residue.LT_HALF), never compared with a half.
+    /// <summary>The digits the exact path hands to the rounding: the format's 34 and 3 more,
+    /// as the multiple-precision path does, so a nonzero remainder below them only needs to
+    /// be marked (RESIDUE_LT_HALF), never compared with a half.</summary>
     private const int EXACT_POWER_KEPT_DIGITS = 37;
 
-    private static int trimmedWordCount(ulong* words, int count)
+    // The stack buffer's parts: the two power buffers (a product of two 16-word strings
+    // takes 32), the quotient (dividend words - divisor words + 2) and the power of ten.
+    private const int POWER_BUFFER_WORDS = 2 * EXACT_POWER_MAX_WORDS;
+    private const int KEPT_WORDS = WORD_STRING_MAX_WORDS + 2;
+    private const int EXACT_PATH_WORDS = 2 * POWER_BUFFER_WORDS + KEPT_WORDS + WORD_STRING_MAX_WORDS;
+
+    private static int trimmedWordCount(ReadOnlySpan<ulong> words)
     {
+        int count = words.Length;
         while (count > 0 && words[count - 1] == 0)
         {
             count--;
@@ -46,71 +58,79 @@ internal static unsafe class D128Pown
         return count;
     }
 
-    private static int wordStringBitLength(ulong* words, int count)
+    private static int wordStringBitLength(ReadOnlySpan<ulong> words)
     {
-        return (count == 0) ? 0 : 64 * (count - 1) + bitLen_u64(words[count - 1]);
+        return (words.Length == 0) ? 0 : 64 * (words.Length - 1) + bitLen_u64(words[words.Length - 1]);
     }
 
-    /// multiplyAddWords returns the high word of a * b + c + d, which fits in 128 bits,
-    /// and its low word in lo.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong multiplyAddWords(ulong a, ulong b, ulong c, ulong d, out ulong lo)
+    /// <summary>multiplyWordStrings sets product[..a.Length + b.Length] to a * b, for a
+    /// nonempty a, and returns its word count without leading zero words. The first row is
+    /// stored, not added, so product needs no clearing. A word times a word plus two words
+    /// fits in 128 bits.</summary>
+    private static int multiplyWordStrings(Span<ulong> product, ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b)
     {
-        ulong hi = System.Math.BigMul(a, b, out ulong l);
-        l += c;
-        hi += (l < c) ? 1UL : 0UL;
-        l += d;
-        hi += (l < d) ? 1UL : 0UL;
-        lo = l;
-        return hi;
-    }
-
-    // multiplyWordStrings sets product (room for aCount + bCount words) to a * b, for
-    // aCount >= 1, and returns its word count without leading zero words. The first row
-    // is stored, not added, so product needs no clearing.
-    private static int multiplyWordStrings(ulong* product, ulong* a, int aCount, ulong* b, int bCount)
-    {
-        ulong carry = 0;
-        ulong ai = a[0];
-        for (int j = 0; j < bCount; j++)
+        Span<ulong> whole = product.Slice(0, a.Length + b.Length);
+        ref ulong p = ref MemoryMarshal.GetReference(whole);
+        ref ulong bRef = ref MemoryMarshal.GetReference(b);
+        int nb = b.Length;
+        for (int i = 0; i < a.Length; i++)
         {
-            carry = multiplyAddWords(ai, b[j], carry, 0, out product[j]);
-        }
-        product[bCount] = carry;
-        for (int i = 1; i < aCount; i++)
-        {
-            carry = 0;
-            ai = a[i];
-            ulong* row = product + i;
-            for (int j = 0; j < bCount; j++)
+            ulong ai = a[i];
+            ref ulong row = ref Unsafe.Add(ref p, i);
+            ulong carry = 0;
+            if (i == 0)
             {
-                carry = multiplyAddWords(ai, b[j], row[j], carry, out row[j]);
+                for (int j = 0; j < nb; j++)
+                {
+                    ulong hi = Math.BigMul(ai, Unsafe.Add(ref bRef, j), out ulong lo);
+                    lo += carry;
+                    hi += (lo < carry) ? 1UL : 0UL;
+                    Unsafe.Add(ref row, j) = lo;
+                    carry = hi;
+                }
             }
-            row[bCount] = carry;
+            else
+            {
+                for (int j = 0; j < nb; j++)
+                {
+                    ref ulong pj = ref Unsafe.Add(ref row, j);
+                    ulong hi = Math.BigMul(ai, Unsafe.Add(ref bRef, j), out ulong lo);
+                    lo += pj;
+                    hi += (lo < pj) ? 1UL : 0UL;
+                    lo += carry;
+                    hi += (lo < carry) ? 1UL : 0UL;
+                    pj = lo;
+                    carry = hi;
+                }
+            }
+            Unsafe.Add(ref row, nb) = carry;
         }
-        return trimmedWordCount(product, aCount + bCount);
+        return trimmedWordCount(whole);
     }
 
-    // multiplyWordStringBySmall multiplies words (count words, room for one more) by
-    // factor in place and returns the new count.
-    private static int multiplyWordStringBySmall(ulong* words, int count, ulong factor)
+    /// <summary>multiplyWordStringBySmall multiplies words[..count] (room for one more word)
+    /// by factor in place and returns the new count.</summary>
+    private static int multiplyWordStringBySmall(Span<ulong> words, int count, ulong factor)
     {
+        Span<ulong> span = words.Slice(0, count + 1);
+        ref ulong w = ref MemoryMarshal.GetReference(span);
         ulong carry = 0;
         for (int i = 0; i < count; i++)
         {
-            carry = multiplyAddWords(words[i], factor, carry, 0, out words[i]);
+            ref ulong wi = ref Unsafe.Add(ref w, i);
+            ulong hi = Math.BigMul(wi, factor, out ulong lo);
+            lo += carry;
+            hi += (lo < carry) ? 1UL : 0UL;
+            wi = lo;
+            carry = hi;
         }
-        words[count] = carry;
-        if (carry != 0)
-        {
-            return count + 1;
-        }
-        return trimmedWordCount(words, count);
+        Unsafe.Add(ref w, count) = carry;
+        return (carry != 0) ? count + 1 : trimmedWordCount(span.Slice(0, count));
     }
 
-    // powerOfTenWords sets words (room for WORD_STRING_MAX_WORDS) to 10^digits and returns
-    // its word count.
-    private static int powerOfTenWords(ulong* words, int digits)
+    /// <summary>powerOfTenWords sets words (room for WORD_STRING_MAX_WORDS) to 10^digits and
+    /// returns its word count.</summary>
+    private static int powerOfTenWords(Span<ulong> words, int digits)
     {
         words[0] = 1;
         int count = 1;
@@ -125,97 +145,94 @@ internal static unsafe class D128Pown
         return count;
     }
 
-    // exactCoefficientPower sets one of first and second (room for 2 *
-    // EXACT_POWER_MAX_WORDS words each) to coefficient^count, by squaring and multiplying,
-    // and returns it, with its word count in powerWords. The caller has checked that the
-    // power fits in EXACT_POWER_MAX_BITS; the two buffers take turns as the product.
-    private static ulong* exactCoefficientPower(ulong* first, ulong* second, ulong* coefficient, int coefficientWords,
-                                                ulong count, out int powerWords)
+    /// <summary>exactCoefficientPower sets one of the two buffers to coefficient^count, by
+    /// squaring and multiplying, and returns its word count; inSecond tells which buffer.
+    /// The caller has checked that the power fits in EXACT_POWER_MAX_BITS; the two buffers
+    /// take turns as the product.</summary>
+    private static int exactCoefficientPower(Span<ulong> first, Span<ulong> second, ReadOnlySpan<ulong> coefficient,
+                                             ulong count, out bool inSecond)
     {
-        ulong* current = first;
-        ulong* next = second;
-        current[0] = coefficient[0];
-        if (coefficientWords > 1)
-        {
-            current[1] = coefficient[1];
-        }
-        int currentWords = coefficientWords;
+        Span<ulong> current = first, next = second;
+        coefficient.CopyTo(current);
+        int currentWords = coefficient.Length;
+        inSecond = false;
         for (int bit = bitLen_u64(count) - 2; bit >= 0; bit--)
         {
-            currentWords = multiplyWordStrings(next, current, currentWords, current, currentWords);
-            ulong* swap = current;
+            ReadOnlySpan<ulong> square = current.Slice(0, currentWords);
+            currentWords = multiplyWordStrings(next, square, square);
+            Span<ulong> swap = current;
             current = next;
             next = swap;
+            inSecond = !inSecond;
             if (((count >> bit) & 1) != 0)
             {
-                currentWords = multiplyWordStrings(next, current, currentWords, coefficient, coefficientWords);
+                currentWords = multiplyWordStrings(next, current.Slice(0, currentWords), coefficient);
                 swap = current;
                 current = next;
                 next = swap;
+                inSecond = !inSecond;
             }
         }
-        powerWords = currentWords;
-        return current;
+        return currentWords;
     }
 
-    // decimalDigitsAtMost returns a lower bound on the number of decimal digits of a
-    // positive integer of bitLength bits: the true count or one less.
+    /// <summary>decimalDigitsAtMost returns a lower bound on the number of decimal digits of
+    /// a positive integer of bitLength bits: the true count or one less.</summary>
     private static int decimalDigitsAtMost(int bitLength)
     {
         return (int)(((long)(bitLength - 1) * 1233) >> 12) + 1;
     }
 
-    // pownByExactPower computes x^n, for a finite nonzero x and |n| >= 2, from the exact
-    // integer power of x's coefficient, rounded once: correctly rounded, so the result is
-    // the one Go gives. It returns false, and leaves the work to the multiple-precision
-    // path, when the power would not fit in EXACT_POWER_MAX_BITS or when the result is
-    // exact (whose exponent then follows the preferred one).
+    /// <summary>pownByExactPower computes x^n, for a finite nonzero x and |n| >= 2, from the
+    /// exact integer power of x's coefficient, rounded once: correctly rounded, so the
+    /// result is the one Go gives. It returns false, and leaves the work to the
+    /// multiple-precision path, when the power would not fit in EXACT_POWER_MAX_BITS or when
+    /// the result is exact (whose exponent then follows the preferred one).</summary>
     private static bool pownByExactPower(d128 x, int n, Round rounding, context? ctxnull, out d128 result)
     {
         result = default;
-        U128 c128 = d128.d128_u128(x);
-        ulong* coefficient = stackalloc ulong[2];
-        coefficient[0] = (ulong)c128.dw0;
-        coefficient[1] = (ulong)c128.dw1;
-        int exponent = d128.d128_qExp(x);
-        // Without trailing zeros, the power has none either, so a power longer than the
-        // kept digits is never exact.
-        while (true)
+        UInt128 c = d128_u128(x).Value;
+        int exponent = d128_qExp(x);
+        // Without trailing zeros, the power has none either, so a power longer than the kept
+        // digits is never exact.
+        for (;;)
         {
-            ulong remainder;
-            ulong high = coefficient[1] / 10;
-            ulong low = divide128By64(coefficient[1] - high * 10, coefficient[0], 10, out remainder);
+            ulong chi = (ulong)(c >> 64);
+            ulong high = chi / 10;
+            ulong low = divide128By64(chi % 10, (ulong)c, 10, out ulong remainder);
             if (remainder != 0)
             {
                 break;
             }
-            coefficient[0] = low;
-            coefficient[1] = high;
+            c = new UInt128(high, low);
             exponent++;
         }
-        int coefficientWords = (coefficient[1] != 0) ? 2 : 1;
-        ulong count = (n < 0) ? (ulong)(-(long)n) : (ulong)n;
-        int coefficientBits = wordStringBitLength(coefficient, coefficientWords);
-        if ((ulong)coefficientBits * count > EXACT_POWER_MAX_BITS)
+        ulong count = (n < 0) ? 0UL - (ulong)(long)n : (ulong)n;
+        int coefficientWords = ((c >> 64) != 0) ? 2 : 1;
+        ulong coefficientBits = (ulong)(128 - (int)UInt128.LeadingZeroCount(c));
+        if (count > EXACT_POWER_MAX_BITS || coefficientBits * count > EXACT_POWER_MAX_BITS)
         {
             return false;
         }
-        if (n > 0 && (ulong)coefficientBits * count <= 126)
+        if (n > 0 && coefficientBits * count <= 126)
         {
-            // The power has at most coefficientBits * count bits: the check on powerBits
-            // below, made before the power is computed.
+            // The power has at most coefficientBits * count bits: the check below, made
+            // before the power is computed.
             return false;
         }
-        bool negative = d128.d128_signFlag(x) && (n & 1) != 0;
-        ulong* first = stackalloc ulong[2 * EXACT_POWER_MAX_WORDS];
-        ulong* second = stackalloc ulong[2 * EXACT_POWER_MAX_WORDS];
-        int powerWords;
-        ulong* power = exactCoefficientPower(first, second, coefficient, coefficientWords, count, out powerWords);
-        int powerBits = wordStringBitLength(power, powerWords);
+        bool negative = d128_signFlag(x) && (n & 1) != 0;
+        Span<ulong> exactPathWords = stackalloc ulong[EXACT_PATH_WORDS];
+        Span<ulong> first = exactPathWords.Slice(0, POWER_BUFFER_WORDS);
+        Span<ulong> second = exactPathWords.Slice(POWER_BUFFER_WORDS, POWER_BUFFER_WORDS);
+        Span<ulong> kept = exactPathWords.Slice(2 * POWER_BUFFER_WORDS, KEPT_WORDS);
+        Span<ulong> ten = exactPathWords.Slice(2 * POWER_BUFFER_WORDS + KEPT_WORDS, WORD_STRING_MAX_WORDS);
+        Span<ulong> coefficient = stackalloc ulong[2] { (ulong)c, (ulong)(c >> 64) };
+        int powerWords = exactCoefficientPower(first, second, coefficient.Slice(0, coefficientWords), count,
+                                               out bool inSecond);
+        ReadOnlySpan<ulong> power = (inSecond ? second : first).Slice(0, powerWords);
+        int powerBits = wordStringBitLength(power);
         long powerExponent = (long)exponent * (long)count;
         bool remainderNonzero;
-        ulong* kept = stackalloc ulong[WORD_STRING_MAX_WORDS + 2]; // dividend words - divisor words + 2
-        ulong* ten = stackalloc ulong[WORD_STRING_MAX_WORDS];
         long keptExponent;
         if (n > 0)
         {
@@ -242,11 +259,10 @@ internal static unsafe class D128Pown
         {
             return false; // exact: the multiple-precision path gives the preferred exponent
         }
-        // keptExponent is within a few million of zero: |exponent| <= 6177 + 33 and count
-        // <= EXACT_POWER_MAX_BITS; finalize overflows or underflows it as needed.
-        U128 keptCoefficient = U128Arith.fromLoHi_128_64x64((long)kept[0], (long)kept[1]);
-        result = finalize_128_ctxnull(negative, (int)keptExponent, keptCoefficient, Residue.LT_HALF, rounding,
-                                               ctxnull);
+        // keptExponent is within a few million of zero: |exponent| <= 6177 + 33 and count <=
+        // EXACT_POWER_MAX_BITS; finalize overflows or underflows it as needed.
+        result = finalize_128_ctxnull(negative, (int)keptExponent, U128.u128FromU64(kept[0], kept[1]),
+                                               Residue.LT_HALF, rounding, ctxnull);
         return true;
     }
 
@@ -276,53 +292,49 @@ internal static unsafe class D128Pown
             d128 t = d128_pown_rnd_ctxnull(x, n, Round.ROUND_TOWARD_ZERO, tz);
             return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
         }
-        if (d128.d128_isNAN(x))
+        if (d128_isNAN(x))
         {
-            // pown(x, 0) is 1 unless x is a signaling NaN (IEEE 754-2019 Section 9.2).
-            if (n == 0 && d128.d128_isQNAN(x))
+            // pown(x, 0) is 1 unless x is a signaling NaN (IEEE 754-2019 §9.2).
+            if (n == 0 && d128_isQNAN(x))
             {
-                return d128.d128_fromInt64(1);
+                return d128_fromInt64(1);
             }
             return ctxNanOperand1_ctxnull(ctxnull, x);
         }
-        if (d128.d128_isFIN(x) && !d128.d128_isZER(x))
+        if (d128_isFIN(x) && !d128_isZER(x))
         {
-            // One correctly rounded operation, whose preferred exponent is pown's n *
-            // Q(x): the same result as the evaluation below, without it.
-            if (n == 1)
+            // One correctly rounded operation, whose preferred exponent is pown's n * Q(x):
+            // the same result as the evaluation below, without it.
+            switch (n)
             {
-                return x;
-            }
-            if (n == 2)
-            {
-                return d128_square_rnd_ctxnull(x, rounding, ctxnull);
-            }
-            if (n == -1)
-            {
-                return d128_divide_rnd_ctxnull(d128.d128_fromInt64(1), x, rounding, ctxnull);
-            }
-            if (n == 0)
-            {
-                return d128.d128_fromInt64(1);
-            }
-            d128 result;
-            if (pownByExactPower(x, n, rounding, ctxnull, out result))
-            {
-                return result;
+                case 1:
+                    return x;
+                case 2:
+                    return d128_square_rnd_ctxnull(x, rounding, ctxnull);
+                case -1:
+                    return d128_divide_rnd_ctxnull(d128_fromInt64(1), x, rounding, ctxnull);
+                case 0:
+                    return d128_fromInt64(1);
+                default:
+                    if (pownByExactPower(x, n, rounding, ctxnull, out d128 result))
+                    {
+                        return result;
+                    }
+                    break;
             }
         }
         UnpackedDecimal dx = unpackedFromD128(x);
         UnroundedResult r = multiPrecisionPown128(dx, n);
-        if (r.value.kind == UnpackedKind.UNPACKED_INFINITY)
+        if (r.value.kind == UnpackedKind.Infinity)
         {
-            if (dx.kind == UnpackedKind.UNPACKED_FINITE)
+            if (dx.kind == UnpackedKind.Finite)
             {
                 return ctxSignalDivByZero_ctxnull(ctxnull, r.value.negative); // 0^(n<0)
             }
-            return d128.d128_infinity(r.value.negative); // inf^(n>0)
+            return d128_infinity(r.value.negative); // inf^(n>0)
         }
-        // c has 37 digits when sticky is set, so the rounding drops at least three and the
-        // fraction below c's last digit only breaks a tie among them.
+        // The coefficient has 37 digits when sticky is set, so the rounding drops at least
+        // three and the fraction below its last digit only breaks a tie among them.
         return roundUnroundedResult_ctxnull(r, rounding, ctxnull);
     }
 
