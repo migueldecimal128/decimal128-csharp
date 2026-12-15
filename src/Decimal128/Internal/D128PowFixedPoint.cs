@@ -164,7 +164,7 @@ internal static unsafe class D128PowFixedPoint
         UInt128 z;
         bool aboveHalf;
         int e10;
-        if (!expFixed(o, neg, 0, false, 42, out z, out aboveHalf, out e10))
+        if (!expFixed(o, neg, 0, 42, out z, out aboveHalf, out e10))
         {
             return false;
         }

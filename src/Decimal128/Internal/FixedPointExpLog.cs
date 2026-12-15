@@ -302,11 +302,11 @@ internal static unsafe class FixedPointExpLog
     /// 2^-64, the C's 0x1p-64.
     private const double TWO_TO_THE_MINUS_64 = 5.42101086242752217003726400434970855712890625E-20;
 
-    /// The same times 10^n or, when less1, minus 1, as its 34 digits z * 10^e10 and whether
-    /// the fraction after z is above a half; the error is below 2^-window of a unit, and
-    /// with less1 the result is above 10^33. False when that does not decide the rounding,
-    /// or near the ends of the range.
-    internal static bool expFixed(ulong* o, bool neg, int n, bool less1, int window, out UInt128 zOut,
+    /// The same times 10^n, as its 34 digits z * 10^e10 and whether the fraction after z is
+    /// above a half; the error is below 2^-window of a unit. False when that does not decide
+    /// the rounding, or near the ends of the range. (decimal128-c-libbid's expm1 also
+    /// subtracts 1 here; nothing in this library does.)
+    internal static bool expFixed(ulong* o, bool neg, int n, int window, out UInt128 zOut,
                                   out bool aboveHalf, out int e10Out)
     {
         zOut = UInt128.Zero;
@@ -329,20 +329,6 @@ internal static unsafe class FixedPointExpLog
         words_mul(w, yw, 3, ten, 2);
         UInt128 z = u128_of((w[3] >> 60) | (w[4] << 4), (w[2] >> 60) | (w[3] << 4));
         UInt128 fr = u128_of((w[2] << 4) | (w[1] >> 60), (w[1] << 4) | (w[0] >> 60));
-        if (less1)
-        {
-            UInt128 one = UInt128.Zero; // in the last of 128 fraction bits
-            if (k == 33)
-            {
-                z--;
-            }
-            else if (k - 33 <= 38)
-            {
-                one = UInt128.MaxValue / fixed_ten(k - 33);
-            }
-            z -= (fr < one) ? UInt128.One : UInt128.Zero;
-            fr -= one;
-        }
         UInt128 gap = UInt128.One << (128 - window), half = UInt128.One << 127;
         if ((fr + gap < 2 * gap) || (fr - half + gap < 2 * gap))
         {
