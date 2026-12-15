@@ -161,10 +161,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>e^x</c>, rounded in this direction. Correctly rounded, except that for arguments very
-    /// close to 1 (for <c>Exp</c> and <c>Exp10</c>, very close to 0) the result can be 1 ulp
-    /// off, almost always in a directed rounding mode (CrossPlatformArchitecture.md,
-    /// "Transcendental accuracy").
+    /// <c>e^x</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Exp(this Rounding r, Decimal128 x)
     {
@@ -172,10 +169,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>10^x</c>, rounded in this direction. Correctly rounded, except that for arguments
-    /// very close to 1 (for <c>Exp</c> and <c>Exp10</c>, very close to 0) the result can be 1
-    /// ulp off, almost always in a directed rounding mode (CrossPlatformArchitecture.md,
-    /// "Transcendental accuracy").
+    /// <c>10^x</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Exp10(this Rounding r, Decimal128 x)
     {
@@ -183,10 +177,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>ln x</c>, rounded in this direction. Correctly rounded, except that for arguments
-    /// very close to 1 (for <c>Exp</c> and <c>Exp10</c>, very close to 0) the result can be 1
-    /// ulp off, almost always in a directed rounding mode (CrossPlatformArchitecture.md,
-    /// "Transcendental accuracy").
+    /// <c>ln x</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Ln(this Rounding r, Decimal128 x)
     {
@@ -194,10 +185,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>log10 x</c>, rounded in this direction. Correctly rounded, except that for arguments
-    /// very close to 1 (for <c>Exp</c> and <c>Exp10</c>, very close to 0) the result can be 1
-    /// ulp off, almost always in a directed rounding mode (CrossPlatformArchitecture.md,
-    /// "Transcendental accuracy").
+    /// <c>log10 x</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Log10(this Rounding r, Decimal128 x)
     {
@@ -205,9 +193,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>ln(1 + x)</c>, rounded in this direction. Correctly rounded, except that a result
-    /// very close to a rounding boundary can be 1 ulp off in a directed rounding mode
-    /// (CrossPlatformArchitecture.md, "Transcendental accuracy"; LogP1ExpM1WorkOrder.md).
+    /// <c>ln(1 + x)</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 LnP1(this Rounding r, Decimal128 x)
     {
@@ -215,9 +201,8 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>log2(1 + x)</c>, rounded in this direction. Correctly rounded, except that a result
-    /// very close to a rounding boundary can be 1 ulp off in a directed rounding mode
-    /// (CrossPlatformArchitecture.md, "Transcendental accuracy"; LogP1ExpM1WorkOrder.md).
+    /// <c>log2(1 + x)</c>, rounded in this direction. Correctly rounded in every rounding
+    /// direction.
     /// </summary>
     public static Decimal128 Log2P1(this Rounding r, Decimal128 x)
     {
@@ -225,9 +210,8 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>log10(1 + x)</c>, rounded in this direction. Correctly rounded, except that a result
-    /// very close to a rounding boundary can be 1 ulp off in a directed rounding mode
-    /// (CrossPlatformArchitecture.md, "Transcendental accuracy"; LogP1ExpM1WorkOrder.md).
+    /// <c>log10(1 + x)</c>, rounded in this direction. Correctly rounded in every rounding
+    /// direction.
     /// </summary>
     public static Decimal128 Log10P1(this Rounding r, Decimal128 x)
     {
@@ -235,9 +219,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>e^x - 1</c>, rounded in this direction. Correctly rounded, except that a result very
-    /// close to a rounding boundary can be 1 ulp off in a directed rounding mode
-    /// (CrossPlatformArchitecture.md, "Transcendental accuracy"; LogP1ExpM1WorkOrder.md).
+    /// <c>e^x - 1</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 ExpM1(this Rounding r, Decimal128 x)
     {
@@ -245,9 +227,7 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>10^x - 1</c>, rounded in this direction. Correctly rounded, except that a result very
-    /// close to a rounding boundary can be 1 ulp off in a directed rounding mode
-    /// (CrossPlatformArchitecture.md, "Transcendental accuracy"; LogP1ExpM1WorkOrder.md).
+    /// <c>10^x - 1</c>, rounded in this direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Exp10M1(this Rounding r, Decimal128 x)
     {
@@ -255,10 +235,8 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>x^exponent</c> for a decimal power <c>exponent</c> (IEEE 754 <c>pow</c>), rounded in
-    /// this direction. Correctly rounded, except that for arguments very close to 1 (for
-    /// <c>Exp</c> and <c>Exp10</c>, very close to 0) the result can be 1 ulp off, almost always
-    /// in a directed rounding mode (CrossPlatformArchitecture.md, "Transcendental accuracy").
+    /// <c>x^exponent</c> for a decimal power <c>exponent</c> (IEEE 754 <c>pow</c>), rounded in this
+    /// direction. Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Pow(this Rounding r, Decimal128 x, Decimal128 y)
     {
@@ -266,10 +244,8 @@ public static class RoundingExtensions
     }
 
     /// <summary>
-    /// <c>x^n</c> for an integer power <c>n</c> (IEEE 754 <c>pown</c>), rounded in this
-    /// direction. Correctly rounded, except that for arguments very close to 1 (for <c>Exp</c>
-    /// and <c>Exp10</c>, very close to 0) the result can be 1 ulp off, almost always in a
-    /// directed rounding mode (CrossPlatformArchitecture.md, "Transcendental accuracy").
+    /// <c>x^n</c> for an integer power <c>n</c> (IEEE 754 <c>pown</c>), rounded in this direction.
+    /// Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 Pow(this Rounding r, Decimal128 x, int n)
     {
@@ -278,9 +254,7 @@ public static class RoundingExtensions
 
     /// <summary>
     /// The <c>n</c>th root of <c>x</c> (IEEE 754 <c>rootn</c>), rounded in this direction.
-    /// Correctly rounded, except that for arguments very close to 1 (for <c>Exp</c> and
-    /// <c>Exp10</c>, very close to 0) the result can be 1 ulp off, almost always in a directed
-    /// rounding mode (CrossPlatformArchitecture.md, "Transcendental accuracy").
+    /// Correctly rounded in every rounding direction.
     /// </summary>
     public static Decimal128 RootN(this Rounding r, Decimal128 x, int n)
     {

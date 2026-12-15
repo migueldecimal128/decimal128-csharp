@@ -4,6 +4,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- MultiPrecisionElementary, FixedPointExpLog and D128Pown's exact path do word
+         arithmetic over pointers, as decimal128-c does, and skip the zeroing of their
+         stack words (SkipLocalsInit). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- verify (Internal/Verify.cs) is armed in Debug only; Release ships without it. -->
