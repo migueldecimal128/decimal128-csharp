@@ -52,7 +52,7 @@ internal static class Program
         int rec92Value = grand.ExcludeReasonCount("recommended-op value divergence");
         if (rec92Value > 0)
             Console.WriteLine($"\nFINDING 4 — §9.2 recommended-op value divergences: {rec92Value} vectors where the MS " +
-                              "exp/ln/log10/pow/rootn/lnp1/log2p1/log10p1/expm1/exp10m1 value differs from the corpus " +
+                              "exp/log/log10/pow/rootn/logp1/log2p1/log10p1/expm1/exp10m1 value differs from the corpus " +
                               "expectation (IEEE 754-2019 §9.2 " +
                               "recommends but does not require correct rounding). Against MS: Log/Log10 lose ~27 of 34 " +
                               "digits near 1 (no log1p-style path: Log10(1+1e-32) is off from the 7th digit), and " +

@@ -31,7 +31,7 @@ internal enum Verdict
 //   * NaN results use the Intel-first quieted-propagation oracle (min/max still deferred).
 //
 // SDK 11.0.100-preview.7.26376.106 made Decimal128 an IFloatingPointIeee754 /
-// IDecimalFloatingPointIeee754: fma (truly fused), sqrt/exp/exp10/ln/log10/pow/rootn,
+// IDecimalFloatingPointIeee754: fma (truly fused), sqrt/exp/exp10/log/log10/pow/rootn,
 // quantize/scaleB/round-integral/nextUp/nextDown/remainderTrunc/remainderNear,
 // GetQuantum/HaveSameQuantum,
 // ConvertToInteger, and (via generic math) IsZero are all driven below.
@@ -80,11 +80,11 @@ internal static class MsDispatch
             case "d128_square_ctx":                     return valueUnary(c, static a => a * a, Nan.Oracle); // square == single-rounded x·x
             case "d128_exp_ctx": case "exp":            return valueUnary(c, static a => Sys.Exp(a), Nan.Oracle, rec92: true);
             case "d128_exp10_ctx":                      return valueUnary(c, static a => Sys.Exp10(a), Nan.Oracle, rec92: true);
-            case "d128_ln_ctx": case "ln":              return valueUnary(c, static a => Sys.Log(a), Nan.Oracle, rec92: true);
+            case "d128_log_ctx": case "ln":              return valueUnary(c, static a => Sys.Log(a), Nan.Oracle, rec92: true);
             case "d128_log10_ctx": case "log10":        return valueUnary(c, static a => Sys.Log10(a), Nan.Oracle, rec92: true);
             // §9.2 near-1 family (LogP1ExpM1WorkOrder.md LP-8): .NET 11's LogP1 / Log2P1 /
             // Log10P1 / ExpM1 / Exp10M1; divergences are counted findings.
-            case "d128_lnp1_ctx":                       return valueUnary(c, static a => Sys.LogP1(a), Nan.Oracle, rec92: true);
+            case "d128_logp1_ctx":                       return valueUnary(c, static a => Sys.LogP1(a), Nan.Oracle, rec92: true);
             case "d128_log2p1_ctx":                     return valueUnary(c, static a => Sys.Log2P1(a), Nan.Oracle, rec92: true);
             case "d128_log10p1_ctx":                    return valueUnary(c, static a => Sys.Log10P1(a), Nan.Oracle, rec92: true);
             case "d128_expm1_ctx":                      return valueUnary(c, static a => Sys.ExpM1(a), Nan.Oracle, rec92: true);
@@ -282,10 +282,10 @@ internal static class MsDispatch
         return (v, detail);
     }
 
-    // IEEE 754-2019 §9.2 ops (exp/ln/log10/pow/pown/rootn/…) are RECOMMENDED to be correctly
+    // IEEE 754-2019 §9.2 ops (exp/log/log10/pow/pown/rootn/…) are RECOMMENDED to be correctly
     // rounded, not required — so a divergence there is a counted, per-op FINDING rather than a
     // hard fail (contrast the §5 required ops, where a value mismatch stays a Fail). The value
-    // bucket carries the real news (MS ln/log10 lose ~27 digits near 1; see the report);
+    // bucket carries the real news (MS log/log10 lose ~27 digits near 1; see the report);
     // the quantum bucket is MS returning the full-precision cohort member on exact results
     // where GDAS uses an ideal exponent.
     private static (Verdict, string) rec92Skip(RosettaCase c, string detail)
@@ -298,7 +298,7 @@ internal static class MsDispatch
     // Nan.Direct (the default; sign ops abs/negate/copy): IEEE §5.5.1 in BOTH the port and MS —
     // sNaN preserved, sign-bit only — so a NaN result is compared directly to the corpus expected.
     // (The GDAS-quieting dectest vectors are already on the shared skip-list.) Nan.Oracle
-    // (arithmetic: sqrt/exp/ln/log10/round-integral/next/…): a NaN operand propagates quieted,
+    // (arithmetic: sqrt/exp/log/log10/round-integral/next/…): a NaN operand propagates quieted,
     // same rule as the binary oracle.
     private static (Verdict, string) valueUnary(RosettaCase c, System.Func<Sys, Sys> op, Nan nan = Nan.Direct, bool rec92 = false)
     {
