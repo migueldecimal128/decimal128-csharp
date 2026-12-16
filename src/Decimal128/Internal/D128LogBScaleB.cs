@@ -83,6 +83,28 @@ internal static class D128LogBScaleB
         return ctxNanOperand1_ctxnull(ctxnull, x);
     }
 
+    // Returns `n * 10^qExp`: n is the signed coefficient and qExp the quantum
+    // exponent, as a Parquet or SQL DECIMAL(p, s) value gives them with qExp = -s.
+    // Every long fits in the 34-digit coefficient, so a qExp in -6176..6111 packs
+    // the two fields exactly, keeping qExp as the quantum, and signals nothing. A
+    // qExp outside that range gives `scaleB(n, qExp)`: the value rounded in ctx's
+    // rounding direction (ties to even when ctxnull is null), with overflow,
+    // underflow and inexact signaled as scaleB signals them. A zero n gives +0,
+    // never -0.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static d128 d128_fromInt64QExp_ctxnull(long n, int qExp, context? ctxnull)
+    {
+        // Unsigned arithmetic, so long.MinValue gives the magnitude 2^63.
+        ulong mask = unchecked((ulong)(n >> 63));
+        ulong magnitude = unchecked(((ulong)n ^ mask) - mask);
+        ulong signBit = mask & (1UL << 49);
+        if (qExp >= -6176 && qExp <= 6111)
+        {
+            return new d128(unchecked((long)magnitude), unchecked((long)(((ulong)(long)qExp << 50) | signBit)));
+        }
+        return d128_scaleB_ctxnull(new d128(unchecked((long)magnitude), unchecked((long)signBit)), qExp, ctxnull);
+    }
+
     // Returns `true` if `x` and `other` share the same *quantum* (same
     // encoded exponent `qExp`), per IEEE 754-2019 Section 5.7.3.
     //
