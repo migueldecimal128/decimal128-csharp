@@ -1,11 +1,13 @@
-// exp(x) = e^x and exp10(x) = 10^x. A finite non-zero x is computed in multiple
-// precision to as many digits as the rounding needs (MultiPrecisionElementary, Go's
-// math/decimal method), then rounded once: correctly rounded in every rounding
-// direction.
+// exp(x) = e^x and exp10(x) = 10^x. A finite non-zero x is computed in fixed point first
+// (FixedPointElementary, decimal128-c-libbid's method), which decides nearly every result;
+// the rest are computed in multiple precision to as many digits as the rounding needs
+// (MultiPrecisionElementary, Go's math/decimal method). Either way the result is rounded
+// once: correctly rounded in every rounding direction.
 
 using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.Finalize;
+using static Decimal128.Internal.FixedPointElementary;
 using static Decimal128.Internal.MultiPrecisionElementary;
 using static Decimal128.Internal.Round05Up;
 
@@ -80,6 +82,11 @@ internal static class D128Exp
             {
                 return d128.d128_signFlag(x) ? finalizeUnderflowFullySwamped(false, rounding, ctxnull)
                                              : finalizeOverflow_ctxnull(false, rounding, ctxnull);
+            }
+            if (isExp10 ? fixedPointExp10(x, rounding, ctxnull, out d128 fixedResult)
+                        : fixedPointExp(x, rounding, ctxnull, out fixedResult))
+            {
+                return fixedResult;
             }
             UnpackedDecimal d = unpackedFromD128(x);
             UnroundedResult r = isExp10 ? multiPrecisionExp10_128(d) : multiPrecisionExp128(d);
