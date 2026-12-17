@@ -313,6 +313,62 @@ public class Context
     }
 
     /// <summary>
+    /// The hyperbolic sine of <c>x</c> (IEEE 754 <c>sinh</c>), flag-tracked through this context.
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 Sinh(Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_sinh_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The hyperbolic cosine of <c>x</c> (IEEE 754 <c>cosh</c>), flag-tracked through this context.
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 Cosh(Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_cosh_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The hyperbolic tangent of <c>x</c> (IEEE 754 <c>tanh</c>), flag-tracked through this
+    /// context. Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 Tanh(Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_tanh_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The inverse hyperbolic sine of <c>x</c> (IEEE 754 <c>asinh</c>), flag-tracked through this
+    /// context. Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 Asinh(Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_asinh_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The inverse hyperbolic cosine of <c>x</c> (IEEE 754 <c>acosh</c>), flag-tracked through this
+    /// context. A value below 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in every
+    /// rounding direction.
+    /// </summary>
+    public Decimal128 Acosh(Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_acosh_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The inverse hyperbolic tangent of <c>x</c> (IEEE 754 <c>atanh</c>), flag-tracked through
+    /// this context. A magnitude above 1 yields NaN (<c>InvalidOperation</c>); +-1 yields an
+    /// infinity (<c>DivisionByZero</c>). Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 Atanh(Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_atanh_ctx(x.core, core));
+    }
+
+    /// <summary>
     /// <c>a * b + c</c> (fused multiply-add) with a single rounding, flag-tracked through this
     /// context. Matches Python <c>decimal.Context.fma</c> / GDAS <c>fusedMultiplyAdd</c>.
     /// </summary>

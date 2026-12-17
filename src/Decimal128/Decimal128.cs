@@ -676,6 +676,37 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public Decimal128 Exp2m1() => new Decimal128(D128LogP1ExpM1.d128_exp2m1_tte(core));
     /// <summary>
+    /// The hyperbolic sine of this value (<c>sinh x</c>), rounded ties-to-even (IEEE 754
+    /// <c>sinh</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Sinh() => new Decimal128(D128Hyperbolic.d128_sinh_tte(core));
+    /// <summary>
+    /// The hyperbolic cosine of this value (<c>cosh x</c>), rounded ties-to-even (IEEE 754
+    /// <c>cosh</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Cosh() => new Decimal128(D128Hyperbolic.d128_cosh_tte(core));
+    /// <summary>
+    /// The hyperbolic tangent of this value (<c>tanh x</c>), rounded ties-to-even (IEEE 754
+    /// <c>tanh</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Tanh() => new Decimal128(D128Hyperbolic.d128_tanh_tte(core));
+    /// <summary>
+    /// The inverse hyperbolic sine of this value (<c>asinh x</c>), rounded ties-to-even (IEEE 754
+    /// <c>asinh</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Asinh() => new Decimal128(D128Hyperbolic.d128_asinh_tte(core));
+    /// <summary>
+    /// The inverse hyperbolic cosine of this value (<c>acosh x</c>), rounded ties-to-even (IEEE 754
+    /// <c>acosh</c>). A value below 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Acosh() => new Decimal128(D128Hyperbolic.d128_acosh_tte(core));
+    /// <summary>
+    /// The inverse hyperbolic tangent of this value (<c>atanh x</c>), rounded ties-to-even (IEEE
+    /// 754 <c>atanh</c>). A magnitude above 1 yields NaN (<c>InvalidOperation</c>); +-1 yields an
+    /// infinity (<c>DivisionByZero</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Atanh() => new Decimal128(D128Hyperbolic.d128_atanh_tte(core));
+    /// <summary>
     /// This value raised to the decimal power <c>exponent</c> (<c>this^exponent</c>), rounded
     /// ties-to-even (IEEE 754 <c>pow</c>). A negative base with a non-integer exponent yields NaN
     /// (<c>InvalidOperation</c>). Correctly rounded.

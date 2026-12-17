@@ -277,6 +277,62 @@ public static class RoundingExtensions
     }
 
     /// <summary>
+    /// The hyperbolic sine of <c>x</c> (IEEE 754 <c>sinh</c>), rounded in this direction. Correctly
+    /// rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Sinh(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_sinh_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The hyperbolic cosine of <c>x</c> (IEEE 754 <c>cosh</c>), rounded in this direction.
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Cosh(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_cosh_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The hyperbolic tangent of <c>x</c> (IEEE 754 <c>tanh</c>), rounded in this direction.
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Tanh(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_tanh_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The inverse hyperbolic sine of <c>x</c> (IEEE 754 <c>asinh</c>), rounded in this direction.
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Asinh(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_asinh_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The inverse hyperbolic cosine of <c>x</c> (IEEE 754 <c>acosh</c>), rounded in this
+    /// direction. A value below 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in every
+    /// rounding direction.
+    /// </summary>
+    public static Decimal128 Acosh(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_acosh_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The inverse hyperbolic tangent of <c>x</c> (IEEE 754 <c>atanh</c>), rounded in this
+    /// direction. A magnitude above 1 yields NaN (<c>InvalidOperation</c>); +-1 yields an infinity
+    /// (<c>DivisionByZero</c>). Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Atanh(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Hyperbolic.d128_atanh_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
     /// <c>x^exponent</c> for a decimal power <c>exponent</c> (IEEE 754 <c>pow</c>), rounded in this
     /// direction. Correctly rounded in every rounding direction.
     /// </summary>

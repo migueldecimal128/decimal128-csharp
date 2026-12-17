@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: MIT
+// Binary floating point of BN 64-bit words: add, multiply, divide, square root and times a power
+// of ten, each right to a few last bits. Used at 6 and 12 words by WidePrecisionKernel.cs and at
+// 4 by FixedPointHyperbolic.cs. Ported from decimal128-c (core/src/WidePrecisionArithmeticBody.h),
+// itself ported from decimal128-c-libbid 648b420 (src/bid_wide_impl.h).
+// A number is (-1)^neg * 0.w * 2^e, with the top bit of w set, or zero, with w all 0.
+//
+// In C#: the C includes its body once for each BN, its functions named name_wBN; here the body is
+// WidePrecisionArithmetic<N>, N a struct type whose static BN the JIT folds into each
+// instantiation (FourWords, SixWords, TwelveWords). The number type, the C's wf, is WideFloat,
+// whose words are an inline array of 12 of which the first BN are used. The C's word buffers are
+// stackalloc'd spans; words_mul is wordsMultiply, words_shr wordsShiftRight, words_negate
+// wordsNegate, udiv128 divide128By64, addCarry64 and subBorrow64 add64 and sub64; ldexp is
+// Math.ScaleB, and frexp is ported below.
+
+using System.Runtime.CompilerServices;
+using static Decimal128.Internal.FinalizeTte;
+using static Decimal128.Internal.FixedPointExpLog;
+using static Decimal128.Internal.MultiPrecisionElementary;
+
+namespace Decimal128.Internal;
+
+/// <summary>The word count of a WidePrecisionArithmetic instantiation.</summary>
+internal interface IWideWordCount
+{
+    static abstract int BN { get; }
+}
+
+internal readonly struct FourWords : IWideWordCount
+{
+    public static int BN => 4;
+}
+
+internal readonly struct SixWords : IWideWordCount
+{
+    public static int BN => 6;
+}
+
+internal readonly struct TwelveWords : IWideWordCount
+{
+    public static int BN => 12;
+}
+
+/// <summary>Up to 12 words, least significant first.</summary>
+[InlineArray(12)]
+internal struct WideWords
+{
+    private ulong w0;
+}
+
+/// <summary>(-1)^neg * 0.w * 2^e (the C's wf); the default value is zero.</summary>
+internal struct WideFloat
+{
+    public WideWords w;
+    public int e;
+    public bool neg;
+}
+
+internal abstract class WidePrecisionArithmetic<N> where N : struct, IWideWordCount
+{
+    private protected static int BN => N.BN;
+
+    // The C's 0x1p-64, exactly.
+    private const double TWO_TO_MINUS_64 = 1.0 / 18446744073709551616.0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool isZero(in WideFloat a)
+    {
+        return a.w[BN - 1] == 0;
+    }
+
+    /// <summary>n words, at least BN + 1</summary>
+    internal static WideFloat norm(ReadOnlySpan<ulong> w, int n, int e, bool neg)
+    {
+        WideFloat r = default;
+        int top = n - 1;
+        while ((top >= 0) && (w[top] == 0))
+        {
+            top--;
+        }
+        if (top < 0)
+        {
+            return r;
+        }
+        int sh = 64 - bitLen_u64(w[top]);
+        for (int i = 0; i < BN; i++)
+        {
+            ulong hi = (top - i >= 0) ? w[top - i] : 0, lo = (top - i - 1 >= 0) ? w[top - i - 1] : 0;
+            r.w[BN - 1 - i] = (sh == 0) ? hi : ((hi << sh) | (lo >> (64 - sh)));
+        }
+        r.e = e - 64 * (n - 1 - top) - sh;
+        r.neg = neg;
+        return r;
+    }
+
+    internal static WideFloat of(long v)
+    {
+        Span<ulong> w = stackalloc ulong[13];
+        w.Clear();
+        w[BN] = (v < 0) ? 0UL - (ulong)v : (ulong)v;
+        return norm(w, BN + 1, 64, v < 0);
+    }
+
+    internal static WideFloat of128(UInt128 c)
+    {
+        Span<ulong> w = stackalloc ulong[13];
+        w.Clear();
+        w[BN] = (ulong)(c >> 64);
+        w[BN - 1] = (ulong)c;
+        return norm(w, BN + 1, 128, false);
+    }
+
+    /// <summary>of 12 words</summary>
+    internal static WideFloat load(ReadOnlySpan<ulong> c, int e)
+    {
+        WideFloat r = default;
+        r.e = e;
+        for (int i = 0; i < BN; i++)
+        {
+            r.w[i] = c[12 - BN + i];
+        }
+        return r;
+    }
+
+    internal static WideFloat mul(WideFloat a, WideFloat b)
+    {
+        Span<ulong> p = stackalloc ulong[24];
+        wordsMultiply(p, a.w, BN, b.w, BN);
+        return norm(p, 2 * BN, a.e + b.e, a.neg != b.neg);
+    }
+
+    internal static WideFloat mulw(WideFloat a, ulong m)
+    {
+        Span<ulong> p = stackalloc ulong[13];
+        Span<ulong> mw = stackalloc ulong[1] { m };
+        wordsMultiply(p, mw, 1, a.w, BN);
+        return norm(p, BN + 1, a.e + 64, a.neg);
+    }
+
+    internal static WideFloat divw(WideFloat a, ulong d)
+    {
+        Span<ulong> q = stackalloc ulong[14];
+        ulong r = 0;
+        for (int i = BN + 1; i >= 0; i--)
+        {
+            q[i] = divide128By64(r, (i >= 2) ? a.w[i - 2] : 0, d, out r);
+        }
+        return norm(q, BN + 2, a.e, a.neg);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static WideFloat negate(WideFloat a)
+    {
+        a.neg = !a.neg;
+        return a;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static WideFloat scale(WideFloat a, int n)
+    {
+        a.e += n;
+        return a;
+    }
+
+    internal static WideFloat add(WideFloat a, WideFloat b)
+    {
+        if (isZero(a))
+        {
+            return b;
+        }
+        if (isZero(b))
+        {
+            return a;
+        }
+        if (a.e < b.e)
+        {
+            WideFloat t = a;
+            a = b;
+            b = t;
+        }
+        if (a.e - b.e > 64 * (BN + 1))
+        {
+            return a;
+        }
+        Span<ulong> x = stackalloc ulong[14];
+        Span<ulong> y = stackalloc ulong[14];
+        Span<ulong> z = stackalloc ulong[14];
+        x.Clear();
+        y.Clear();
+        ulong c = 0;
+        for (int i = 0; i < BN; i++)
+        {
+            x[i + 1] = a.w[i];
+            y[i + 1] = b.w[i];
+        }
+        wordsShiftRight(z, BN + 2, y, BN + 2, a.e - b.e);
+        if (a.neg == b.neg)
+        {
+            for (int i = 0; i < BN + 2; i++)
+            {
+                x[i] = add64(x[i], z[i], c, out c);
+            }
+            return norm(x, BN + 2, a.e + 64, a.neg);
+        }
+        for (int i = 0; i < BN + 2; i++)
+        {
+            x[i] = sub64(x[i], z[i], c, out c);
+        }
+        if (c != 0)
+        {
+            wordsNegate(x, BN + 2);
+        }
+        return norm(x, BN + 2, a.e + 64, a.neg != (c != 0));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static WideFloat sub(WideFloat a, WideFloat b)
+    {
+        return add(a, negate(b));
+    }
+
+    /// <summary>for |exponent| below 1000</summary>
+    internal static double toDouble(WideFloat a)
+    {
+        double d = Math.ScaleB((double)a.w[BN - 1] + (double)a.w[BN - 2] * TWO_TO_MINUS_64, a.e - 64);
+        return a.neg ? -d : d;
+    }
+
+    /// <summary>C's frexp: d = m 2^e with |m| in [0.5, 1), or m = d and e = 0 for zero, an
+    /// infinity or a NaN.</summary>
+    private static double frexp(double d, out int e)
+    {
+        e = 0;
+        if ((d == 0) || !double.IsFinite(d))
+        {
+            return d;
+        }
+        long bits = BitConverter.DoubleToInt64Bits(d);
+        int biased = (int)((bits >> 52) & 0x7ff);
+        if (biased == 0)
+        {
+            // subnormal: scale into the normal range first
+            d *= 18014398509481984.0; // 2^54
+            bits = BitConverter.DoubleToInt64Bits(d);
+            biased = (int)((bits >> 52) & 0x7ff);
+            e = -54;
+        }
+        e += biased - 1022;
+        bits = (bits & ~(0x7ffL << 52)) | (1022L << 52);
+        return BitConverter.Int64BitsToDouble(bits);
+    }
+
+    internal static WideFloat ofDouble(double d)
+    {
+        double m = frexp(d, out int e);
+        return scale(of((long)Math.ScaleB(m, 53)), e - 53);
+    }
+
+    internal static WideFloat inv(WideFloat a)
+    {
+        int e = a.e;
+        a.e = 0;
+        WideFloat r = ofDouble(1 / toDouble(a));
+        for (int bits = 50; bits < 64 * BN; bits *= 2)
+        {
+            r = add(r, mul(r, sub(of(1), mul(a, r))));
+        }
+        return scale(r, -e);
+    }
+
+    internal static WideFloat div(WideFloat a, WideFloat b)
+    {
+        return mul(a, inv(b));
+    }
+
+    /// <summary>a * 10^j</summary>
+    internal static WideFloat pow10(WideFloat a, int j)
+    {
+        int n = (j < 0) ? -j : j;
+        if (n <= 76)
+        {
+            for (; n > 0; n -= 19)
+            {
+                ulong t = p10lo((n < 19) ? n : 19);
+                a = (j < 0) ? divw(a, t) : mulw(a, t);
+            }
+            return a;
+        }
+        WideFloat r = of(1), p = of(10);
+        for (; n > 0; n >>= 1)
+        {
+            if ((n & 1) != 0)
+            {
+                r = mul(r, p);
+            }
+            p = mul(p, p);
+        }
+        return (j < 0) ? div(a, r) : mul(a, r);
+    }
+
+    /// <summary>a &gt;= 0</summary>
+    internal static WideFloat sqrt(WideFloat a)
+    {
+        if (isZero(a))
+        {
+            return a;
+        }
+        int half = a.e >> 1;
+        a.e &= 1;
+        WideFloat r = ofDouble(1 / Math.Sqrt(toDouble(a)));
+        for (int bits = 50; bits < 64 * BN; bits *= 2)
+        {
+            WideFloat t = sub(of(1), mul(a, mul(r, r)));
+            r = add(r, scale(mul(r, t), -1));
+        }
+        return scale(mul(a, r), half);
+    }
+}
