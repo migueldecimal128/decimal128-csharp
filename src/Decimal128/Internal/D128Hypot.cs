@@ -149,7 +149,7 @@ internal static class D128Hypot
         Span<ulong> e = stackalloc ulong[6];
         while (true) // r is right, or off by one
         {
-            wordsMultiply(p, r, 3, r, 3);
+            wordsSquare(p, r, 3);
             ulong b = 0, any = 0;
             for (int i = 0; i < 6; i++)
             {
@@ -224,8 +224,8 @@ internal static class D128Hypot
         ulong c = 0;
         timesPow10(u, a, qa - e);
         timesPow10(v, b, qb - e);
-        wordsMultiply(p, u, 3, u, 3);
-        wordsMultiply(s, v, 3, v, 3);
+        wordsSquare(p, u, 3);
+        wordsSquare(s, v, 3);
         for (int i = 0; i < 6; i++)
         {
             s[i] = add64(p[i], s[i], c, out c);
