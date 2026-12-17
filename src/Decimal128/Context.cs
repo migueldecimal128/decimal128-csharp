@@ -369,6 +369,145 @@ public class Context
     }
 
     /// <summary>
+    /// The sine of <c>x</c> in radians (IEEE 754 <c>sin</c>), flag-tracked through this context. An
+    /// infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public Decimal128 Sin(Decimal128 x)
+    {
+        return new Decimal128(D128Trig.d128_sin_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The cosine of <c>x</c> in radians (IEEE 754 <c>cos</c>), flag-tracked through this context.
+    /// An infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public Decimal128 Cos(Decimal128 x)
+    {
+        return new Decimal128(D128Trig.d128_cos_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The tangent of <c>x</c> in radians (IEEE 754 <c>tan</c>), flag-tracked through this context.
+    /// An infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public Decimal128 Tan(Decimal128 x)
+    {
+        return new Decimal128(D128Trig.d128_tan_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The sine of pi times <c>x</c>, <c>x</c> in half-revolutions (IEEE 754 <c>sinPi</c>),
+    /// flag-tracked through this context. An infinity yields NaN (<c>InvalidOperation</c>).
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 SinPi(Decimal128 x)
+    {
+        return new Decimal128(D128TrigPi.d128_sinPi_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The cosine of pi times <c>x</c>, <c>x</c> in half-revolutions (IEEE 754 <c>cosPi</c>),
+    /// flag-tracked through this context. An infinity yields NaN (<c>InvalidOperation</c>).
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 CosPi(Decimal128 x)
+    {
+        return new Decimal128(D128TrigPi.d128_cosPi_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The tangent of pi times <c>x</c>, <c>x</c> in half-revolutions (IEEE 754 <c>tanPi</c>),
+    /// flag-tracked through this context. An infinity yields NaN (<c>InvalidOperation</c>). An odd
+    /// multiple of 1/2 yields an infinity (<c>DivisionByZero</c>). Correctly rounded in every
+    /// rounding direction.
+    /// </summary>
+    public Decimal128 TanPi(Decimal128 x)
+    {
+        return new Decimal128(D128TrigPi.d128_tanPi_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The arcsine of <c>x</c>, in radians (IEEE 754 <c>asin</c>), flag-tracked through this
+    /// context. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in
+    /// every rounding direction.
+    /// </summary>
+    public Decimal128 Asin(Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_asin_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The arccosine of <c>x</c>, in radians (IEEE 754 <c>acos</c>), flag-tracked through this
+    /// context. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in
+    /// every rounding direction.
+    /// </summary>
+    public Decimal128 Acos(Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_acos_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The arctangent of <c>x</c>, in radians (IEEE 754 <c>atan</c>), flag-tracked through this
+    /// context. Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 Atan(Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atan_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The angle of the point (<c>x</c>, <c>y</c>) from the positive x-axis, in radians (IEEE 754
+    /// <c>atan2</c>), flag-tracked through this context. Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public Decimal128 Atan2(Decimal128 y, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atan2_ctx(y.core, x.core, core));
+    }
+
+    /// <summary>
+    /// The arcsine of <c>x</c>, in half-revolutions (IEEE 754 <c>asinPi</c>), flag-tracked through
+    /// this context. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in
+    /// every rounding direction.
+    /// </summary>
+    public Decimal128 AsinPi(Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_asinPi_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The arccosine of <c>x</c>, in half-revolutions (IEEE 754 <c>acosPi</c>), flag-tracked
+    /// through this context. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly
+    /// rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 AcosPi(Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_acosPi_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The arctangent of <c>x</c>, in half-revolutions (IEEE 754 <c>atanPi</c>), flag-tracked
+    /// through this context. Correctly rounded in every rounding direction.
+    /// </summary>
+    public Decimal128 AtanPi(Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atanPi_ctx(x.core, core));
+    }
+
+    /// <summary>
+    /// The angle of the point (<c>x</c>, <c>y</c>) from the positive x-axis, in half-revolutions
+    /// (IEEE 754 <c>atan2Pi</c>), flag-tracked through this context. Correctly rounded in every
+    /// rounding direction.
+    /// </summary>
+    public Decimal128 Atan2Pi(Decimal128 y, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atan2Pi_ctx(y.core, x.core, core));
+    }
+
+    /// <summary>
     /// <c>a * b + c</c> (fused multiply-add) with a single rounding, flag-tracked through this
     /// context. Matches Python <c>decimal.Context.fma</c> / GDAS <c>fusedMultiplyAdd</c>.
     /// </summary>

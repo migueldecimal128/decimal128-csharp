@@ -333,6 +333,144 @@ public static class RoundingExtensions
     }
 
     /// <summary>
+    /// The sine of <c>x</c> in radians (IEEE 754 <c>sin</c>), rounded in this direction. An
+    /// infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 Sin(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Trig.d128_sin_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The cosine of <c>x</c> in radians (IEEE 754 <c>cos</c>), rounded in this direction. An
+    /// infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 Cos(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Trig.d128_cos_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The tangent of <c>x</c> in radians (IEEE 754 <c>tan</c>), rounded in this direction. An
+    /// infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 Tan(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128Trig.d128_tan_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The sine of pi times <c>x</c>, <c>x</c> in half-revolutions (IEEE 754 <c>sinPi</c>), rounded
+    /// in this direction. An infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded in
+    /// every rounding direction.
+    /// </summary>
+    public static Decimal128 SinPi(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128TrigPi.d128_sinPi_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The cosine of pi times <c>x</c>, <c>x</c> in half-revolutions (IEEE 754 <c>cosPi</c>),
+    /// rounded in this direction. An infinity yields NaN (<c>InvalidOperation</c>). Correctly
+    /// rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 CosPi(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128TrigPi.d128_cosPi_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The tangent of pi times <c>x</c>, <c>x</c> in half-revolutions (IEEE 754 <c>tanPi</c>),
+    /// rounded in this direction. An infinity yields NaN (<c>InvalidOperation</c>). An odd multiple
+    /// of 1/2 yields an infinity (<c>DivisionByZero</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 TanPi(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128TrigPi.d128_tanPi_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The arcsine of <c>x</c>, in radians (IEEE 754 <c>asin</c>), rounded in this direction. A
+    /// magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 Asin(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_asin_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The arccosine of <c>x</c>, in radians (IEEE 754 <c>acos</c>), rounded in this direction. A
+    /// magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 Acos(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_acos_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The arctangent of <c>x</c>, in radians (IEEE 754 <c>atan</c>), rounded in this direction.
+    /// Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Atan(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atan_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The angle of the point (<c>x</c>, <c>y</c>) from the positive x-axis, in radians (IEEE 754
+    /// <c>atan2</c>), rounded in this direction. Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 Atan2(this Rounding r, Decimal128 y, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atan2_rnd(y.core, x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The arcsine of <c>x</c>, in half-revolutions (IEEE 754 <c>asinPi</c>), rounded in this
+    /// direction. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in
+    /// every rounding direction.
+    /// </summary>
+    public static Decimal128 AsinPi(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_asinPi_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The arccosine of <c>x</c>, in half-revolutions (IEEE 754 <c>acosPi</c>), rounded in this
+    /// direction. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded in
+    /// every rounding direction.
+    /// </summary>
+    public static Decimal128 AcosPi(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_acosPi_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The arctangent of <c>x</c>, in half-revolutions (IEEE 754 <c>atanPi</c>), rounded in this
+    /// direction. Correctly rounded in every rounding direction.
+    /// </summary>
+    public static Decimal128 AtanPi(this Rounding r, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atanPi_rnd(x.core, r.Core()));
+    }
+
+    /// <summary>
+    /// The angle of the point (<c>x</c>, <c>y</c>) from the positive x-axis, in half-revolutions
+    /// (IEEE 754 <c>atan2Pi</c>), rounded in this direction. Correctly rounded in every rounding
+    /// direction.
+    /// </summary>
+    public static Decimal128 Atan2Pi(this Rounding r, Decimal128 y, Decimal128 x)
+    {
+        return new Decimal128(D128InverseTrig.d128_atan2Pi_rnd(y.core, x.core, r.Core()));
+    }
+
+    /// <summary>
     /// <c>x^exponent</c> for a decimal power <c>exponent</c> (IEEE 754 <c>pow</c>), rounded in this
     /// direction. Correctly rounded in every rounding direction.
     /// </summary>

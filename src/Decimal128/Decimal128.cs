@@ -707,6 +707,77 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public Decimal128 Atanh() => new Decimal128(D128Hyperbolic.d128_atanh_tte(core));
     /// <summary>
+    /// The sine of this value in radians (IEEE 754 <c>sin</c>), rounded ties-to-even. An infinity
+    /// yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Sin() => new Decimal128(D128Trig.d128_sin_tte(core));
+    /// <summary>
+    /// The cosine of this value in radians (IEEE 754 <c>cos</c>), rounded ties-to-even. An infinity
+    /// yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Cos() => new Decimal128(D128Trig.d128_cos_tte(core));
+    /// <summary>
+    /// The tangent of this value in radians (IEEE 754 <c>tan</c>), rounded ties-to-even. An
+    /// infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Tan() => new Decimal128(D128Trig.d128_tan_tte(core));
+    /// <summary>
+    /// The sine of pi times this value, this value in half-revolutions (IEEE 754 <c>sinPi</c>),
+    /// rounded ties-to-even. An infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 SinPi() => new Decimal128(D128TrigPi.d128_sinPi_tte(core));
+    /// <summary>
+    /// The cosine of pi times this value, this value in half-revolutions (IEEE 754 <c>cosPi</c>),
+    /// rounded ties-to-even. An infinity yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 CosPi() => new Decimal128(D128TrigPi.d128_cosPi_tte(core));
+    /// <summary>
+    /// The tangent of pi times this value, this value in half-revolutions (IEEE 754 <c>tanPi</c>),
+    /// rounded ties-to-even. An infinity yields NaN (<c>InvalidOperation</c>). An odd multiple of
+    /// 1/2 yields an infinity (<c>DivisionByZero</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 TanPi() => new Decimal128(D128TrigPi.d128_tanPi_tte(core));
+    /// <summary>
+    /// The arcsine of this value, in radians (IEEE 754 <c>asin</c>), rounded ties-to-even. A
+    /// magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Asin() => new Decimal128(D128InverseTrig.d128_asin_tte(core));
+    /// <summary>
+    /// The arccosine of this value, in radians (IEEE 754 <c>acos</c>), rounded ties-to-even. A
+    /// magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 Acos() => new Decimal128(D128InverseTrig.d128_acos_tte(core));
+    /// <summary>
+    /// The arctangent of this value, in radians (IEEE 754 <c>atan</c>), rounded ties-to-even.
+    /// Correctly rounded.
+    /// </summary>
+    public Decimal128 Atan() => new Decimal128(D128InverseTrig.d128_atan_tte(core));
+    /// <summary>
+    /// The angle of the point (<c>x</c>, this value) from the positive x-axis, in radians (IEEE 754
+    /// <c>atan2</c>), rounded ties-to-even. Correctly rounded.
+    /// </summary>
+    public Decimal128 Atan2(Decimal128 x) => new Decimal128(D128InverseTrig.d128_atan2_tte(core, x.core));
+    /// <summary>
+    /// The arcsine of this value, in half-revolutions (IEEE 754 <c>asinPi</c>), rounded
+    /// ties-to-even. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 AsinPi() => new Decimal128(D128InverseTrig.d128_asinPi_tte(core));
+    /// <summary>
+    /// The arccosine of this value, in half-revolutions (IEEE 754 <c>acosPi</c>), rounded
+    /// ties-to-even. A magnitude above 1 yields NaN (<c>InvalidOperation</c>). Correctly rounded.
+    /// </summary>
+    public Decimal128 AcosPi() => new Decimal128(D128InverseTrig.d128_acosPi_tte(core));
+    /// <summary>
+    /// The arctangent of this value, in half-revolutions (IEEE 754 <c>atanPi</c>), rounded
+    /// ties-to-even. Correctly rounded.
+    /// </summary>
+    public Decimal128 AtanPi() => new Decimal128(D128InverseTrig.d128_atanPi_tte(core));
+    /// <summary>
+    /// The angle of the point (<c>x</c>, this value) from the positive x-axis, in half-revolutions
+    /// (IEEE 754 <c>atan2Pi</c>), rounded ties-to-even. Correctly rounded.
+    /// </summary>
+    public Decimal128 Atan2Pi(Decimal128 x) => new Decimal128(D128InverseTrig.d128_atan2Pi_tte(core, x.core));
+    /// <summary>
     /// This value raised to the decimal power <c>exponent</c> (<c>this^exponent</c>), rounded
     /// ties-to-even (IEEE 754 <c>pow</c>). A negative base with a non-integer exponent yields NaN
     /// (<c>InvalidOperation</c>). Correctly rounded.

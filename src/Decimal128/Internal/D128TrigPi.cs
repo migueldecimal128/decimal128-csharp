@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: MIT
+// IEEE 754-2019 Section 9.2 sinPi, cosPi and tanPi: sin, cos and tan of pi x, x in
+// half-revolutions, correctly rounded in every rounding direction. The exact results are the zeros
+// and poles of 9.2.1 and the values 1 and -1, with the preferred exponent 0 (9.2.2). Every other
+// result is inexact: for a rational x, sin pi x is rational only at 0, +-1/2 and +-1 (Niven), and
+// +-1/2 needs an x of the form n + 1/6, which is not a decimal; tan pi x likewise only at 0 and +-1.
+//
+// Ported from decimal128-c (core/src/D128TrigPi.c and core/include/D128TrigPi.h). x = c 10^-k is
+// reduced exactly, in integers: its fraction of a revolution (2 half-revolutions; 1 for tanPi) is
+// N / 10^k, which the symmetries fold to g in (0, 1/4], and the result is sin, cos, tan or cot of
+// pi g. An integer x (k at most 0) and the folds that land on 0, 1/4 or 1/2 are the exact results;
+// the rest go to the fixed-point kernels (FixedPointTrig.cs) or, when their error bound does not
+// decide the rounding, to the wide-precision kernel (WidePrecisionKernel.cs).
+//
+// In C#: the C's four entry points for each function, written by its TRIG_PI_ENTRIES macro, are
+// written out.
+
+using static Decimal128.Internal.context;
+using static Decimal128.Internal.FinalizeTte;
+using static Decimal128.Internal.FixedPointElementary;
+using static Decimal128.Internal.FixedPointExpLog;
+using static Decimal128.Internal.FixedPointTrig;
+using static Decimal128.Internal.WidePrecisionKernel;
+using static Decimal128.Internal.D128LogBScaleB;
+using static Decimal128.Internal.Round05Up;
+
+namespace Decimal128.Internal;
+
+internal static class D128TrigPi
+{
+    private enum TrigPi
+    {
+        TRIG_SIN_PI,
+        TRIG_COS_PI,
+        TRIG_TAN_PI
+    }
+
+    private static d128 kernel(WideTrigPi fn, bool neg, UInt128 n, int k, int a, Round rounding, context? ctxnull)
+    {
+        if ((fn == WideTrigPi.WIDE_COS_PI) && (digitLen_u128((ulong)n, (ulong)(n >> 64)) - k <= -18))
+        {
+            // cos pi g = 1 - (pi g)^2/2 + ..., g below 10^-18: less than a tenth of a unit below 1
+            return fixedNudge(neg, UInt128.One, 0, false, rounding, ctxnull);
+        }
+        if (fixedPointTrigPi(fn, neg, n, k, a, rounding, ctxnull, out d128 r))
+        {
+            return r;
+        }
+        return widePrecisionTrigPi(fn, neg, n, k, a, rounding, ctxnull);
+    }
+
+    private static d128 one(bool neg, context? ctxnull)
+    {
+        return d128_fromInt64QExp_ctxnull(neg ? -1 : 1, 0, ctxnull);
+    }
+
+    private static d128 trigPi(TrigPi fn, d128 x, Round rounding, context? ctxnull)
+    {
+        if (rounding == Round.ROUND_05_UP)
+        {
+            // Cold route: toward zero, then fix the last digit (Round05Up.cs).
+            context tz = newContextRound(Round.ROUND_TOWARD_ZERO);
+            d128 t = trigPi(fn, x, Round.ROUND_TOWARD_ZERO, tz);
+            return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
+        }
+        if (d128.d128_isNAN(x))
+        {
+            return ctxNanOperand1_ctxnull(ctxnull, x);
+        }
+        if (d128.d128_isINF(x))
+        {
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_OUTSIDE_DOMAIN, d128.D128_QNAN0);
+        }
+        bool xneg = d128.d128_signFlag(x);
+        UInt128 c = d128.d128_u128(x).Value;
+        int k = -d128.d128_qExp(x);
+        if ((c == UInt128.Zero) || (k <= 0))
+        {
+            // an integer: its multiples of 10 are even
+            bool odd0 = (k == 0) && (((ulong)c & 1) != 0);
+            if (fn == TrigPi.TRIG_COS_PI)
+            {
+                return one(odd0, ctxnull);
+            }
+            return d128.d128_zero((fn == TrigPi.TRIG_TAN_PI) ? (xneg != odd0) : xneg, 0); // 9.2.1
+        }
+        if (k > 34)
+        {
+            // |x| below 1/10
+            WideTrigPi kn0 = (fn == TrigPi.TRIG_SIN_PI) ? WideTrigPi.WIDE_SIN_PI
+                             : (fn == TrigPi.TRIG_COS_PI) ? WideTrigPi.WIDE_COS_PI : WideTrigPi.WIDE_TAN_PI;
+            return kernel(kn0, (fn == TrigPi.TRIG_COS_PI) ? false : xneg, c, k, 0, rounding, ctxnull);
+        }
+        // |x| = m + lo / 10^k, m odd or even
+        UInt128 d = fixedTen(k), lo = fixedFractionOfTen(c, k, out bool odd);
+        if (lo == UInt128.Zero)
+        {
+            if (fn == TrigPi.TRIG_COS_PI)
+            {
+                return one(odd, ctxnull);
+            }
+            return d128.d128_zero((fn == TrigPi.TRIG_TAN_PI) ? (xneg != odd) : xneg, 0);
+        }
+        UInt128 lo2 = lo + lo;
+        bool neg;
+        if (fn == TrigPi.TRIG_TAN_PI)
+        {
+            if (lo2 == d)
+            {
+                return ctxSignalDivByZero_ctxnull(ctxnull, xneg != odd); // 9.2.1
+            }
+            neg = xneg;
+            if (d < lo2)
+            {
+                // tan pi (1 - f) = -tan pi f
+                lo = d - lo;
+                lo2 = lo + lo;
+                neg = !neg;
+            }
+            UInt128 lo4t = lo2 + lo2;
+            if (lo4t == d)
+            {
+                return one(neg, ctxnull);
+            }
+            if (lo4t < d)
+            {
+                return kernel(WideTrigPi.WIDE_TAN_PI, neg, lo, k, 0, rounding, ctxnull);
+            }
+            return kernel(WideTrigPi.WIDE_COT_PI, neg, d - lo2, k, 1, rounding, ctxnull); // tan pi f = cot pi (1/2 - f)
+        }
+        // sin pi (m + f) = (-1)^m sin pi f, cos pi (m + f) = (-1)^m cos pi f
+        neg = (fn == TrigPi.TRIG_SIN_PI) ? (xneg != odd) : odd;
+        if (d < lo2)
+        {
+            // sin pi (1 - f) = sin pi f, cos pi (1 - f) = -cos pi f
+            lo = d - lo;
+            lo2 = lo + lo;
+            if (fn == TrigPi.TRIG_COS_PI)
+            {
+                neg = !neg;
+            }
+        }
+        if (!(lo2 < d))
+        {
+            return (fn == TrigPi.TRIG_SIN_PI) ? one(neg, ctxnull) : d128.d128_zero(false, 0); // f = 1/2
+        }
+        UInt128 lo4 = lo2 + lo2;
+        bool near = !(d < lo4); // f at most 1/4: the kernel of the function itself
+        WideTrigPi kn = ((fn == TrigPi.TRIG_SIN_PI) == near) ? WideTrigPi.WIDE_SIN_PI : WideTrigPi.WIDE_COS_PI;
+        if (near)
+        {
+            return kernel(kn, neg, lo, k, 0, rounding, ctxnull);
+        }
+        return kernel(kn, neg, d - lo2, k, 1, rounding, ctxnull); // sin pi f = cos pi (1/2 - f)
+    }
+
+    public static d128 d128_sinPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    {
+        return trigPi(TrigPi.TRIG_SIN_PI, x, rounding, ctxnull);
+    }
+    public static d128 d128_sinPi_tte(d128 x)
+    {
+        return trigPi(TrigPi.TRIG_SIN_PI, x, Round.ROUND_TIES_TO_EVEN, null);
+    }
+    public static d128 d128_sinPi_rnd(d128 x, Round rnd)
+    {
+        return trigPi(TrigPi.TRIG_SIN_PI, x, rnd, null);
+    }
+    public static d128 d128_sinPi_ctx(d128 x, context ctx)
+    {
+        return trigPi(TrigPi.TRIG_SIN_PI, x, ctx.round, ctx);
+    }
+
+    public static d128 d128_cosPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    {
+        return trigPi(TrigPi.TRIG_COS_PI, x, rounding, ctxnull);
+    }
+    public static d128 d128_cosPi_tte(d128 x)
+    {
+        return trigPi(TrigPi.TRIG_COS_PI, x, Round.ROUND_TIES_TO_EVEN, null);
+    }
+    public static d128 d128_cosPi_rnd(d128 x, Round rnd)
+    {
+        return trigPi(TrigPi.TRIG_COS_PI, x, rnd, null);
+    }
+    public static d128 d128_cosPi_ctx(d128 x, context ctx)
+    {
+        return trigPi(TrigPi.TRIG_COS_PI, x, ctx.round, ctx);
+    }
+
+    public static d128 d128_tanPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    {
+        return trigPi(TrigPi.TRIG_TAN_PI, x, rounding, ctxnull);
+    }
+    public static d128 d128_tanPi_tte(d128 x)
+    {
+        return trigPi(TrigPi.TRIG_TAN_PI, x, Round.ROUND_TIES_TO_EVEN, null);
+    }
+    public static d128 d128_tanPi_rnd(d128 x, Round rnd)
+    {
+        return trigPi(TrigPi.TRIG_TAN_PI, x, rnd, null);
+    }
+    public static d128 d128_tanPi_ctx(d128 x, context ctx)
+    {
+        return trigPi(TrigPi.TRIG_TAN_PI, x, ctx.round, ctx);
+    }
+}
