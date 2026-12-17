@@ -9,9 +9,9 @@
 // WidePrecisionArithmetic<N>, N a struct type whose static BN the JIT folds into each
 // instantiation (FourWords, SixWords, TwelveWords). The number type, the C's wf, is WideFloat,
 // whose words are an inline array of 12 of which the first BN are used. The C's word buffers are
-// stackalloc'd spans; words_mul is wordsMultiply, words_shr wordsShiftRight, words_negate
-// wordsNegate, udiv128 divide128By64, addCarry64 and subBorrow64 add64 and sub64; ldexp is
-// Math.ScaleB, and frexp is ported below.
+// stackalloc'd spans; words_mul is wordsMultiply, words_sqr wordsSquare, words_shr
+// wordsShiftRight, words_negate wordsNegate, udiv128 divide128By64, addCarry64 and subBorrow64
+// add64 and sub64; ldexp is Math.ScaleB, and frexp is ported below.
 
 using System.Runtime.CompilerServices;
 using static Decimal128.Internal.FinalizeTte;
@@ -127,6 +127,14 @@ internal abstract class WidePrecisionArithmetic<N> where N : struct, IWideWordCo
         Span<ulong> p = stackalloc ulong[24];
         wordsMultiply(p, a.w, BN, b.w, BN);
         return norm(p, 2 * BN, a.e + b.e, a.neg != b.neg);
+    }
+
+    /// <summary>a^2, the same as mul(a, a): the exact square, normalized.</summary>
+    internal static WideFloat sqr(WideFloat a)
+    {
+        Span<ulong> p = stackalloc ulong[24];
+        wordsSquare(p, a.w, BN);
+        return norm(p, 2 * BN, 2 * a.e, false);
     }
 
     internal static WideFloat mulw(WideFloat a, ulong m)
@@ -293,7 +301,7 @@ internal abstract class WidePrecisionArithmetic<N> where N : struct, IWideWordCo
             {
                 r = mul(r, p);
             }
-            p = mul(p, p);
+            p = sqr(p);
         }
         return (j < 0) ? div(a, r) : mul(a, r);
     }
@@ -310,7 +318,7 @@ internal abstract class WidePrecisionArithmetic<N> where N : struct, IWideWordCo
         WideFloat r = ofDouble(1 / Math.Sqrt(toDouble(a)));
         for (int bits = 50; bits < 64 * BN; bits *= 2)
         {
-            WideFloat t = sub(of(1), mul(a, mul(r, r)));
+            WideFloat t = sub(of(1), mul(a, sqr(r)));
             r = add(r, scale(mul(r, t), -1));
         }
         return scale(mul(a, r), half);

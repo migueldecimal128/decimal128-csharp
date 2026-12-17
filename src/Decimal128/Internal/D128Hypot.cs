@@ -135,7 +135,7 @@ internal static class D128Hypot
         FixedThreeWords quarter = new FixedThreeWords(0, 0, 1UL << 62);
         for (int i = 0; i < 2; i++)
         {
-            FixedThreeWords u = fixedMultiply(fixedMultiply(q, q), a); // near 1/4
+            FixedThreeWords u = fixedMultiply(fixedSquare(q), a); // near 1/4
             bool low = u.w2 < quarter.w2;
             FixedThreeWords t = low ? fixedSubtract(quarter, u) : fixedSubtract(u, quarter);
             t = fixedMultiply(t, q);
