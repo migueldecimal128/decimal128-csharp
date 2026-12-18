@@ -556,7 +556,7 @@ internal static class MsDispatch
         ["d128_stripTrailingZeros"] = RNoReduce, ["reduce"] = RNoReduce,
         // formatting / apply
         ["d128_toString"] = RNoFmt, ["d128_toExpString"] = RNoFmt, ["d128_toEngString"] = RNoFmt,
-        ["d128_toRawString"] = RNoFmt, ["apply"] = RNoFmt,
+        ["d128_toRawString"] = RNoFmt, ["d128_toIntelLibbidString"] = RNoFmt, ["apply"] = RNoFmt,
         ["toSci"] = RNoFmt, ["tosci"] = RNoFmt, ["toEng"] = RNoFmt, ["toeng"] = RNoFmt,
         // decNumber logical / shift / rotate integer ops (not IEEE decimal128)
         ["shift"] = RNoLogical, ["rotate"] = RNoLogical, ["and"] = RNoLogical, ["or"] = RNoLogical,

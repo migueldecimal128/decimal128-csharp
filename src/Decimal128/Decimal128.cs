@@ -278,7 +278,8 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     }
 
     // The core FORMAT_* code for a format string (case-insensitive): empty, "g" or "auto";
-    // "e" or "exp"; "eng"; "r" or "raw".
+    // "e" or "exp"; "eng"; "r" or "raw"; "IntelLibbid", the text of Intel libbid's
+    // bid128_to_string.
     private static int formatStyle(ReadOnlySpan<char> format)
     {
         if (format.IsEmpty || format.Equals("g", StringComparison.OrdinalIgnoreCase) || format.Equals("auto", StringComparison.OrdinalIgnoreCase))
@@ -296,6 +297,10 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
         if (format.Equals("r", StringComparison.OrdinalIgnoreCase) || format.Equals("raw", StringComparison.OrdinalIgnoreCase))
         {
             return D128Print.FORMAT_COEFFICIENT_QEXP;
+        }
+        if (format.Equals("IntelLibbid", StringComparison.OrdinalIgnoreCase))
+        {
+            return D128Print.FORMAT_INTEL_LIBBID;
         }
         throw new FormatException($"The format string '{format.ToString()}' is not supported.");
     }
