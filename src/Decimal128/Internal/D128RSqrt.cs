@@ -12,8 +12,8 @@
 // preferred exponent -floor(Q(x)/2) (IEEE 754-2019 9.2.2), or as near to it as 34 digits allow.
 // 1/sqrt(x) is between 10^-3073 and 10^3089, so it neither overflows nor underflows.
 //
-// In C#: the C's word buffers are stackalloc'd spans; words_mul is wordsMultiply, udiv128
-// divide128By64, subBorrow64 sub64.
+// In C#: the C's word buffers are stackalloc'd spans; words_mul is wordsMultiply,
+// subBorrow64 sub64.
 
 using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.context;
@@ -24,6 +24,7 @@ using static Decimal128.Internal.MultiPrecisionElementary;
 using static Decimal128.Internal.U256Sqrt;
 using static Decimal128.Internal.D128StripTrailingZeros;
 using static Decimal128.Internal.Round05Up;
+using static Decimal128.Internal.DivPow10WordReciprocal;
 
 namespace Decimal128.Internal;
 
@@ -91,10 +92,10 @@ internal static class D128RSqrt
     // Whether w (n words) is a multiple of 10^k, k at most 19.
     private static bool multipleOfPow10(ReadOnlySpan<ulong> w, int n, int k)
     {
-        ulong d = p10lo(k), rem = 0;
+        ulong rem = 0;
         for (int i = n - 1; i >= 0; i--)
         {
-            divide128By64(rem, w[i], d, out rem);
+            udiv128_pow10(rem, w[i], k, out rem);
         }
         return rem == 0;
     }

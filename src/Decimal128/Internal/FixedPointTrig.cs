@@ -17,8 +17,8 @@
 // In C#: the C's 4-word name_w4 functions are WidePrecisionArithmetic<FourWords>'s, called by
 // their C names; its F3 is FixedThreeWords and f3_load, f3_add, f3_sub, f3_mul and f3_sqr are
 // fixedLoad, fixedAdd, fixedSubtract, fixedMultiply and fixedSquare; words_mul, words_shr and
-// words_decimal are wordsMultiply, wordsShiftRight and wordsDecimal; u128_div64 is
-// unsignedDivideByWord, subBorrow64 sub64. Its word buffers are stackalloc'd spans, its
+// words_decimal are wordsMultiply, wordsShiftRight and wordsDecimal; u128_divPow10 is
+// unsignedDividePow10, subBorrow64 sub64. Its word buffers are stackalloc'd spans, its
 // out-pointers out parameters; floor and sqrt are Math.Floor and Math.Sqrt.
 
 using static Decimal128.Internal.ElementaryTables;
@@ -28,6 +28,7 @@ using static Decimal128.Internal.FixedPointExpLog;
 using static Decimal128.Internal.FixedPointTrigTables;
 using static Decimal128.Internal.WidePrecisionTables;
 using static Decimal128.Internal.WidePrecisionArithmetic<Decimal128.Internal.FourWords>;
+using static Decimal128.Internal.DivPow10WordReciprocal;
 
 namespace Decimal128.Internal;
 
@@ -208,7 +209,7 @@ internal static class FixedPointTrig
             }
             // pi n / 2^a / 100, times 10^(2 - k), below 10^33 for fixedDecimal: sin a little below,
             // tan a little above
-            WideFloat v = divw(scale(mul(load(WIDE_PI, 2), of128(n)), -a), 100);
+            WideFloat v = divPow10w(scale(mul(load(WIDE_PI, 2), of128(n)), -a), 2);
             return roundValue(v, 2 - k, 130, neg, rounding, ctxnull, out result);
         }
         Span<ulong> o = stackalloc ulong[7];
@@ -313,16 +314,15 @@ internal static class FixedPointTrig
     internal static UInt128 fixedFractionOfTen(UInt128 c, int k, out bool odd)
     {
         ulong t = p10lo((k < 19) ? k : 19);
-        UInt128 q = unsignedDivideByWord(c, t);
-        ulong r = (ulong)c - (ulong)q * t; // below t, so its low word is all of it
+        UInt128 q = unsignedDividePow10(c, (k < 19) ? k : 19, out ulong r);
         if (k <= 19)
         {
             odd = ((ulong)q & 1) != 0;
             return r;
         }
-        ulong u = p10lo(k - 19), q2 = (ulong)q / u; // q is below 10^15
+        ulong q2 = udiv128_pow10(0, (ulong)q, k - 19, out ulong r2); // q is below 10^15
         odd = (q2 & 1) != 0;
-        ulong hi = mul64((ulong)q - q2 * u, t, out ulong lo);
+        ulong hi = mul64(r2, t, out ulong lo);
         return new UInt128(hi, lo) + r;
     }
 

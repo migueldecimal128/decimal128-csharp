@@ -12,7 +12,7 @@
 // allow.
 //
 // In C#: the C's word buffers are stackalloc'd spans; its F3 is FixedThreeWords, words_mul
-// wordsMultiply, words_shr wordsShiftRight, udiv128 divide128By64, and its subBorrow64 and
+// wordsMultiply, words_shr wordsShiftRight, and its subBorrow64 and
 // addCarry64 are sub64 and add64.
 
 using static Decimal128.Internal.Verify;
@@ -22,6 +22,7 @@ using static Decimal128.Internal.FinalizeTte;
 using static Decimal128.Internal.FixedPointExpLog;
 using static Decimal128.Internal.MultiPrecisionElementary;
 using static Decimal128.Internal.Round05Up;
+using static Decimal128.Internal.DivPow10WordReciprocal;
 
 namespace Decimal128.Internal;
 
@@ -238,8 +239,8 @@ internal static class D128Hypot
             UInt128 z = new UInt128(r[1], r[0]);
             while (e < low)
             {
-                UInt128 q10 = unsignedDivideByWord(z, 10);
-                if ((z - ((q10 << 3) + (q10 << 1))) != UInt128.Zero)
+                UInt128 q10 = unsignedDividePow10(z, 1, out ulong r10);
+                if (r10 != 0)
                 {
                     break;
                 }
@@ -251,10 +252,11 @@ internal static class D128Hypot
         ulong sticky = exact ? 0UL : 1UL;
         for (; drop > 0; drop -= 18)
         {
-            ulong t = p10lo((drop < 18) ? drop : 18), rem = 0;
+            int t = (drop < 18) ? drop : 18;
+            ulong rem = 0;
             for (int i = 2; i >= 0; i--)
             {
-                r[i] = divide128By64(rem, r[i], t, out rem);
+                r[i] = udiv128_pow10(rem, r[i], t, out rem);
             }
             sticky |= rem;
             e += (drop < 18) ? drop : 18;

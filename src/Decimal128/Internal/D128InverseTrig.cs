@@ -16,7 +16,7 @@
 // pi/2.
 //
 // In C#: the C's four entry points for each function, written by its ONE_OPERAND_ENTRIES and
-// TWO_OPERAND_ENTRIES macros, are written out; u128_div64 is unsignedDivideByWord.
+// TWO_OPERAND_ENTRIES macros, are written out; u128_divPow10 is unsignedDividePow10.
 
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.Finalize;
@@ -69,8 +69,8 @@ internal static class D128InverseTrig
         int ny = 0;
         for (UInt128 t = yc; t != UInt128.Zero; ny++)
         {
-            UInt128 q = unsignedDivideByWord(t, 10);
-            digits[ny] = (uint)((ulong)t - (ulong)q * 10);
+            UInt128 q = unsignedDividePow10(t, 1, out ulong digit);
+            digits[ny] = (uint)digit;
             t = q;
         }
         UInt128 z = UInt128.Zero, r = UInt128.Zero, limit = fixedTen(35);
