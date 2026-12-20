@@ -19,6 +19,7 @@ using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.CalcBitLenDigitLen;
 using static Decimal128.Internal.D128Constants;
 using static Decimal128.Internal.IntegerParsePrint;
+using static Decimal128.Internal.QuadTab;
 
 namespace Decimal128.Internal;
 
@@ -101,23 +102,18 @@ internal static class D128Print
     // the text (always inside the 64 bytes of room: the text is at most 28 bytes, and a
     // store starts before its end).
 
-    private const ulong LANE_DIGIT_ZEROS = 0x3030303030303030UL;
     private const ulong LANE_ZERO_POINT_ZEROS = 0x3030303030302E30UL; // "0.000000"
     private const long M_U64_DIV_1E4_LANE = 0x346DC5D63886594BL;
     private const long M_U64_DIV_1E8_LANE = unchecked((long)0xABCC77118461CEFDUL);
     private const ulong LANE_1E8 = 100000000UL;
 
-    // v < 1e8 -> its 8 decimal digits as one lane. Splits by 1e4 (multiply-high), then
-    // divides every packed group by 100 and by 10 at once (multiply-shift-mask).
+    // v < 1e8 -> its 8 decimal digits as one lane: v / 1e4 by multiply-high, then one
+    // QUAD_TAB entry for each half.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong render8Lane(ulong v)
     {
         ulong hi = (ulong)umulHi_64_64x64((long)v, M_U64_DIV_1E4_LANE) >> 11;
-        ulong x = hi | ((v - hi * 10000) << 32);
-        ulong y = ((x * 10486) >> 20) & 0x0000007F0000007FUL;
-        x = y | ((x - y * 100) << 16);
-        ulong z = ((x * 103) >> 10) & 0x000F000F000F000FUL;
-        return (z | ((x - z * 10) << 8)) | LANE_DIGIT_ZEROS;
+        return (ulong)quadTab(hi) | ((ulong)quadTab(v - hi * 10000) << 32);
     }
 
     // Builds only the lanes `u` needs: one below 1e8, two below 1e16, else three.
