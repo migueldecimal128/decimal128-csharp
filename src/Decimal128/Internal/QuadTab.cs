@@ -5,7 +5,8 @@
 //
 // In C#: QUAD_TAB is a ReadOnlySpan<uint> over constant data in the assembly image (no
 // allocation, no static constructor); quadTab reads it without a bounds check. Strings
-// are UTF-16, so a store of four characters writes the entry widened to 8 bytes.
+// are UTF-16, so a store of four characters writes the entry widened to 8 bytes; the
+// stores are generic over the element (byte or char).
 
 using System;
 using System.Buffers.Binary;
@@ -25,12 +26,45 @@ internal static class QuadTab
         return Unsafe.Add(ref MemoryMarshal.GetReference(QUAD_TAB), (nint)n);
     }
 
-    // Writes the four digits of n < 10^4 as UTF-16 characters to p[0 .. 3], the first at
-    // p[0], in one store.
+    // Writes the four digits of n < 10^4 to p[0 .. 3], the first at p[0], in one store:
+    // ASCII bytes when T is byte, UTF-16 characters when T is char.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void storeQuad(ref char p, ulong n)
+    public static void storeQuad<T>(ref T p, ulong n) where T : unmanaged
     {
-        storeFourChars(ref p, quadTab(n));
+        if (typeof(T) == typeof(byte))
+        {
+            storeFourBytes(ref Unsafe.As<T, byte>(ref p), quadTab(n));
+        }
+        else
+        {
+            storeFourChars(ref Unsafe.As<T, char>(ref p), quadTab(n));
+        }
+    }
+
+    // Writes the ASCII byte b at p as a byte or a character.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void putAscii<T>(ref T p, byte b) where T : unmanaged
+    {
+        if (typeof(T) == typeof(byte))
+        {
+            Unsafe.As<T, byte>(ref p) = b;
+        }
+        else
+        {
+            Unsafe.As<T, char>(ref p) = (char)b;
+        }
+    }
+
+    // Writes the 4 bytes of w, low byte first, at p[0 .. 3], in one store on any host byte
+    // order.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void storeFourBytes(ref byte p, uint w)
+    {
+        if (!BitConverter.IsLittleEndian)
+        {
+            w = BinaryPrimitives.ReverseEndianness(w);
+        }
+        Unsafe.WriteUnaligned(ref p, w);
     }
 
     // Writes the 4 bytes of w, low byte first, as 4 UTF-16 characters at p[0 .. 3], in one

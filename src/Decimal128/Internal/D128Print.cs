@@ -94,7 +94,7 @@ internal static class D128Print
     // finite value whose coefficient fits in 64 bits takes the 64-bit lane fast path,
     // integers below 16 included. Everything else (NaN/Inf, coefficients of 2^64 and
     // above, exponential, engineering-with-exponent and coefficient-qExp output, plain
-    // output whose adjusted exponent is below -6) copies d128ToString's string.
+    // output whose adjusted exponent is below -6) renders through d128ToBytes.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int formatIntoPastShortPath(d128 x, int formatStyle, Span<byte> dst)
     {
@@ -117,24 +117,11 @@ internal static class D128Print
                 }
             }
         }
-        return copyAsciiInto(d128ToString(x, formatStyle), dst);
+        return d128ToBytes(x, formatStyle, ref MemoryMarshal.GetReference(dst));
     }
 
     // The room d128_formatInto needs in its destination.
     public const int FORMAT_INTO_ROOM = 64;
-
-    // Copies the ASCII characters of s into dst[0 ..]; returns s.Length (at most 42).
-    private static int copyAsciiInto(string s, Span<byte> dst)
-    {
-        int len = s.Length;
-        int i = 0;
-        while (i < len)
-        {
-            dst[i] = (byte)s[i];
-            i += 1;
-        }
-        return len;
-    }
 
     // ---- 64-bit coefficient fast path (d128_formatInto) ----
     //
@@ -330,21 +317,10 @@ internal static class D128Print
         Unsafe.Add(ref o, (nint)((s + total - 1) & 15)) = (byte)(tail >> 56);
         ref byte q = ref Unsafe.Add(ref o, (total < 4) ? 16 : 0);
         uint u = (total - 4) & 7;
-        storeFour(ref Unsafe.Add(ref q, (nint)(s & 7)), (uint)head);
-        storeFour(ref Unsafe.Add(ref q, (nint)((s + u / 2) & 7)), (uint)(head >> (int)(8 * (u / 2))));
-        storeFour(ref Unsafe.Add(ref q, (nint)((s + u) & 7)), (uint)(tail >> 32));
+        storeFourBytes(ref Unsafe.Add(ref q, (nint)(s & 7)), (uint)head);
+        storeFourBytes(ref Unsafe.Add(ref q, (nint)((s + u / 2) & 7)), (uint)(head >> (int)(8 * (u / 2))));
+        storeFourBytes(ref Unsafe.Add(ref q, (nint)((s + u) & 7)), (uint)(tail >> 32));
         return (int)(s + total);
-    }
-
-    // Writes the 4 bytes of w to p[0 .. 3], low byte first, on any host byte order.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void storeFour(ref byte p, uint w)
-    {
-        if (!BitConverter.IsLittleEndian)
-        {
-            w = BinaryPrimitives.ReverseEndianness(w);
-        }
-        Unsafe.WriteUnaligned(ref p, w);
     }
 
     // The short path as a string.
@@ -384,6 +360,347 @@ internal static class D128Print
     {
         public char c;
     }
+
+    // ---- The paths past the short one, into bytes (d128_formatInto) ----
+    //
+    // Each writer renders ASCII bytes at ascii[0 ..] (64 bytes of room) and returns the
+    // length.
+    //
+    // In C#: the string writers below compute the length first and render UTF-16
+    // characters into the string; these render into d128_formatInto's destination,
+    // without a string.
+
+    // Renders x in formatStyle at ascii[0 ..]; returns the length.
+    private static int d128ToBytes(d128 x, int formatStyle, ref byte ascii)
+    {
+        // A minus sign is always written at index 0; routines overwrite it for
+        // non-negative values.
+        ascii = ascii_minus;
+        if (d128.d128_isFIN(x))
+        {
+            return toFiniteBytes(d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle, ref ascii);
+        }
+        if (formatStyle == FORMAT_INTEL_LIBBID)
+        {
+            return toIntelLibbidNonFiniteBytes(x, ref ascii);
+        }
+        return toNonFiniteBytes(x, ref ascii);
+    }
+
+    // Copies the characters of the literal s into ascii; returns its length.
+    private static int copyLiteral(ref byte ascii, string s)
+    {
+        int n = 0;
+        while (n < s.Length)
+        {
+            Unsafe.Add(ref ascii, n) = (byte)s[n];
+            n += 1;
+        }
+        return n;
+    }
+
+    private static int toNonFiniteBytes(d128 x, ref byte ascii)
+    {
+        int signBit = d128.d128_signBit(x);
+        if (d128.d128_isINF(x))
+        {
+            return copyLiteral(ref ascii, specialValueStrings[signBit]);
+        }
+        int snanBit = !d128.d128_isNotSNAN(x) ? 1 : 0;
+        int nanIndex = 2 + (snanBit << 1);
+        string nanStr = specialValueStrings[nanIndex + signBit];
+        U128 nanPayload = d128.d128_nanPayload(x);
+        if (isZero_bool_128(nanPayload.dw0, nanPayload.dw1))
+        {
+            return copyLiteral(ref ascii, nanStr);
+        }
+
+        int nanPrefLen = (snanBit == 1) ? 4 : 3;
+        int prefLen = signBit + nanPrefLen;
+        int digitLen = digitLen_int_128(nanPayload.dw0, nanPayload.dw1);
+        int totalLen = prefLen + digitLen;
+
+        if (signBit == 1)
+        {
+            ascii = ascii_minus;
+        }
+        int i = signBit;
+        if (snanBit == 1)
+        {
+            Unsafe.Add(ref ascii, i) = ascii_s;
+            i += 1;
+        }
+        Unsafe.Add(ref ascii, i) = ascii_N;
+        i += 1;
+        Unsafe.Add(ref ascii, i) = ascii_a;
+        i += 1;
+        Unsafe.Add(ref ascii, i) = ascii_N;
+        i += 1;
+        u128ToASCII(digitLen, nanPayload, ref ascii, i);
+        return totalLen;
+    }
+
+    private static int toFiniteBytes(bool sign, int qExp, U128 u128, int formatStyle, ref byte ascii)
+    {
+        int digitLen = digitLen_int_128(u128.dw0, u128.dw1);
+        int eExp = qExp + ((digitLen == 0) ? 0 : digitLen - 1);
+        if (formatStyle == FORMAT_COEFFICIENT_QEXP)
+        {
+            return toCoefficientQExpBytes(sign, qExp, u128, digitLen, ref ascii);
+        }
+        if (formatStyle == FORMAT_INTEL_LIBBID)
+        {
+            return toIntelLibbidBytes(sign, qExp, u128, digitLen, ref ascii);
+        }
+        if (formatStyle != FORMAT_EXPONENTIAL)
+        {
+            if (qExp == 0)
+            {
+                return toIntegerBytes(sign, u128, ref ascii);
+            }
+            if (qExp < 0 && eExp >= minPlainExponent)
+            {
+                return toDecimalPointBytes(sign, qExp, u128, digitLen, ref ascii);
+            }
+            if (formatStyle == FORMAT_ENGINEERING)
+            {
+                return toEngineeringBytes(sign, eExp, u128, digitLen, ref ascii);
+            }
+        }
+        return toExponentialBytes(sign, eExp, u128, digitLen, ref ascii);
+    }
+
+    private static int toIntegerBytes(bool sign, U128 u128, ref byte ascii)
+    {
+        long signBit = ((sign) ? 1L : 0L);
+        if (cmp_int_128x128(u128.dw0, u128.dw1, smallIntegerMaxx, 0) < 0)
+        {
+            long raw = (signBit << smallIntegerMaxxPow2) + u128.dw0;
+            int i = (int)(raw & smallIntegerBCE);
+            return copyLiteral(ref ascii, smallIntegerStrings[i]);
+        }
+        int digitLen = digitLen_int_128(u128.dw0, u128.dw1);
+        int signLen = (int)signBit;
+        if (sign)
+        {
+            ascii = ascii_minus;
+        }
+        u128ToASCII(digitLen, u128, ref ascii, signLen);
+        return signLen + digitLen;
+    }
+
+    private static int toDecimalPointBytes(bool sign, int qExp, U128 u128, int digitLen, ref byte ascii)
+    {
+        int digitsRightOfDecimal = -qExp;
+        int leadingZeroCount = Math.Max(1 + digitsRightOfDecimal - digitLen, 0);
+        int signLen = sign ? 1 : 0;
+        int totalLen = signLen + leadingZeroCount + 1 + digitLen;
+        if (sign)
+        {
+            ascii = ascii_minus;
+        }
+
+        if (leadingZeroCount > 0)
+        {
+            Unsafe.Add(ref ascii, signLen) = ascii_0;
+            Unsafe.Add(ref ascii, signLen + 1) = ascii_dot;
+            int idx = signLen + 2;
+            while (idx < signLen + leadingZeroCount + 1)
+            {
+                Unsafe.Add(ref ascii, idx) = ascii_0;
+                idx += 1;
+            }
+            u128ToASCII(digitLen, u128, ref ascii, signLen + leadingZeroCount + 1);
+            return totalLen;
+        }
+
+        u128ToASCII(digitLen, u128, ref ascii, signLen);
+        int iDot = totalLen - digitsRightOfDecimal - 1;
+        int i = totalLen - 1;
+        while (i > iDot)
+        {
+            Unsafe.Add(ref ascii, i) = Unsafe.Add(ref ascii, i - 1);
+            i -= 1;
+        }
+        Unsafe.Add(ref ascii, iDot) = ascii_dot;
+        return totalLen;
+    }
+
+    // Writes the n digits (1 to 4) of an exponent magnitude e < 10^4 to p[0 .. n - 1]: one
+    // QUAD_TAB entry, its leading zeros shifted out, in one 4-byte store. The store's last
+    // 4 - n bytes land past the digits; every caller writes the exponent last, at the end
+    // of the text, inside the 64 bytes of room, so they are never read.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void putExponentDigitBytes(ref byte p, int e, int n)
+    {
+        verify("", e >= 0 && e < 10000 && n >= 1 && n <= 4);
+        storeFourBytes(ref p, quadTab((ulong)e) >> (8 * (4 - n)));
+    }
+
+    private static int toExponentialBytes(bool sign, int eExp, U128 u128, int digitLen, ref byte ascii)
+    {
+        int eExpMask = eExp >> 31;
+        int eExpAbs = (eExp ^ eExpMask) - eExpMask;
+        int signLen = sign ? 1 : 0;
+        int decimalPointLen = (digitLen > 1) ? 1 : 0;
+        int printedDigitLen = Math.Max(digitLen, 1);
+        byte expSignByte = (eExp < 0) ? ascii_minus : ascii_plus;
+        int expDigitLen = Math.Max(digitLen_int_32(eExpAbs), 1);
+        int totalLen = signLen + decimalPointLen + printedDigitLen + 1 + 1 + expDigitLen;
+        if (sign)
+        {
+            ascii = ascii_minus;
+        }
+        u128ToASCII(printedDigitLen, u128, ref ascii, signLen + decimalPointLen);
+        if (decimalPointLen > 0)
+        {
+            Unsafe.Add(ref ascii, signLen) = Unsafe.Add(ref ascii, signLen + 1);
+            Unsafe.Add(ref ascii, signLen + 1) = ascii_dot;
+        }
+        int iE = signLen + decimalPointLen + printedDigitLen;
+        Unsafe.Add(ref ascii, iE) = ascii_E;
+        Unsafe.Add(ref ascii, iE + 1) = expSignByte;
+        putExponentDigitBytes(ref Unsafe.Add(ref ascii, totalLen - expDigitLen), eExpAbs, expDigitLen);
+        return totalLen;
+    }
+
+    private static int toEngineeringBytes(bool sign, int eExp, U128 u128, int digitLen, ref byte ascii)
+    {
+        int signLen = sign ? 1 : 0;
+        bool isZero = digitLen == 0;
+        int zerExpAdjustment = 0;
+        int fnzExpAdjustment = 0;
+        if (isZero)
+        {
+            zerExpAdjustment = (3 - ((eExp % 3) + 3) % 3) % 3;
+        }
+        else
+        {
+            fnzExpAdjustment = ((eExp >= 0) ? eExp : ((eExp % 3) + 3)) % 3;
+        }
+        int adjustedExp = eExp + zerExpAdjustment - fnzExpAdjustment;
+        int adjustedExpMask = adjustedExp >> 31;
+        int adjustedExpAbs = (adjustedExp ^ adjustedExpMask) - adjustedExpMask;
+        byte expSign = (adjustedExp < 0) ? ascii_minus : ascii_plus;
+        int expDigitLen = Math.Max(digitLen_int_32(adjustedExpAbs), 1);
+
+        int i;
+        if (isZero)
+        {
+            i = signLen + 1 + ((zerExpAdjustment == 0) ? 0 : 1 + zerExpAdjustment);
+        }
+        else
+        {
+            int leftOfRadixPointCount = 1 + fnzExpAdjustment;
+            int decimalPointLen = (digitLen > leftOfRadixPointCount) ? 1 : 0;
+            int expAlignZeroCount = Math.Min(Math.Max(0, 1 + fnzExpAdjustment - digitLen), 2);
+            i = signLen + decimalPointLen + digitLen + expAlignZeroCount;
+        }
+
+        int totalLen = i + ((adjustedExp == 0) ? 0 : 1 + 1 + expDigitLen);
+
+        if (sign)
+        {
+            ascii = ascii_minus;
+        }
+        if (isZero)
+        {
+            Unsafe.Add(ref ascii, signLen) = ascii_0;
+            if (zerExpAdjustment > 0)
+            {
+                Unsafe.Add(ref ascii, signLen + 1) = ascii_dot;
+                Unsafe.Add(ref ascii, signLen + 2) = ascii_0;
+                if (zerExpAdjustment > 1)
+                {
+                    Unsafe.Add(ref ascii, signLen + 3) = ascii_0;
+                }
+            }
+        }
+        else
+        {
+            int leftOfRadixPointCount = 1 + fnzExpAdjustment;
+            int decimalPointLen = (digitLen > leftOfRadixPointCount) ? 1 : 0;
+            int expAlignZeroCount = Math.Min(Math.Max(0, 1 + fnzExpAdjustment - digitLen), 2);
+
+            u128ToASCII(digitLen, u128, ref ascii, signLen + decimalPointLen);
+
+            if (expAlignZeroCount >= 1)
+            {
+                int startZeroIdx = signLen + decimalPointLen + digitLen;
+                if (expAlignZeroCount > 1)
+                {
+                    Unsafe.Add(ref ascii, startZeroIdx) = ascii_0;
+                    Unsafe.Add(ref ascii, startZeroIdx + 1) = ascii_0;
+                }
+                else
+                {
+                    Unsafe.Add(ref ascii, startZeroIdx) = ascii_0;
+                }
+            }
+            else if (digitLen > leftOfRadixPointCount)
+            {
+                int j = 0;
+                while (j < leftOfRadixPointCount)
+                {
+                    Unsafe.Add(ref ascii, signLen + j) = Unsafe.Add(ref ascii, signLen + j + 1);
+                    j += 1;
+                }
+                Unsafe.Add(ref ascii, signLen + leftOfRadixPointCount) = ascii_dot;
+            }
+        }
+
+        if (adjustedExp != 0)
+        {
+            Unsafe.Add(ref ascii, i) = ascii_E;
+            Unsafe.Add(ref ascii, i + 1) = expSign;
+            putExponentDigitBytes(ref Unsafe.Add(ref ascii, i + 2), adjustedExpAbs, expDigitLen);
+        }
+        return totalLen;
+    }
+
+    private static int toCoefficientQExpBytes(bool sign, int qExp, U128 u128, int digitLen, ref byte ascii)
+    {
+        int signLen = sign ? 1 : 0;
+        int qExpAbs = (qExp < 0) ? -qExp : qExp;
+        int printedDigitLen = Math.Max(digitLen, 1);
+        byte expSignByte = (qExp < 0) ? ascii_minus : ascii_plus;
+        int expDigitLen = Math.Max(digitLen_int_32(qExpAbs), 1);
+        int totalLen = signLen + printedDigitLen + 1 + 1 + expDigitLen;
+        if (sign)
+        {
+            ascii = ascii_minus;
+        }
+        int i = signLen;
+        u128ToASCII(printedDigitLen, u128, ref ascii, signLen);
+        i += printedDigitLen;
+        Unsafe.Add(ref ascii, i) = ascii_E;
+        i += 1;
+        Unsafe.Add(ref ascii, i) = expSignByte;
+        i += 1;
+        putExponentDigitBytes(ref Unsafe.Add(ref ascii, i), qExpAbs, expDigitLen);
+        i += expDigitLen;
+        verify("", i == totalLen);
+        return totalLen;
+    }
+
+    // FORMAT_INTEL_LIBBID, the text of Intel libbid's bid128_to_string: the coefficient and
+    // qExp form with a sign always, + or -.
+    private static int toIntelLibbidBytes(bool sign, int qExp, U128 u128, int digitLen, ref byte ascii)
+    {
+        ascii = (sign) ? ascii_minus : ascii_plus;
+        return 1 + toCoefficientQExpBytes(false, qExp, u128, digitLen, ref Unsafe.Add(ref ascii, 1));
+    }
+
+    // FORMAT_INTEL_LIBBID's infinities and NaNs: +Inf, -Inf, +NaN, -NaN, +SNaN, -SNaN. A NaN's
+    // payload is not shown, as bid128_to_string does not show it.
+    private static int toIntelLibbidNonFiniteBytes(d128 x, ref byte ascii)
+    {
+        int signBit = d128.d128_signBit(x);
+        int index = (d128.d128_isINF(x)) ? 0 : ((d128.d128_isNotSNAN(x)) ? 2 : 4);
+        return copyLiteral(ref ascii, intelLibbidSpecialStrings[index + signBit]);
+    }
+
+    // ---- The paths past the short one, into strings ----
 
     public static string d128ToString(d128 x, int formatStyle)
     {
@@ -447,7 +764,7 @@ internal static class D128Print
             i += 1;
             writeByte(ascii, i, ascii_N);
             i += 1;
-            u128ToASCII(state.digitLen, state.nanPayload, ascii, i);
+            u128ToASCII(state.digitLen, state.nanPayload, ref MemoryMarshal.GetReference(ascii), i);
         });
     }
 
@@ -511,7 +828,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            u128ToASCII(state.digitLen, state.u128, ascii, state.signLen);
+            u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
         });
     }
 
@@ -538,12 +855,12 @@ internal static class D128Print
                     writeByte(ascii, idx, ascii_0);
                     idx += 1;
                 }
-                u128ToASCII(state.digitLen, state.u128, ascii, state.signLen + state.leadingZeroCount + 1);
+                u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.leadingZeroCount + 1);
                 return;
             }
 
             // leadingZeroCount == 0
-            u128ToASCII(state.digitLen, state.u128, ascii, state.signLen);
+            u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
             int iDot = ascii.Length - state.digitsRightOfDecimal - 1;
             int i = ascii.Length - 1;
             while (i > iDot)
@@ -566,7 +883,7 @@ internal static class D128Print
     private static void putExponentDigits(Span<char> ascii, int e)
     {
         verify("", e >= 0 && e < 10000 && ascii.Length >= 4);
-        storeQuad(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ascii.Length - 4), (ulong)e);
+        storeFourChars(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ascii.Length - 4), quadTab((ulong)e));
     }
 
     private static string toExponentialString(bool sign, int eExp, U128 u128, int digitLen)
@@ -587,7 +904,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            u128ToASCII(state.printedDigitLen, state.u128, ascii, state.signLen + state.decimalPointLen);
+            u128ToASCII(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.decimalPointLen);
             if (state.decimalPointLen > 0)
             {
                 writeByte(ascii, state.signLen, readByte(ascii, state.signLen + 1));
@@ -670,7 +987,7 @@ internal static class D128Print
                 int expAlignZeroCount = Math.Min(Math.Max(0, 1 + state.fnzExpAdjustment - state.digitLen), 2);
                 int leftOfRadixPointCount = 1 + state.fnzExpAdjustment;
                 int decimalPointLen = (state.digitLen > leftOfRadixPointCount) ? 1 : 0;
-                u128ToASCII(state.digitLen, state.u128, ascii, state.signLen + decimalPointLen);
+                u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + decimalPointLen);
 
                 if (expAlignZeroCount >= 1)
                 {
@@ -721,7 +1038,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            u128ToASCII(state.printedDigitLen, state.u128, ascii, state.signLen);
+            u128ToASCII(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
             int idx = state.signLen + state.printedDigitLen;
             writeByte(ascii, idx, ascii_E);
             writeByte(ascii, idx + 1, state.expSignByte);

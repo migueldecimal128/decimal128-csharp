@@ -5,8 +5,10 @@
 // long, and sign-bit-set constants are written from the unsigned value they
 // represent.
 //
-// In C#: the renderers fill UTF-16 characters; the four-digit stores go through a
-// reference without bounds checking.
+// In C#: the renderers write through a reference, without bounds checks: UTF-16
+// characters into a string, or ASCII bytes into d128_formatInto's destination. They are
+// generic over the element, char or byte (QuadTab.putAscii); the JIT compiles each
+// separately.
 
 using System;
 using System.Runtime.CompilerServices;
@@ -40,15 +42,15 @@ internal static class IntegerParsePrint
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void uIntToASCII(int digitPrintCount, int u, Span<char> ascii, int off)
+    public static void uIntToASCII<T>(int digitPrintCount, int u, ref T ascii, int off) where T : unmanaged
     {
         verify("", u >= 0);
-        u64ToASCII(digitPrintCount, (long)u, ascii, off);
+        u64ToASCII(digitPrintCount, (long)u, ref ascii, off);
     }
 
     // Render the low `digitPrintCount` decimal digits of `value` into `ascii`
     // starting at `off`. Returns `digitPrintCount`.
-    public static void u64ToASCII(int digitPrintCount, long value, Span<char> ascii, int off)
+    public static void u64ToASCII<T>(int digitPrintCount, long value, ref T ascii, int off) where T : unmanaged
     {
         int digitsRemaining = digitPrintCount;
         int ich = off + digitsRemaining;
@@ -58,19 +60,19 @@ internal static class IntegerParsePrint
             long q = ushr_64_64(umulHi_64_64x64(t, mU64Div1e8), sU64Div1e8Hi);
             long r = t - (q * divisor1e8);
             t = q;
-            render8DigitsBeforeIndex(r, ascii, ich);
+            render8DigitsBeforeIndex(r, ref ascii, ich);
             ich -= 8;
             digitsRemaining -= 8;
         }
         if (digitsRemaining > 0)
         {
-            renderTailDigitsBeforeIndex(digitsRemaining, t, ascii, ich);
+            renderTailDigitsBeforeIndex(digitsRemaining, t, ref ascii, ich);
         }
     }
 
     // Render the low `digitPrintCount` decimal digits of `value` into `ascii`
     // starting at `off`. Returns `digitPrintCount`.
-    public static void u128ToASCII(int digitPrintCount, U128 value, Span<char> ascii, int off)
+    public static void u128ToASCII<T>(int digitPrintCount, U128 value, ref T ascii, int off) where T : unmanaged
     {
         long hi = value.dw1;
         long lo = value.dw0;
@@ -92,7 +94,7 @@ internal static class IntegerParsePrint
 
             lo = (q1 << 32) + q0;
             hi = q2;
-            render8DigitsBeforeIndex(r0, ascii, ich);
+            render8DigitsBeforeIndex(r0, ref ascii, ich);
             ich -= 8;
             remainingDigitCount -= 8;
         }
@@ -101,28 +103,28 @@ internal static class IntegerParsePrint
             long q = ushr_64_64(umulHi_64_64x64(lo, mU64Div1e8), sU64Div1e8Hi);
             long r = lo - (q * divisor1e8);
             lo = q;
-            render8DigitsBeforeIndex(r, ascii, ich);
+            render8DigitsBeforeIndex(r, ref ascii, ich);
             ich -= 8;
             remainingDigitCount -= 8;
         }
         if (remainingDigitCount > 0)
         {
-            renderTailDigitsBeforeIndex(remainingDigitCount, lo, ascii, ich);
+            renderTailDigitsBeforeIndex(remainingDigitCount, lo, ref ascii, ich);
         }
     }
 
     // Writes the 8 digits of dw < 1e8 to ascii[offMaxx - 8 .. offMaxx - 1]: two QUAD_TAB stores.
-    private static void render8DigitsBeforeIndex(long dw, Span<char> ascii, int offMaxx)
+    private static void render8DigitsBeforeIndex<T>(long dw, ref T ascii, int offMaxx) where T : unmanaged
     {
-        verify("", offMaxx >= 8 && offMaxx <= ascii.Length);
+        verify("", offMaxx >= 8 && offMaxx <= 64);
         long abcd = ushr_64_64(umulHi_64_64x64(dw, mU64Div1e4), sU64Div1e4Hi);
         long efgh = dw - (abcd * 10000);
-        ref char p = ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), offMaxx - 8);
+        ref T p = ref Unsafe.Add(ref ascii, offMaxx - 8);
         storeQuad(ref p, (ulong)abcd);
         storeQuad(ref Unsafe.Add(ref p, 4), (ulong)efgh);
     }
 
-    public static void renderTailDigitsBeforeIndex(int renderDigitCount, long value, Span<char> ascii, int offMaxx)
+    public static void renderTailDigitsBeforeIndex<T>(int renderDigitCount, long value, ref T ascii, int offMaxx) where T : unmanaged
     {
         long t = value;
         int remainingDigitCount = renderDigitCount;
@@ -131,11 +133,11 @@ internal static class IntegerParsePrint
 
         while (remainingDigitCount >= 4)
         {
-            verify("", ib >= 4 && ib <= ascii.Length);
+            verify("", ib >= 4 && ib <= 64);
             long t0 = ushr_64_64(umulHi_64_64x64(t, mU64Div1e4), sU64Div1e4Hi);
             long abcd = t - (t0 * 10000L);
             t = t0;
-            storeQuad(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ib - 4), (ulong)abcd);
+            storeQuad(ref Unsafe.Add(ref ascii, ib - 4), (ulong)abcd);
             ib -= 4;
             remainingDigitCount -= 4;
         }
@@ -144,7 +146,7 @@ internal static class IntegerParsePrint
             long divTen = ushr_64_64(t * 0xCCCCCCCDL, 35);
             byte digit = (byte)(t - (divTen * 10L));
             ib -= 1;
-            writeByte(ascii, ib, (byte)(zero + digit));
+            putAscii(ref Unsafe.Add(ref ascii, ib), (byte)(zero + digit));
             t = divTen;
             remainingDigitCount -= 1;
         }
