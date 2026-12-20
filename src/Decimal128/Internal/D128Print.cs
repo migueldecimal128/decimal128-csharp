@@ -384,21 +384,6 @@ internal static class D128Print
         public char c;
     }
 
-    // Writes the 4 bytes of w, low byte first, as 4 UTF-16 characters at p[0 .. 3].
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void storeFourChars(ref char p, uint w)
-    {
-        ulong x = w;
-        x = (x | (x << 16)) & 0x0000FFFF0000FFFFUL;
-        x = (x | (x << 8)) & 0x00FF00FF00FF00FFUL;
-        if (!BitConverter.IsLittleEndian)
-        {
-            x = BinaryPrimitives.ReverseEndianness(x);
-            x = ((x >> 8) & 0x00FF00FF00FF00FFUL) | ((x & 0x00FF00FF00FF00FFUL) << 8);
-        }
-        Unsafe.WriteUnaligned(ref Unsafe.As<char, byte>(ref p), x);
-    }
-
     public static string d128ToString(d128 x, int formatStyle)
     {
         if (d128.d128_isFIN(x))

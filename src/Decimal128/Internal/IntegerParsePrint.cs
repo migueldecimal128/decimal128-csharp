@@ -1,26 +1,26 @@
 // Integer-to-ASCII rendering for the print routines: 64- and 128-bit magnitudes via
-// reciprocal-multiply digit extraction, 8 digits at a time, then the tail. Print-only,
+// reciprocal-multiply division, 8 digits at a time, then the tail; the digits come from
+// QUAD_TAB, four at a time. Print-only,
 // despite the name. The magic constants divide by powers of 10; dwords are signed
 // long, and sign-bit-set constants are written from the unsigned value they
 // represent.
 //
-// In C#: the renderers fill digits through a raw byte pointer without bounds checking.
+// In C#: the renderers fill UTF-16 characters; the four-digit stores go through a
+// reference without bounds checking.
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.D128Constants;
+using static Decimal128.Internal.QuadTab;
 
 namespace Decimal128.Internal;
 
 internal static class IntegerParsePrint
 {
     // Reciprocal-multiply magic constants for division by powers of 10.
-    private const long mU32Div1e1 = 0xCCCCCCCDL;
-    private const int sU32Div1e1 = 35;
-    private const long mU32Div1e2 = 0x51EB851FL;
-    private const int sU32Div1e2 = 37;
     private const long mU64Div1e4 = 0x346DC5D63886594BL;
     private const int sU64Div1e4Hi = 11;
     private const long mU64Div1e8 = -0x543388EE7B9E3103L;
@@ -111,33 +111,15 @@ internal static class IntegerParsePrint
         }
     }
 
+    // Writes the 8 digits of dw < 1e8 to ascii[offMaxx - 8 .. offMaxx - 1]: two QUAD_TAB stores.
     private static void render8DigitsBeforeIndex(long dw, Span<char> ascii, int offMaxx)
     {
+        verify("", offMaxx >= 8 && offMaxx <= ascii.Length);
         long abcd = ushr_64_64(umulHi_64_64x64(dw, mU64Div1e4), sU64Div1e4Hi);
         long efgh = dw - (abcd * 10000);
-
-        long ab = ushr_64_64(abcd * mU32Div1e2, sU32Div1e2);
-        long cd = abcd - (ab * 100);
-        long ef = ushr_64_64(efgh * mU32Div1e2, sU32Div1e2);
-        long gh = efgh - (ef * 100);
-
-        long a = ushr_64_64(ab * mU32Div1e1, sU32Div1e1);
-        long b = ab - (a * 10);
-        long c = ushr_64_64(cd * mU32Div1e1, sU32Div1e1);
-        long d = cd - (c * 10);
-        long e = ushr_64_64(ef * mU32Div1e1, sU32Div1e1);
-        long f = ef - (e * 10);
-        long g = ushr_64_64(gh * mU32Div1e1, sU32Div1e1);
-        long h = gh - (g * 10);
-
-        writeByte(ascii, offMaxx - 8, (byte)(a + ascii_0));
-        writeByte(ascii, offMaxx - 7, (byte)(b + ascii_0));
-        writeByte(ascii, offMaxx - 6, (byte)(c + ascii_0));
-        writeByte(ascii, offMaxx - 5, (byte)(d + ascii_0));
-        writeByte(ascii, offMaxx - 4, (byte)(e + ascii_0));
-        writeByte(ascii, offMaxx - 3, (byte)(f + ascii_0));
-        writeByte(ascii, offMaxx - 2, (byte)(g + ascii_0));
-        writeByte(ascii, offMaxx - 1, (byte)(h + ascii_0));
+        ref char p = ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), offMaxx - 8);
+        storeQuad(ref p, (ulong)abcd);
+        storeQuad(ref Unsafe.Add(ref p, 4), (ulong)efgh);
     }
 
     public static void renderTailDigitsBeforeIndex(int renderDigitCount, long value, Span<char> ascii, int offMaxx)
@@ -149,19 +131,11 @@ internal static class IntegerParsePrint
 
         while (remainingDigitCount >= 4)
         {
+            verify("", ib >= 4 && ib <= ascii.Length);
             long t0 = ushr_64_64(umulHi_64_64x64(t, mU64Div1e4), sU64Div1e4Hi);
             long abcd = t - (t0 * 10000L);
             t = t0;
-            long ab = ushr_64_64(abcd * mU32Div1e2, sU32Div1e2);
-            long cd = abcd - (ab * 100L);
-            long a = ushr_64_64(ab * mU32Div1e1, sU32Div1e1);
-            long b = ab - (a * 10L);
-            long c = ushr_64_64(cd * mU32Div1e1, sU32Div1e1);
-            long d = cd - (c * 10L);
-            writeByte(ascii, ib - 4, (byte)(a + zero));
-            writeByte(ascii, ib - 3, (byte)(b + zero));
-            writeByte(ascii, ib - 2, (byte)(c + zero));
-            writeByte(ascii, ib - 1, (byte)(d + zero));
+            storeQuad(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ib - 4), (ulong)abcd);
             ib -= 4;
             remainingDigitCount -= 4;
         }

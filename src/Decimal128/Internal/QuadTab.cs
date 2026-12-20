@@ -1,10 +1,14 @@
 // QUAD_TAB[n] is the four ASCII characters of n < 10^4 with leading zeros, the thousands
-// in the low byte, 40 KB. Two entries make the eight-digit lane of D128Print.
+// in the low byte, 40 KB. Every digit the library prints comes from it, four at a time:
+// two entries make the eight-digit lane of D128Print, and storeQuad writes four digits in
+// one store.
 //
 // In C#: QUAD_TAB is a ReadOnlySpan<uint> over constant data in the assembly image (no
-// allocation, no static constructor); quadTab reads it without a bounds check.
+// allocation, no static constructor); quadTab reads it without a bounds check. Strings
+// are UTF-16, so a store of four characters writes the entry widened to 8 bytes.
 
 using System;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using static Decimal128.Internal.Verify;
@@ -19,6 +23,30 @@ internal static class QuadTab
     {
         verify("", n < 10000);
         return Unsafe.Add(ref MemoryMarshal.GetReference(QUAD_TAB), (nint)n);
+    }
+
+    // Writes the four digits of n < 10^4 as UTF-16 characters to p[0 .. 3], the first at
+    // p[0], in one store.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void storeQuad(ref char p, ulong n)
+    {
+        storeFourChars(ref p, quadTab(n));
+    }
+
+    // Writes the 4 bytes of w, low byte first, as 4 UTF-16 characters at p[0 .. 3], in one
+    // store on any host byte order.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void storeFourChars(ref char p, uint w)
+    {
+        ulong x = w;
+        x = (x | (x << 16)) & 0x0000FFFF0000FFFFUL;
+        x = (x | (x << 8)) & 0x00FF00FF00FF00FFUL;
+        if (!BitConverter.IsLittleEndian)
+        {
+            x = BinaryPrimitives.ReverseEndianness(x);
+            x = ((x >> 8) & 0x00FF00FF00FF00FFUL) | ((x & 0x00FF00FF00FF00FFUL) << 8);
+        }
+        Unsafe.WriteUnaligned(ref Unsafe.As<char, byte>(ref p), x);
     }
 
     // Generated: entry n is "%04d" of n, byte 0 in the low byte.
