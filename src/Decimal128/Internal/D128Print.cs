@@ -554,6 +554,20 @@ internal static class D128Print
         });
     }
 
+    // Writes the digits of an exponent magnitude e < 10^4 at the end of ascii: one QUAD_TAB
+    // entry in one 4-character store.
+    //
+    // In C#: a string has no room past its end, so the entry is stored whole, its leading
+    // zeros included, in the last four characters, and is written first; the characters
+    // written after it (the E, the exponent sign, the digits before them) replace those
+    // zeros. Every string with an exponent has at least four characters (1E+1).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void putExponentDigits(Span<char> ascii, int e)
+    {
+        verify("", e >= 0 && e < 10000 && ascii.Length >= 4);
+        storeQuad(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ascii.Length - 4), (ulong)e);
+    }
+
     private static string toExponentialString(bool sign, int eExp, U128 u128, int digitLen)
     {
         int eExpMask = eExp >> 31;
@@ -565,8 +579,9 @@ internal static class D128Print
         int expDigitLen = Math.Max(digitLen_int_32(eExpAbs), 1);
         int totalLen = signLen + decimalPointLen + printedDigitLen + 1 + 1 + expDigitLen;
 
-        return string.Create(totalLen, (sign, signLen, decimalPointLen, printedDigitLen, u128, expSignByte, expDigitLen, eExpAbs), (ascii, state) =>
+        return string.Create(totalLen, (sign, signLen, decimalPointLen, printedDigitLen, u128, expSignByte, eExpAbs), (ascii, state) =>
         {
+            putExponentDigits(ascii, state.eExpAbs);
             if (state.sign)
             {
                 writeByte(ascii, 0, ascii_minus);
@@ -580,7 +595,6 @@ internal static class D128Print
             int iE = state.signLen + state.decimalPointLen + state.printedDigitLen;
             writeByte(ascii, iE, ascii_E);
             writeByte(ascii, iE + 1, state.expSignByte);
-            renderTailDigitsBeforeIndex(state.expDigitLen, state.eExpAbs, ascii, ascii.Length);
         });
     }
 
@@ -627,8 +641,12 @@ internal static class D128Print
 
         int totalLen = i + ((adjustedExp == 0) ? 0 : 1 + 1 + expDigitLen);
 
-        return string.Create(totalLen, (sign, signLen, isZero, zerExpAdjustment, fnzExpAdjustment, adjustedExp, adjustedExpAbs, expSign, expDigitLen, u128, digitLen, i), (ascii, state) =>
+        return string.Create(totalLen, (sign, signLen, isZero, zerExpAdjustment, fnzExpAdjustment, adjustedExp, adjustedExpAbs, expSign, u128, digitLen, i), (ascii, state) =>
         {
+            if (state.adjustedExp != 0)
+            {
+                putExponentDigits(ascii, (int)state.adjustedExpAbs);
+            }
             if (state.sign)
             {
                 writeByte(ascii, 0, ascii_minus);
@@ -682,7 +700,6 @@ internal static class D128Print
             {
                 writeByte(ascii, state.i, ascii_E);
                 writeByte(ascii, state.i + 1, state.expSign);
-                uIntToASCII(state.expDigitLen, (int)state.adjustedExpAbs, ascii, state.i + 2);
             }
         });
     }
@@ -696,8 +713,9 @@ internal static class D128Print
         int expDigitLen = Math.Max(digitLen_int_32(qExpAbs), 1);
         int totalLen = signLen + printedDigitLen + 1 + 1 + expDigitLen;
 
-        return string.Create(totalLen, (sign, signLen, qExpAbs, printedDigitLen, expSignByte, expDigitLen, u128), (ascii, state) =>
+        return string.Create(totalLen, (sign, signLen, qExpAbs, printedDigitLen, expSignByte, u128), (ascii, state) =>
         {
+            putExponentDigits(ascii, state.qExpAbs);
             if (state.sign)
             {
                 writeByte(ascii, 0, ascii_minus);
@@ -706,7 +724,6 @@ internal static class D128Print
             int idx = state.signLen + state.printedDigitLen;
             writeByte(ascii, idx, ascii_E);
             writeByte(ascii, idx + 1, state.expSignByte);
-            u64ToASCII(state.expDigitLen, state.qExpAbs, ascii, idx + 2);
         });
     }
 
