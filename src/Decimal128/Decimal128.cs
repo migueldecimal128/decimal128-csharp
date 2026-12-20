@@ -241,6 +241,21 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     /// </summary>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
     {
+        // The default format into a destination with the room d128_formatInto needs takes no
+        // frame of its own; everything else is tryFormatUtf8.
+        if (format.IsEmpty && (utf8Destination.Length >= D128Print.FORMAT_INTO_ROOM))
+        {
+            bytesWritten = D128Print.d128_formatInto(core, D128Print.FORMAT_AUTO, utf8Destination);
+            return true;
+        }
+        return tryFormatUtf8(utf8Destination, out bytesWritten, format);
+    }
+
+    // TryFormat's paths past the default format into a destination of 64 bytes or more:
+    // other formats, and smaller destinations (through scratch).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool tryFormatUtf8(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format)
+    {
         int style = formatStyle(format);
         if (utf8Destination.Length >= D128Print.FORMAT_INTO_ROOM)
         {
