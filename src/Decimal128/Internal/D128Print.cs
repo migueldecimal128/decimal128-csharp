@@ -37,6 +37,11 @@ internal static class D128Print
     // Renders `x` as text in `formatStyle`, one of the `FORMAT_*` styles. A coefficient
     // below 10^8 at qExp -6 to 0 in the auto and engineering styles takes the short path;
     // everything else is d128ToString.
+    //
+    // In C#: an integer below 16 is first looked up in smallIntegerStrings, which needs
+    // no allocation. The short path allocates its string, so the caller has a frame on
+    // every path anyway, and the paths past it are left to the JIT to inline: putting the
+    // short path or d128ToString out of line made telco or the other paths slower.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static string d128_format(d128 x, int formatStyle)
     {
@@ -48,17 +53,13 @@ internal static class D128Print
                 ((uint)(qExp - minPlainExponent) <= (uint)-minPlainExponent))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
+                if (((ulong)c.dw0 | (uint)qExp) < (ulong)smallIntegerMaxx) // qExp 0, c < 16
+                {
+                    return smallIntegerStrings[(int)((s << smallIntegerMaxxPow2) | (uint)c.dw0) & smallIntegerBCE];
+                }
                 return toShortString(s, (uint)-qExp, (ulong)c.dw0);
             }
         }
-        return formatPastShortPath(x, formatStyle);
-    }
-
-    // d128_format's paths past the short one, out of line: the short path sets up no
-    // frame for them.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string formatPastShortPath(d128 x, int formatStyle)
-    {
         return d128ToString(x, formatStyle);
     }
 
