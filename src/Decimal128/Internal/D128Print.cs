@@ -12,7 +12,6 @@
 
 using System;
 using System.Buffers.Binary;
-using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using static Decimal128.Internal.Verify;
@@ -35,8 +34,9 @@ internal static class D128Print
     public const int FORMAT_INTEL_LIBBID = 4;     // bid128_to_string's text: +123E-2, +Inf, +NaN, +SNaN
 
     // Renders `x` as text in `formatStyle`, one of the `FORMAT_*` styles. A coefficient
-    // below 10^8 at qExp -6 to 0 in the auto and engineering styles takes the short path;
-    // everything else is d128ToString.
+    // below 10^8 at qExp -6 to 0 in the auto and engineering styles takes the short path,
+    // an integer from 10^8 to below 10^16 in those styles the two-lane path; everything
+    // else is d128ToString.
     //
     // In C#: an integer below 16 is first looked up in smallIntegerStrings, which needs
     // no allocation. The short path allocates its string, so the caller has a frame on
@@ -59,6 +59,11 @@ internal static class D128Print
                 }
                 return toShortString(s, (uint)-qExp, (ulong)c.dw0);
             }
+            if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < TWO_LANE_COEFF))
+            {
+                uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
+                return toTwoLaneIntegerString(s, (ulong)c.dw0);
+            }
         }
         return d128ToString(x, formatStyle);
     }
@@ -69,7 +74,8 @@ internal static class D128Print
     // be overwritten with scratch. No terminator is written.
     //
     // A coefficient below 10^8 at qExp -6 to 0 in the auto and engineering styles takes
-    // the short path; everything else is formatIntoPastShortPath.
+    // the short path, an integer from 10^8 to below 10^16 in those styles the two-lane
+    // path; everything else is formatIntoPastShortPath.
     public static int d128_formatInto(d128 x, int formatStyle, Span<byte> dst)
     {
         verify("d128_formatInto: dst needs 64 bytes", (dst.Length >= FORMAT_INTO_ROOM));
@@ -82,6 +88,11 @@ internal static class D128Print
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
                 return toShortBytes(s, (uint)-qExp, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
+            }
+            if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < TWO_LANE_COEFF))
+            {
+                uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
+                return toTwoLaneIntegerBytes(s, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
             }
         }
         return formatIntoPastShortPath(x, formatStyle, dst);
@@ -194,6 +205,27 @@ internal static class D128Print
         BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(i, 8), w);
     }
 
+    // Writes the 8 bytes of w, low byte first, at p[0 .. 7], in one store on any host byte
+    // order: storeLane without the span.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void storeEightBytes(ref byte p, ulong w)
+    {
+        if (!BitConverter.IsLittleEndian)
+        {
+            w = BinaryPrimitives.ReverseEndianness(w);
+        }
+        Unsafe.WriteUnaligned(ref p, w);
+    }
+
+    // Writes the 8 bytes of w, low byte first, as 8 UTF-16 characters at p[0 .. 7]: two
+    // storeFourChars.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void storeEightChars(ref char p, ulong w)
+    {
+        storeFourChars(ref p, (uint)w);
+        storeFourChars(ref Unsafe.Add(ref p, 4), (uint)(w >> 32));
+    }
+
     // Integer output of coefficient u, with a leading minus when sign is set.
     private static int integerInto64(bool sign, ulong u, Span<byte> dst)
     {
@@ -258,26 +290,30 @@ internal static class D128Print
     //
     // Every style it is taken for writes these values in plain notation: the digits, with
     // a point inside them or after "0." and zeros. No branch depends on the value.
-    // render8Lane gives all eight digits, zeros on the left, the last in the top byte. The
-    // tail of the output, its last eight bytes right-aligned, is that lane with the digits
-    // before the point moved down a byte to open its place; the head, its first bytes
-    // left-aligned, is the lane shifted down past the digits not shown, with the digits
-    // after the point moved up a byte. The stores write exactly the characters of the
-    // result: three single ones at the start, the middle and the end cover every length up
-    // to three, and three 4-character words at the same places every length from four to
-    // ten. A result shorter than four sends the words to scratch instead. The masks on the
-    // offsets change no value.
+    // render8Lane gives all eight digits as ASCII digits, zeros on the left, the last in
+    // the top byte. Two overlapping 8-byte stores write the result. The first, at o + s,
+    // is the shown digits, contiguous: the lane shifted down past the digits not shown.
+    // The second, at the point's place, is the point followed by the f digits after it
+    // (the lane's top f bytes), and writes those digits again one byte to the right. With
+    // f = 0 the point lands just past the result. The sign, at o[0], only moves where the
+    // stores land. The bytes past the result are scratch inside the 64 bytes of room (the
+    // furthest is o[16]). The masks on the shift counts change no value.
     //
-    // In C#: d128_formatInto stores bytes, its scratch is dst[16 ..] (inside the 64 bytes
-    // of room); d128_format stores the same words widened to UTF-16 into the string, its
-    // scratch a local.
+    // This replaced exact-length stores (three single bytes and three 4-byte words of
+    // head and tail, with scratch for results shorter than four): 4.2 -> 2.7 ns on the
+    // short rows into bytes, 8.8 -> 7.8 ns as strings (M3 Pro).
+    //
+    // In C#: d128_formatInto stores into its destination. d128_format's string has no
+    // room past its text, so it stores the same words, widened to UTF-16, into a local and
+    // copies the text into the string.
 
     private const ulong SHORT_COEFF = 100000000UL; // 10^8
 
     // Plain output of c < 10^8 with f = -qExp (0..6) digits after the point, after a sign
-    // of length s (0 or 1): the head and tail words, and the length without the sign.
+    // of length s (0 or 1): the digits and point words, the point's place after the sign,
+    // and the length without the sign.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint shortWords(uint f, ulong c, out ulong head, out ulong tail)
+    private static uint shortWords(uint f, ulong c, out ulong digits, out ulong point, out uint before)
     {
         ulong w = render8Lane(c);
         ulong c1 = c | 1;
@@ -287,21 +323,14 @@ internal static class D128Print
         // point is to the left of them (0.05, 0.00).
         uint shown = (n > f + 1) ? n : f + 1;
         uint dot = (f + 7) >> 3; // points in the output: 1 if f is not zero
-        uint total = shown + dot;
-        ulong pt = (ulong)ascii_dot * dot;
 
-        // Tail: the fraction digits stay in the top bytes, the point goes below them, the
-        // digits before it move down.
-        ulong m = ~0UL >> (int)((8 * f) & 63); // the bytes of the digits before the point
-        tail = (w & ~m) | ((w & m) >> (int)((8 * dot) & 63)) | (pt << (int)((8 * (7 - f)) & 63));
-
-        // Head: the shown digits from the bottom byte, the point after the first shown - f
-        // of them, the rest moved up.
-        ulong hw = w >> (int)((8 * (8 - shown)) & 63);
-        uint before = shown - f;
-        ulong lm = ~0UL >> (int)((64 - 8 * before) & 63);
-        head = (hw & lm) | ((hw & ~lm) << 8) | (pt << (int)((8 * before) & 63));
-        return total;
+        // Digits: the shown ones, contiguous, from the bottom byte. Point: the point, then
+        // the f digits after it (the lane's top f bytes), stored over the digits from the
+        // point's place on. With f = 0 the point lands just past the result.
+        digits = w >> (int)((8 * (8 - shown)) & 63);
+        point = ((w >> (int)((8 * (8 - f)) & 63)) << 8) | (ulong)ascii_dot;
+        before = shown - f;
+        return shown + dot;
     }
 
     // The short path into d128_formatInto's destination `o` (64 bytes of room): returns
@@ -309,54 +338,87 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int toShortBytes(uint s, uint f, ulong c, ref byte o)
     {
-        uint total = shortWords(f, c, out ulong head, out ulong tail);
+        uint total = shortWords(f, c, out ulong digits, out ulong point, out uint before);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
-        uint half = total / 2;
-        Unsafe.Add(ref o, (nint)s) = (byte)head;
-        Unsafe.Add(ref o, (nint)((s + half) & 7)) = (byte)(head >> (int)((8 * half) & 63));
-        Unsafe.Add(ref o, (nint)((s + total - 1) & 15)) = (byte)(tail >> 56);
-        ref byte q = ref Unsafe.Add(ref o, (total < 4) ? 16 : 0);
-        uint u = (total - 4) & 7;
-        storeFourBytes(ref Unsafe.Add(ref q, (nint)(s & 7)), (uint)head);
-        storeFourBytes(ref Unsafe.Add(ref q, (nint)((s + u / 2) & 7)), (uint)(head >> (int)(8 * (u / 2))));
-        storeFourBytes(ref Unsafe.Add(ref q, (nint)((s + u) & 7)), (uint)(tail >> 32));
+        storeEightBytes(ref Unsafe.Add(ref o, (nint)s), digits);
+        storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + before)), point);
         return (int)(s + total);
     }
 
-    // The short path as a string.
+    // The short path as a string: its stores, widened to UTF-16, into a local, then the
+    // text copied into the string.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string toShortString(uint s, uint f, ulong c)
     {
-        uint total = shortWords(f, c, out ulong head, out ulong tail);
-        return string.Create((int)(s + total), (head, tail, s, total), shortStringWriter);
-    }
-
-    private static readonly SpanAction<char, (ulong head, ulong tail, uint s, uint total)> shortStringWriter = writeShortChars;
-
-    // The short path's stores, each widened to UTF-16, into the string's characters.
-    private static void writeShortChars(Span<char> span, (ulong head, ulong tail, uint s, uint total) st)
-    {
-        ulong head = st.head;
-        uint s = st.s;
-        uint total = st.total;
-        ref char o = ref MemoryMarshal.GetReference(span);
+        uint total = shortWords(f, c, out ulong digits, out ulong point, out uint before);
+        Unsafe.SkipInit(out StringScratch text);
+        ref char o = ref text.c;
         o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
-        uint half = total / 2;
-        Unsafe.Add(ref o, (nint)s) = (char)(byte)head;
-        Unsafe.Add(ref o, (nint)((s + half) & 7)) = (char)(byte)(head >> (int)((8 * half) & 63));
-        Unsafe.Add(ref o, (nint)((s + total - 1) & 15)) = (char)(byte)(st.tail >> 56);
-        ShortScratch scratch = default;
-        ref char q = ref (total < 4) ? ref scratch.c : ref o;
-        uint u = (total - 4) & 7;
-        storeFourChars(ref Unsafe.Add(ref q, (nint)(s & 7)), (uint)head);
-        storeFourChars(ref Unsafe.Add(ref q, (nint)((s + u / 2) & 7)), (uint)(head >> (int)(8 * (u / 2))));
-        storeFourChars(ref Unsafe.Add(ref q, (nint)((s + u) & 7)), (uint)(st.tail >> 32));
+        storeEightChars(ref Unsafe.Add(ref o, (nint)s), digits);
+        storeEightChars(ref Unsafe.Add(ref o, (nint)(s + before)), point);
+        return new string(MemoryMarshal.CreateReadOnlySpan(ref o, (int)(s + total)));
     }
 
-    // Scratch for a short-path string shorter than four characters: the stores reach
-    // index 11 at most.
-    [InlineArray(16)]
-    private struct ShortScratch
+    // ---- Two-lane integer path: coefficient from 10^8 to below 10^16, qExp 0 ----
+    //
+    // Every style the entries take it for writes these integers in plain notation. The
+    // coefficient splits into hi = c / 10^8 (1 to 8 digits, by multiply-high) and lo, its
+    // last eight digits; render8Lane gives each as one lane of eight ASCII digits. The hi
+    // lane, shifted down past its leading zeros, is stored at o + s; the lo lane, always
+    // eight digits, is stored right after hi's digits, over the zero bytes the first store
+    // left past them. Two 8-byte stores; no branch depends on the value. The bytes written
+    // stay inside the 64 bytes of room: the last is at most o[16].
+    //
+    // In C#: d128_formatInto stores into its destination. d128_format's string has no
+    // room past its text, so it stores the same lanes, widened to UTF-16, into a local and
+    // copies the text into the string.
+
+    private const ulong TWO_LANE_COEFF = LANE_1E8 * LANE_1E8; // 10^16
+
+    // The lanes of 10^8 <= c < 10^16: hi's lane shifted down past its leading zeros, and
+    // lo's; returns hi's digit count, 1 to 8.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint twoLanes(ulong c, out ulong hiLane, out ulong loLane)
+    {
+        ulong hi = (ulong)umulHi_64_64x64((long)c, M_U64_DIV_1E8_LANE) >> 26;
+        ulong lo = c - hi * LANE_1E8;
+        uint t = (uint)(64 - clz_int_64((long)hi)) * 1233 >> 12;
+        uint nh = t + ((hi >= (ulong)PrimitiveTables.pow10_128_dw0((int)t)) ? 1u : 0u); // hi's digits
+        hiLane = render8Lane(hi) >> (int)((8 * (8 - nh)) & 63);
+        loLane = render8Lane(lo);
+        return nh;
+    }
+
+    // Integer output of 10^8 <= c < 10^16 after a sign of length s (0 or 1), into
+    // d128_formatInto's destination `o` (64 bytes of room): returns the length.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int toTwoLaneIntegerBytes(uint s, ulong c, ref byte o)
+    {
+        uint nh = twoLanes(c, out ulong hiLane, out ulong loLane);
+        o = ascii_minus; // overwritten by the first digit unless the sign is set
+        storeEightBytes(ref Unsafe.Add(ref o, (nint)s), hiLane);
+        storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + nh)), loLane);
+        return (int)(s + nh + 8);
+    }
+
+    // The two-lane path as a string: its stores, widened to UTF-16, into a local, then the
+    // text copied into the string.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string toTwoLaneIntegerString(uint s, ulong c)
+    {
+        uint nh = twoLanes(c, out ulong hiLane, out ulong loLane);
+        Unsafe.SkipInit(out StringScratch text);
+        ref char o = ref text.c;
+        o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
+        storeEightChars(ref Unsafe.Add(ref o, (nint)s), hiLane);
+        storeEightChars(ref Unsafe.Add(ref o, (nint)(s + nh)), loLane);
+        return new string(MemoryMarshal.CreateReadOnlySpan(ref o, (int)(s + nh + 8)));
+    }
+
+    // d128_format's text before it is copied into the string: the stores reach index 16
+    // at most.
+    [InlineArray(24)]
+    private struct StringScratch
     {
         public char c;
     }
