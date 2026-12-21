@@ -45,7 +45,9 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static string d128_format(d128 x, int formatStyle)
     {
-        if (((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING)) && d128.d128_isFIN(x))
+        // No finite test: a non-finite value has NON_FINITE_BIAS in its coefficient's high
+        // bits (and a qExp above the finite range), so both fast-path tests reject it.
+        if ((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING))
         {
             U128 c = d128.d128_u128(x);
             int qExp = d128.d128_qExp(x);
@@ -79,7 +81,9 @@ internal static class D128Print
     public static int d128_formatInto(d128 x, int formatStyle, Span<byte> dst)
     {
         verify("d128_formatInto: dst needs 64 bytes", (dst.Length >= FORMAT_INTO_ROOM));
-        if (((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING)) && d128.d128_isFIN(x))
+        // No finite test: a non-finite value has NON_FINITE_BIAS in its coefficient's high
+        // bits (and a qExp above the finite range), so both fast-path tests reject it.
+        if ((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING))
         {
             U128 c = d128.d128_u128(x);
             int qExp = d128.d128_qExp(x);
