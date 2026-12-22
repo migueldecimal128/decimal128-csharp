@@ -20,7 +20,7 @@ using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.CalcBitLenDigitLen;
 using static Decimal128.Internal.D128Constants;
 using static Decimal128.Internal.IntegerParsePrint;
-using static Decimal128.Internal.QuadTab;
+using static Decimal128.Internal.Ascii4Digits;
 
 namespace Decimal128.Internal;
 
@@ -34,14 +34,15 @@ internal static class D128Print
     public const int FORMAT_INTEL_LIBBID = 4;     // bid128_to_string's text: +123E-2, +Inf, +NaN, +SNaN
 
     // Renders `x` as text in `formatStyle`, one of the `FORMAT_*` styles. A coefficient
-    // below 10^8 at qExp -6 to 0 in the auto and engineering styles takes the short path,
-    // an integer from 10^8 to below 10^16 in those styles the two-lane path; everything
-    // else is d128ToString.
+    // below 10^8 at qExp -6 to 0 in the auto and engineering styles takes the 8-digit
+    // path, an integer from 10^8 to below 10^16 in those styles the 16-digit integer
+    // path; everything else is stringifyDecimalFull.
     //
     // In C#: an integer below 16 is first looked up in smallIntegerStrings, which needs
-    // no allocation. The short path allocates its string, so the caller has a frame on
+    // no allocation. The 8-digit path allocates its string, so the caller has a frame on
     // every path anyway, and the paths past it are left to the JIT to inline: putting the
-    // short path or d128ToString out of line made telco or the other paths slower.
+    // 8-digit path or stringifyDecimalFull out of line made telco or the other paths
+    // slower.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static string d128_format(d128 x, int formatStyle)
     {
@@ -51,7 +52,7 @@ internal static class D128Print
         {
             U128 c = d128.d128_u128(x);
             int qExp = d128.d128_qExp(x);
-            if ((c.dw1 == 0) && ((ulong)c.dw0 < SHORT_COEFF) &&
+            if ((c.dw1 == 0) && ((ulong)c.dw0 < U64_1E8) &&
                 ((uint)(qExp - minPlainExponent) <= (uint)-minPlainExponent))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
@@ -59,15 +60,15 @@ internal static class D128Print
                 {
                     return smallIntegerStrings[(int)((s << smallIntegerMaxxPow2) | (uint)c.dw0) & smallIntegerBCE];
                 }
-                return toShortString(s, (uint)-qExp, (ulong)c.dw0);
+                return stringifyDecimal8Digits(s, (uint)-qExp, (ulong)c.dw0);
             }
-            if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < TWO_LANE_COEFF))
+            if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < U64_1E16))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
-                return toTwoLaneIntegerString(s, (ulong)c.dw0);
+                return stringifyInteger16Digits(s, (ulong)c.dw0);
             }
         }
-        return d128ToString(x, formatStyle);
+        return stringifyDecimalFull(x, formatStyle);
     }
 
     // Writes the text of `x` in `formatStyle` (one of the `FORMAT_*` styles) as ASCII
@@ -76,8 +77,8 @@ internal static class D128Print
     // be overwritten with scratch. No terminator is written.
     //
     // A coefficient below 10^8 at qExp -6 to 0 in the auto and engineering styles takes
-    // the short path, an integer from 10^8 to below 10^16 in those styles the two-lane
-    // path; everything else is formatIntoPastShortPath.
+    // the 8-digit path, an integer from 10^8 to below 10^16 in those styles the 16-digit
+    // integer path; everything else is renderDecimalGeneral.
     public static int d128_formatInto(d128 x, int formatStyle, Span<byte> dst)
     {
         verify("d128_formatInto: dst needs 64 bytes", (dst.Length >= FORMAT_INTO_ROOM));
@@ -87,31 +88,31 @@ internal static class D128Print
         {
             U128 c = d128.d128_u128(x);
             int qExp = d128.d128_qExp(x);
-            if ((c.dw1 == 0) && ((ulong)c.dw0 < SHORT_COEFF) &&
+            if ((c.dw1 == 0) && ((ulong)c.dw0 < U64_1E8) &&
                 ((uint)(qExp - minPlainExponent) <= (uint)-minPlainExponent))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
-                return toShortBytes(s, (uint)-qExp, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
+                return renderDecimal8Digits(s, (uint)-qExp, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
             }
-            if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < TWO_LANE_COEFF))
+            if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < U64_1E16))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
-                return toTwoLaneIntegerBytes(s, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
+                return renderInteger16Digits(s, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
             }
         }
-        return formatIntoPastShortPath(x, formatStyle, dst);
+        return renderDecimalGeneral(x, formatStyle, dst);
     }
 
-    // d128_formatInto's paths past the short one, out of line: the short path sets up no
-    // frame for them.
+    // d128_formatInto's paths past the 8-digit and 16-digit integer paths, out of line:
+    // the two digit paths set up no frame for them.
     //
     // Plain output (an integer, or digits with a decimal point and no exponent) of a
     // finite value whose coefficient fits in 64 bits takes the 64-bit lane fast path,
     // integers below 16 included. Everything else (NaN/Inf, coefficients of 2^64 and
     // above, exponential, engineering-with-exponent and coefficient-qExp output, plain
-    // output whose adjusted exponent is below -6) renders through d128ToBytes.
+    // output whose adjusted exponent is below -6) renders through renderDecimalFull.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int formatIntoPastShortPath(d128 x, int formatStyle, Span<byte> dst)
+    private static int renderDecimalGeneral(d128 x, int formatStyle, Span<byte> dst)
     {
         if (((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING)) && d128.d128_isFIN(x))
         {
@@ -122,17 +123,17 @@ internal static class D128Print
                 int qExp = d128.d128_qExp(x);
                 if (qExp == 0)
                 {
-                    return integerInto64(sign, (ulong)c.dw0, dst);
+                    return renderIntegerU64(sign, (ulong)c.dw0, dst);
                 }
                 int n = digitLen_int_128(c.dw0, 0);
                 int eExp = qExp + ((n == 0) ? 0 : n - 1);
                 if ((qExp < 0) && (eExp >= minPlainExponent))
                 {
-                    return decimalPointInto64(sign, (ulong)c.dw0, n, -qExp, dst);
+                    return renderDecimalU64(sign, (ulong)c.dw0, n, -qExp, dst);
                 }
             }
         }
-        return d128ToBytes(x, formatStyle, ref MemoryMarshal.GetReference(dst));
+        return renderDecimalFull(x, formatStyle, ref MemoryMarshal.GetReference(dst));
     }
 
     // The room d128_formatInto needs in its destination.
@@ -141,9 +142,9 @@ internal static class D128Print
     // ---- 64-bit coefficient fast path (d128_formatInto) ----
     //
     // The coefficient becomes up to three 8-digit lanes held in registers: l0 (top, at
-    // most 4 digits), l1, l2 (low 8 digits), read as a 24-character, zero-padded digit
-    // string. A lane is one ulong whose bytes are ASCII digits, first digit in the low
-    // byte. Any 8-character window of the digit string is a funnel shift across two
+    // most 4 digits), l1, l2 (low 8 digits), read as a 24-digit, zero-padded string of
+    // ASCII digits. A lane is one ulong whose bytes are ASCII digits, first digit in the
+    // low byte. Any 8-digit window of the digit string is a funnel shift across two
     // lanes, so nothing is read back from memory. Each window is written with one 8-byte
     // little-endian store; windows are written left to right, so a later one overwrites
     // the bytes an earlier one wrote beyond its own, and the last may write scratch past
@@ -153,45 +154,45 @@ internal static class D128Print
     private const ulong LANE_ZERO_POINT_ZEROS = 0x3030303030302E30UL; // "0.000000"
     private const long M_U64_DIV_1E4_LANE = 0x346DC5D63886594BL;
     private const long M_U64_DIV_1E8_LANE = unchecked((long)0xABCC77118461CEFDUL);
-    private const ulong LANE_1E8 = 100000000UL;
+    private const ulong U64_1E8 = 100000000UL; // 10^8
 
     // v < 1e8 -> its 8 decimal digits as one lane: v / 1e4 by multiply-high, then one
-    // QUAD_TAB entry for each half.
+    // ASCII_4_DIGIT_TABLE entry for each half.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong render8Lane(ulong v)
+    private static ulong ascii8Digits(ulong v)
     {
         ulong hi = (ulong)umulHi_64_64x64((long)v, M_U64_DIV_1E4_LANE) >> 11;
-        return (ulong)quadTab(hi) | ((ulong)quadTab(v - hi * 10000) << 32);
+        return (ulong)ascii4Digits(hi) | ((ulong)ascii4Digits(v - hi * 10000) << 32);
     }
 
     // Builds only the lanes `u` needs: one below 1e8, two below 1e16, else three.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void u64ToLanes(ulong u, out ulong l0, out ulong l1, out ulong l2)
     {
-        if (u < LANE_1E8)
+        if (u < U64_1E8)
         {
             l0 = 0;
             l1 = 0;
-            l2 = render8Lane(u);
+            l2 = ascii8Digits(u);
         }
-        else if (u < LANE_1E8 * LANE_1E8)
+        else if (u < U64_1E8 * U64_1E8)
         {
             ulong q1 = (ulong)umulHi_64_64x64((long)u, M_U64_DIV_1E8_LANE) >> 26;
             l0 = 0;
-            l1 = render8Lane(q1);
-            l2 = render8Lane(u - q1 * LANE_1E8);
+            l1 = ascii8Digits(q1);
+            l2 = ascii8Digits(u - q1 * U64_1E8);
         }
         else
         {
             ulong q1 = (ulong)umulHi_64_64x64((long)u, M_U64_DIV_1E8_LANE) >> 26;
             ulong q2 = (ulong)umulHi_64_64x64((long)q1, M_U64_DIV_1E8_LANE) >> 26;
-            l0 = render8Lane(q2);
-            l1 = render8Lane(q1 - q2 * LANE_1E8);
-            l2 = render8Lane(u - q1 * LANE_1E8);
+            l0 = ascii8Digits(q2);
+            l1 = ascii8Digits(q1 - q2 * U64_1E8);
+            l2 = ascii8Digits(u - q1 * U64_1E8);
         }
     }
 
-    // The 8 characters starting at position p (0..23) of the 24-character digit string.
+    // The 8 ASCII digits starting at position p (0..23) of the 24-digit string.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong laneWindow(ulong l0, ulong l1, ulong l2, int p)
     {
@@ -231,7 +232,7 @@ internal static class D128Print
     }
 
     // Integer output of coefficient u, with a leading minus when sign is set.
-    private static int integerInto64(bool sign, ulong u, Span<byte> dst)
+    private static int renderIntegerU64(bool sign, ulong u, Span<byte> dst)
     {
         int s = (sign) ? 1 : 0;
         int n = digitLen_int_128((long)u, 0);
@@ -253,7 +254,7 @@ internal static class D128Print
 
     // Decimal-point output of an n-digit coefficient u (n 0..20) with f digits after the
     // point (f - n <= 5; f <= 6 when n is 0).
-    private static int decimalPointInto64(bool sign, ulong u, int n, int f, Span<byte> dst)
+    private static int renderDecimalU64(bool sign, ulong u, int n, int f, Span<byte> dst)
     {
         int s = (sign) ? 1 : 0;
         u64ToLanes(u, out ulong l0, out ulong l1, out ulong l2);
@@ -290,11 +291,11 @@ internal static class D128Print
         return s + 2 + f;
     }
 
-    // ---- Short path: coefficient below 10^8, qExp from -6 to 0 ----
+    // ---- 8-digit path: coefficient below 10^8, qExp from -6 to 0 ----
     //
     // Every style it is taken for writes these values in plain notation: the digits, with
     // a point inside them or after "0." and zeros. No branch depends on the value.
-    // render8Lane gives all eight digits as ASCII digits, zeros on the left, the last in
+    // ascii8Digits gives all eight digits as ASCII digits, zeros on the left, the last in
     // the top byte. Two overlapping 8-byte stores write the result. The first, at o + s,
     // is the shown digits, contiguous: the lane shifted down past the digits not shown.
     // The second, at the point's place, is the point followed by the f digits after it
@@ -305,21 +306,19 @@ internal static class D128Print
     //
     // This replaced exact-length stores (three single bytes and three 4-byte words of
     // head and tail, with scratch for results shorter than four): 4.2 -> 2.7 ns on the
-    // short rows into bytes, 8.8 -> 7.8 ns as strings (M3 Pro).
+    // 8-digit rows into bytes, 8.8 -> 7.8 ns as strings (M3 Pro).
     //
     // In C#: d128_formatInto stores into its destination. d128_format's string has no
     // room past its text, so it stores the same words, widened to UTF-16, into a local and
     // copies the text into the string.
 
-    private const ulong SHORT_COEFF = 100000000UL; // 10^8
-
     // Plain output of c < 10^8 with f = -qExp (0..6) digits after the point, after a sign
     // of length s (0 or 1): the digits and point words, the point's place after the sign,
     // and the length without the sign.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint shortWords(uint f, ulong c, out ulong digits, out ulong point, out uint before)
+    private static uint words8Digits(uint f, ulong c, out ulong digits, out ulong point, out uint before)
     {
-        ulong w = render8Lane(c);
+        ulong w = ascii8Digits(c);
         ulong c1 = c | 1;
         uint t = (uint)(64 - clz_int_64((long)c1)) * 1233 >> 12;
         uint n = t + ((c1 >= (ulong)PrimitiveTables.pow10_128_dw0((int)t)) ? 1u : 0u); // digits, 1 for zero
@@ -337,24 +336,24 @@ internal static class D128Print
         return shown + dot;
     }
 
-    // The short path into d128_formatInto's destination `o` (64 bytes of room): returns
+    // The 8-digit path into d128_formatInto's destination `o` (64 bytes of room): returns
     // the length.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int toShortBytes(uint s, uint f, ulong c, ref byte o)
+    private static int renderDecimal8Digits(uint s, uint f, ulong c, ref byte o)
     {
-        uint total = shortWords(f, c, out ulong digits, out ulong point, out uint before);
+        uint total = words8Digits(f, c, out ulong digits, out ulong point, out uint before);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
         storeEightBytes(ref Unsafe.Add(ref o, (nint)s), digits);
         storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + before)), point);
         return (int)(s + total);
     }
 
-    // The short path as a string: its stores, widened to UTF-16, into a local, then the
+    // The 8-digit path as a string: its stores, widened to UTF-16, into a local, then the
     // text copied into the string.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string toShortString(uint s, uint f, ulong c)
+    private static string stringifyDecimal8Digits(uint s, uint f, ulong c)
     {
-        uint total = shortWords(f, c, out ulong digits, out ulong point, out uint before);
+        uint total = words8Digits(f, c, out ulong digits, out ulong point, out uint before);
         Unsafe.SkipInit(out StringScratch text);
         ref char o = ref text.c;
         o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
@@ -363,54 +362,54 @@ internal static class D128Print
         return new string(MemoryMarshal.CreateReadOnlySpan(ref o, (int)(s + total)));
     }
 
-    // ---- Two-lane integer path: coefficient from 10^8 to below 10^16, qExp 0 ----
+    // ---- 16-digit integer path: coefficient from 10^8 to below 10^16, qExp 0 ----
     //
     // Every style the entries take it for writes these integers in plain notation. The
     // coefficient splits into hi = c / 10^8 (1 to 8 digits, by multiply-high) and lo, its
-    // last eight digits; render8Lane gives each as one lane of eight ASCII digits. The hi
-    // lane, shifted down past its leading zeros, is stored at o + s; the lo lane, always
-    // eight digits, is stored right after hi's digits, over the zero bytes the first store
-    // left past them. Two 8-byte stores; no branch depends on the value. The bytes written
-    // stay inside the 64 bytes of room: the last is at most o[16].
+    // last eight digits; ascii8Digits gives each as one lane of eight ASCII digits. The
+    // hi lane, shifted down past its leading zeros, is stored at o + s; the lo lane,
+    // always eight digits, is stored right after hi's digits, over the zero bytes the
+    // first store left past them. Two 8-byte stores; no branch depends on the value. The
+    // bytes written stay inside the 64 bytes of room: the last is at most o[16].
     //
     // In C#: d128_formatInto stores into its destination. d128_format's string has no
     // room past its text, so it stores the same lanes, widened to UTF-16, into a local and
     // copies the text into the string.
 
-    private const ulong TWO_LANE_COEFF = LANE_1E8 * LANE_1E8; // 10^16
+    private const ulong U64_1E16 = U64_1E8 * U64_1E8; // 10^16
 
     // The lanes of 10^8 <= c < 10^16: hi's lane shifted down past its leading zeros, and
     // lo's; returns hi's digit count, 1 to 8.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint twoLanes(ulong c, out ulong hiLane, out ulong loLane)
+    private static uint splitHalves16Digits(ulong c, out ulong hiLane, out ulong loLane)
     {
         ulong hi = (ulong)umulHi_64_64x64((long)c, M_U64_DIV_1E8_LANE) >> 26;
-        ulong lo = c - hi * LANE_1E8;
+        ulong lo = c - hi * U64_1E8;
         uint t = (uint)(64 - clz_int_64((long)hi)) * 1233 >> 12;
         uint nh = t + ((hi >= (ulong)PrimitiveTables.pow10_128_dw0((int)t)) ? 1u : 0u); // hi's digits
-        hiLane = render8Lane(hi) >> (int)((8 * (8 - nh)) & 63);
-        loLane = render8Lane(lo);
+        hiLane = ascii8Digits(hi) >> (int)((8 * (8 - nh)) & 63);
+        loLane = ascii8Digits(lo);
         return nh;
     }
 
     // Integer output of 10^8 <= c < 10^16 after a sign of length s (0 or 1), into
     // d128_formatInto's destination `o` (64 bytes of room): returns the length.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int toTwoLaneIntegerBytes(uint s, ulong c, ref byte o)
+    private static int renderInteger16Digits(uint s, ulong c, ref byte o)
     {
-        uint nh = twoLanes(c, out ulong hiLane, out ulong loLane);
+        uint nh = splitHalves16Digits(c, out ulong hiLane, out ulong loLane);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
         storeEightBytes(ref Unsafe.Add(ref o, (nint)s), hiLane);
         storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + nh)), loLane);
         return (int)(s + nh + 8);
     }
 
-    // The two-lane path as a string: its stores, widened to UTF-16, into a local, then the
-    // text copied into the string.
+    // The 16-digit integer path as a string: its stores, widened to UTF-16, into a local,
+    // then the text copied into the string.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string toTwoLaneIntegerString(uint s, ulong c)
+    private static string stringifyInteger16Digits(uint s, ulong c)
     {
-        uint nh = twoLanes(c, out ulong hiLane, out ulong loLane);
+        uint nh = splitHalves16Digits(c, out ulong hiLane, out ulong loLane);
         Unsafe.SkipInit(out StringScratch text);
         ref char o = ref text.c;
         o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
@@ -427,7 +426,7 @@ internal static class D128Print
         public char c;
     }
 
-    // ---- The paths past the short one, into bytes (d128_formatInto) ----
+    // ---- The paths past the digit paths, into bytes (d128_formatInto) ----
     //
     // Each writer renders ASCII bytes at ascii[0 ..] (64 bytes of room) and returns the
     // length.
@@ -437,7 +436,7 @@ internal static class D128Print
     // without a string.
 
     // Renders x in formatStyle at ascii[0 ..]; returns the length.
-    private static int d128ToBytes(d128 x, int formatStyle, ref byte ascii)
+    private static int renderDecimalFull(d128 x, int formatStyle, ref byte ascii)
     {
         // A minus sign is always written at index 0; routines overwrite it for
         // non-negative values.
@@ -502,7 +501,7 @@ internal static class D128Print
         i += 1;
         Unsafe.Add(ref ascii, i) = ascii_N;
         i += 1;
-        u128ToASCII(digitLen, nanPayload, ref ascii, i);
+        renderU128(digitLen, nanPayload, ref ascii, i);
         return totalLen;
     }
 
@@ -551,7 +550,7 @@ internal static class D128Print
         {
             ascii = ascii_minus;
         }
-        u128ToASCII(digitLen, u128, ref ascii, signLen);
+        renderU128(digitLen, u128, ref ascii, signLen);
         return signLen + digitLen;
     }
 
@@ -576,11 +575,11 @@ internal static class D128Print
                 Unsafe.Add(ref ascii, idx) = ascii_0;
                 idx += 1;
             }
-            u128ToASCII(digitLen, u128, ref ascii, signLen + leadingZeroCount + 1);
+            renderU128(digitLen, u128, ref ascii, signLen + leadingZeroCount + 1);
             return totalLen;
         }
 
-        u128ToASCII(digitLen, u128, ref ascii, signLen);
+        renderU128(digitLen, u128, ref ascii, signLen);
         int iDot = totalLen - digitsRightOfDecimal - 1;
         int i = totalLen - 1;
         while (i > iDot)
@@ -592,15 +591,15 @@ internal static class D128Print
         return totalLen;
     }
 
-    // Writes the n digits (1 to 4) of an exponent magnitude e < 10^4 to p[0 .. n - 1]: one
-    // QUAD_TAB entry, its leading zeros shifted out, in one 4-byte store. The store's last
-    // 4 - n bytes land past the digits; every caller writes the exponent last, at the end
-    // of the text, inside the 64 bytes of room, so they are never read.
+    // Writes the n digits (1 to 4) of an exponent magnitude e < 10^4 to p[0 .. n - 1]:
+    // one ASCII_4_DIGIT_TABLE entry, its leading zeros shifted out, in one 4-byte store.
+    // The store's last 4 - n bytes land past the digits; every caller writes the exponent
+    // last, at the end of the text, inside the 64 bytes of room, so they are never read.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void putExponentDigitBytes(ref byte p, int e, int n)
+    private static void renderExponentDigits(ref byte p, int e, int n)
     {
         verify("", e >= 0 && e < 10000 && n >= 1 && n <= 4);
-        storeFourBytes(ref p, quadTab((ulong)e) >> (8 * (4 - n)));
+        storeFourBytes(ref p, ascii4Digits((ulong)e) >> (8 * (4 - n)));
     }
 
     private static int toExponentialBytes(bool sign, int eExp, U128 u128, int digitLen, ref byte ascii)
@@ -617,7 +616,7 @@ internal static class D128Print
         {
             ascii = ascii_minus;
         }
-        u128ToASCII(printedDigitLen, u128, ref ascii, signLen + decimalPointLen);
+        renderU128(printedDigitLen, u128, ref ascii, signLen + decimalPointLen);
         if (decimalPointLen > 0)
         {
             Unsafe.Add(ref ascii, signLen) = Unsafe.Add(ref ascii, signLen + 1);
@@ -626,7 +625,7 @@ internal static class D128Print
         int iE = signLen + decimalPointLen + printedDigitLen;
         Unsafe.Add(ref ascii, iE) = ascii_E;
         Unsafe.Add(ref ascii, iE + 1) = expSignByte;
-        putExponentDigitBytes(ref Unsafe.Add(ref ascii, totalLen - expDigitLen), eExpAbs, expDigitLen);
+        renderExponentDigits(ref Unsafe.Add(ref ascii, totalLen - expDigitLen), eExpAbs, expDigitLen);
         return totalLen;
     }
 
@@ -688,7 +687,7 @@ internal static class D128Print
             int decimalPointLen = (digitLen > leftOfRadixPointCount) ? 1 : 0;
             int expAlignZeroCount = Math.Min(Math.Max(0, 1 + fnzExpAdjustment - digitLen), 2);
 
-            u128ToASCII(digitLen, u128, ref ascii, signLen + decimalPointLen);
+            renderU128(digitLen, u128, ref ascii, signLen + decimalPointLen);
 
             if (expAlignZeroCount >= 1)
             {
@@ -719,7 +718,7 @@ internal static class D128Print
         {
             Unsafe.Add(ref ascii, i) = ascii_E;
             Unsafe.Add(ref ascii, i + 1) = expSign;
-            putExponentDigitBytes(ref Unsafe.Add(ref ascii, i + 2), adjustedExpAbs, expDigitLen);
+            renderExponentDigits(ref Unsafe.Add(ref ascii, i + 2), adjustedExpAbs, expDigitLen);
         }
         return totalLen;
     }
@@ -737,13 +736,13 @@ internal static class D128Print
             ascii = ascii_minus;
         }
         int i = signLen;
-        u128ToASCII(printedDigitLen, u128, ref ascii, signLen);
+        renderU128(printedDigitLen, u128, ref ascii, signLen);
         i += printedDigitLen;
         Unsafe.Add(ref ascii, i) = ascii_E;
         i += 1;
         Unsafe.Add(ref ascii, i) = expSignByte;
         i += 1;
-        putExponentDigitBytes(ref Unsafe.Add(ref ascii, i), qExpAbs, expDigitLen);
+        renderExponentDigits(ref Unsafe.Add(ref ascii, i), qExpAbs, expDigitLen);
         i += expDigitLen;
         verify("", i == totalLen);
         return totalLen;
@@ -766,9 +765,9 @@ internal static class D128Print
         return copyLiteral(ref ascii, intelLibbidSpecialStrings[index + signBit]);
     }
 
-    // ---- The paths past the short one, into strings ----
+    // ---- The paths past the digit paths, into strings ----
 
-    public static string d128ToString(d128 x, int formatStyle)
+    public static string stringifyDecimalFull(d128 x, int formatStyle)
     {
         if (d128.d128_isFIN(x))
         {
@@ -830,7 +829,7 @@ internal static class D128Print
             i += 1;
             writeByte(ascii, i, ascii_N);
             i += 1;
-            u128ToASCII(state.digitLen, state.nanPayload, ref MemoryMarshal.GetReference(ascii), i);
+            renderU128(state.digitLen, state.nanPayload, ref MemoryMarshal.GetReference(ascii), i);
         });
     }
 
@@ -894,7 +893,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
+            renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
         });
     }
 
@@ -921,12 +920,12 @@ internal static class D128Print
                     writeByte(ascii, idx, ascii_0);
                     idx += 1;
                 }
-                u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.leadingZeroCount + 1);
+                renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.leadingZeroCount + 1);
                 return;
             }
 
             // leadingZeroCount == 0
-            u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
+            renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
             int iDot = ascii.Length - state.digitsRightOfDecimal - 1;
             int i = ascii.Length - 1;
             while (i > iDot)
@@ -938,18 +937,18 @@ internal static class D128Print
         });
     }
 
-    // Writes the digits of an exponent magnitude e < 10^4 at the end of ascii: one QUAD_TAB
-    // entry in one 4-character store.
+    // Writes the digits of an exponent magnitude e < 10^4 at the end of ascii: one
+    // ASCII_4_DIGIT_TABLE entry in one 4-character store.
     //
     // In C#: a string has no room past its end, so the entry is stored whole, its leading
     // zeros included, in the last four characters, and is written first; the characters
     // written after it (the E, the exponent sign, the digits before them) replace those
     // zeros. Every string with an exponent has at least four characters (1E+1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void putExponentDigits(Span<char> ascii, int e)
+    private static void renderExponentDigits(Span<char> ascii, int e)
     {
         verify("", e >= 0 && e < 10000 && ascii.Length >= 4);
-        storeFourChars(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ascii.Length - 4), quadTab((ulong)e));
+        storeFourChars(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ascii.Length - 4), ascii4Digits((ulong)e));
     }
 
     private static string toExponentialString(bool sign, int eExp, U128 u128, int digitLen)
@@ -965,12 +964,12 @@ internal static class D128Print
 
         return string.Create(totalLen, (sign, signLen, decimalPointLen, printedDigitLen, u128, expSignByte, eExpAbs), (ascii, state) =>
         {
-            putExponentDigits(ascii, state.eExpAbs);
+            renderExponentDigits(ascii, state.eExpAbs);
             if (state.sign)
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            u128ToASCII(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.decimalPointLen);
+            renderU128(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.decimalPointLen);
             if (state.decimalPointLen > 0)
             {
                 writeByte(ascii, state.signLen, readByte(ascii, state.signLen + 1));
@@ -1029,7 +1028,7 @@ internal static class D128Print
         {
             if (state.adjustedExp != 0)
             {
-                putExponentDigits(ascii, (int)state.adjustedExpAbs);
+                renderExponentDigits(ascii, (int)state.adjustedExpAbs);
             }
             if (state.sign)
             {
@@ -1053,7 +1052,7 @@ internal static class D128Print
                 int expAlignZeroCount = Math.Min(Math.Max(0, 1 + state.fnzExpAdjustment - state.digitLen), 2);
                 int leftOfRadixPointCount = 1 + state.fnzExpAdjustment;
                 int decimalPointLen = (state.digitLen > leftOfRadixPointCount) ? 1 : 0;
-                u128ToASCII(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + decimalPointLen);
+                renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + decimalPointLen);
 
                 if (expAlignZeroCount >= 1)
                 {
@@ -1099,12 +1098,12 @@ internal static class D128Print
 
         return string.Create(totalLen, (sign, signLen, qExpAbs, printedDigitLen, expSignByte, u128), (ascii, state) =>
         {
-            putExponentDigits(ascii, state.qExpAbs);
+            renderExponentDigits(ascii, state.qExpAbs);
             if (state.sign)
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            u128ToASCII(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
+            renderU128(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
             int idx = state.signLen + state.printedDigitLen;
             writeByte(ascii, idx, ascii_E);
             writeByte(ascii, idx + 1, state.expSignByte);

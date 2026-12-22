@@ -4,11 +4,11 @@ using Xunit;
 
 namespace Decimal128.Tests;
 
-// The short path of d128_format and d128_formatInto (coefficient below 10^8, qExp -6 to
-// 0, auto and engineering styles) against the general writer d128ToString: the same
-// text and length for every coefficient below 200000, the coefficients at each power of
-// ten up to 10^9, and qExp -8 to 1 (the edges of the range included), both signs.
-public class ShortPathFormatTests
+// The 8-digit path of d128_format and d128_formatInto (coefficient below 10^8, qExp -6
+// to 0, auto and engineering styles) against the general writer stringifyDecimalFull: the
+// same text and length for every coefficient below 200000, the coefficients at each power
+// of ten up to 10^9, and qExp -8 to 1 (the edges of the range included), both signs.
+public class EightDigitPathFormatTests
 {
     private static d128 Make(bool sign, int qExp, long c) =>
         new d128(c, ((long)qExp << 50) | ((sign ? 1L : 0L) << 49));
@@ -22,7 +22,7 @@ public class ShortPathFormatTests
                 d128 x = Make(sign == 1, qExp, c);
                 foreach (int style in new[] { D128Print.FORMAT_AUTO, D128Print.FORMAT_ENGINEERING })
                 {
-                    string want = D128Print.d128ToString(x, style);
+                    string want = D128Print.stringifyDecimalFull(x, style);
                     string got = D128Print.d128_format(x, style);
                     if (got != want)
                     {

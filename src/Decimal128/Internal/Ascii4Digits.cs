@@ -1,12 +1,12 @@
-// QUAD_TAB[n] is the four ASCII characters of n < 10^4 with leading zeros, the thousands
-// in the low byte, 40 KB. Every digit the library prints comes from it, four at a time:
-// two entries make the eight-digit lane of D128Print, and storeQuad writes four digits in
-// one store.
+// ASCII_4_DIGIT_TABLE[n] is the four ASCII digits of n < 10^4 with leading zeros, the
+// thousands in the low byte (go-decimal's quadTab), 40 KB. Every digit the library prints
+// comes from it, four at a time: two entries make the eight ASCII digits of D128Print's
+// ascii8Digits, and storeAscii4Digits writes four digits in one store.
 //
-// In C#: QUAD_TAB is a ReadOnlySpan<uint> over constant data in the assembly image (no
-// allocation, no static constructor); quadTab reads it without a bounds check. Strings
-// are UTF-16, so a store of four characters writes the entry widened to 8 bytes; the
-// stores are generic over the element (byte or char).
+// In C#: ASCII_4_DIGIT_TABLE is a ReadOnlySpan<uint> over constant data in the assembly
+// image (no allocation, no static constructor); ascii4Digits reads it without a bounds
+// check. Strings are UTF-16, so a store of four UTF-16 digits writes the entry widened to
+// 8 bytes; the stores are generic over the element (byte or char).
 
 using System;
 using System.Buffers.Binary;
@@ -16,28 +16,28 @@ using static Decimal128.Internal.Verify;
 
 namespace Decimal128.Internal;
 
-internal static class QuadTab
+internal static class Ascii4Digits
 {
     // The four ASCII digits of n < 10^4, the first in the low byte.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint quadTab(ulong n)
+    public static uint ascii4Digits(ulong n)
     {
         verify("", n < 10000);
-        return Unsafe.Add(ref MemoryMarshal.GetReference(QUAD_TAB), (nint)n);
+        return Unsafe.Add(ref MemoryMarshal.GetReference(ASCII_4_DIGIT_TABLE), (nint)n);
     }
 
     // Writes the four digits of n < 10^4 to p[0 .. 3], the first at p[0], in one store:
     // ASCII bytes when T is byte, UTF-16 characters when T is char.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void storeQuad<T>(ref T p, ulong n) where T : unmanaged
+    public static void storeAscii4Digits<T>(ref T p, ulong n) where T : unmanaged
     {
         if (typeof(T) == typeof(byte))
         {
-            storeFourBytes(ref Unsafe.As<T, byte>(ref p), quadTab(n));
+            storeFourBytes(ref Unsafe.As<T, byte>(ref p), ascii4Digits(n));
         }
         else
         {
-            storeFourChars(ref Unsafe.As<T, char>(ref p), quadTab(n));
+            storeFourChars(ref Unsafe.As<T, char>(ref p), ascii4Digits(n));
         }
     }
 
@@ -84,7 +84,7 @@ internal static class QuadTab
     }
 
     // Generated: entry n is "%04d" of n, byte 0 in the low byte.
-    private static ReadOnlySpan<uint> QUAD_TAB =>
+    private static ReadOnlySpan<uint> ASCII_4_DIGIT_TABLE =>
     [
         0x30303030U, 0x31303030U, 0x32303030U, 0x33303030U, 0x34303030U, 0x35303030U, 0x36303030U, 0x37303030U,
         0x38303030U, 0x39303030U, 0x30313030U, 0x31313030U, 0x32313030U, 0x33313030U, 0x34313030U, 0x35313030U,
