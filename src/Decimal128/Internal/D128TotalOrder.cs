@@ -20,18 +20,18 @@ internal static class D128TotalOrder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool d128_isTotallyOrdered(d128 x, d128 other)
     {
-        return d128_compareTotal(x, other) <= 0;
+        return d128_cmpTotal(x, other) <= 0;
     }
 
     // Returns `true` iff `|x|` totalOrders before-or-equal-to `|other|`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool d128_isTotallyOrderedMag(d128 x, d128 other)
     {
-        return d128_compareTotalMag(x, other) <= 0;
+        return d128_cmpTotalMag(x, other) <= 0;
     }
 
     // Internal: returns negative / 0 / positive, like memcmp.
-    internal static int d128_compareTotal(d128 x, d128 y)
+    internal static int d128_cmpTotal(d128 x, d128 y)
     {
         int xSignMask = (int)d128.d128_signMask(x); // 0 or -1
         int ySignMask = (int)d128.d128_signMask(y);
@@ -41,26 +41,26 @@ internal static class D128TotalOrder
             // x non-negative, y negative -> y first (+1)
             return (xSignMask << 1) + 1;
         }
-        int cmpMag = d128_compareTotalMag(x, y);
+        int cmpMag = d128_cmpTotalMag(x, y);
         return negateForSign(cmpMag, xSignMask);
     }
 
-    internal static int d128_compareTotalMag(d128 x, d128 y)
+    internal static int d128_cmpTotalMag(d128 x, d128 y)
     {
         bool xNaN = d128.d128_isNaN(x);
         bool yNaN = d128.d128_isNaN(y);
         if (!xNaN && !yNaN)
         {
-            return compareTotalMagNonNaN(x, y);
+            return cmpTotalMagNotNaN(x, y);
         }
-        return compareTotalMagNaN(x, y, xNaN, yNaN);
+        return cmpTotalMagNaN(x, y, xNaN, yNaN);
     }
 
-    private static int compareTotalMagNonNaN(d128 x, d128 y)
+    private static int cmpTotalMagNotNaN(d128 x, d128 y)
     {
         if (d128.d128_isFiniteNonzero(x) && d128.d128_isFiniteNonzero(y))
         {
-            return compareTotalMagFnzFnz(x, y);
+            return cmpTotalMagFnzFnz(x, y);
         }
         // INF beats everything else in magnitude.
         if (d128.d128_isInfinite(x))
@@ -86,7 +86,7 @@ internal static class D128TotalOrder
         return cmpInt(d128.d128_qExp(x), d128.d128_qExp(y));
     }
 
-    private static int compareTotalMagFnzFnz(d128 x, d128 y)
+    private static int cmpTotalMagFnzFnz(d128 x, d128 y)
     {
         int cmpMag = cmpMagFnzFnz(x, y);
         int cmpExp = cmpInt(d128.d128_qExp(x), d128.d128_qExp(y));
@@ -96,7 +96,7 @@ internal static class D128TotalOrder
         return cmpMag | (cmpExp & cmpMagIsZeroMask);
     }
 
-    private static int compareTotalMagNaN(d128 x, d128 y, bool xNaN, bool yNaN)
+    private static int cmpTotalMagNaN(d128 x, d128 y, bool xNaN, bool yNaN)
     {
         verify("", xNaN || yNaN);
         if (!xNaN)
