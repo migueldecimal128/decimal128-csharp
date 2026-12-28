@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 MiguelDecimal128
 // SPDX-License-Identifier: MIT
 // The constants of the elementary functions, least significant word first: the fixed-point
 // exp and ln of pow and the elementary functions (FixedPointExpLog.cs,

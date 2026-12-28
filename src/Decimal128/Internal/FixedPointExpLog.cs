@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 MiguelDecimal128
 // SPDX-License-Identifier: MIT
 // Fixed-point exp and ln, for pow (D128PowFixedPoint.cs) and the elementary functions
 // (FixedPointElementary.cs). Words are least significant first. Products keep the high

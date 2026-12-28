@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 MiguelDecimal128
 // SPDX-License-Identifier: MIT
 // IEEE 754-2019 Section 9.2 sin, cos and tan of x in radians, correctly rounded in every rounding
 // direction. Only sin(+-0), tan(+-0) (+-0) and cos(+-0) (+1) are exact, with the preferred
