@@ -28,7 +28,7 @@ internal static class D128ArithCompare
     // Signaling NaNs do not signal under `Quiet` (flags discarded).
     public static int comparePartialQuiet754(d128 x, d128 y)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             return compareFinFin(x, y);
         }
@@ -43,7 +43,7 @@ internal static class D128ArithCompare
     // invalid on any NaN (quiet or signaling). Under `Quiet`, signaling is a no-op.
     public static int comparePartialSignaling754(d128 x, d128 y)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             return compareFinFin(x, y);
         }
@@ -416,7 +416,7 @@ internal static class D128ArithCompare
 
     private static int compareFinFin(d128 x, d128 y)
     {
-        verify("", d128.bothFinite(x, y));
+        verify("", d128.d128_bothFinite(x, y));
         if (d128.d128_isZER(x))
         {
             if (d128.d128_isZER(y))
@@ -494,7 +494,7 @@ internal static class D128ArithCompare
 
     public static int comparePartialQuiet754_ctx(d128 x, d128 y, context ctx)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             return compareFinFin(x, y);
         }
@@ -511,7 +511,7 @@ internal static class D128ArithCompare
 
     public static int comparePartialSignaling754_ctx(d128 x, d128 y, context ctx)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             return compareFinFin(x, y);
         }

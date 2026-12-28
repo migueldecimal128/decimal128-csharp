@@ -210,7 +210,7 @@ internal static class D128ArithAdd
         long xh = x.ubdHi64;
         long yh = isSub ? (y.ubdHi64 ^ SIGN) : y.ubdHi64;
         ulong xl = (ulong)x.ubdLo64, yl = (ulong)y.ubdLo64;
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             // Coefficients of up to two words, exponents close enough that the one with the
             // larger exponent, scaled to the other's, still has at most 34 digits: the sum or

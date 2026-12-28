@@ -80,7 +80,7 @@ internal static class D128ArithFma
         ulong xl = (ulong)x.ubdLo64, xh = (ulong)d128.d128_hi49(x);
         ulong yl = (ulong)y.ubdLo64, yh = (ulong)d128.d128_hi49(y);
         ulong al = (ulong)a.ubdLo64, ah = (ulong)d128.d128_hi49(a);
-        if (!d128.bothFinite(x, y) || !d128.d128_isFIN(a) || (xl | xh) == 0 || (yl | yh) == 0 || (al | ah) == 0)
+        if (!d128.d128_bothFinite(x, y) || !d128.d128_isFIN(a) || (xl | xh) == 0 || (yl | yh) == 0 || (al | ah) == 0)
         {
             return d128_fma_rnd_ctxnull(x, y, a, Round.ROUND_TIES_TO_EVEN, null);
         }

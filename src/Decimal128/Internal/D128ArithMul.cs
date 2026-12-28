@@ -62,7 +62,7 @@ internal static class D128ArithMul
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static d128 d128_multiply_slow_tte(d128 x, d128 y)
     {
-        if (!d128.bothFinite(x, y))
+        if (!d128.d128_bothFinite(x, y))
         {
             return d128_multiply_slow_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
         }
@@ -229,7 +229,7 @@ internal static class D128ArithMul
             U128 lo = new U128(prod.lo);
             return d128.d128Pack(prodSignFlag, prodQExp, lo.dw0, lo.dw1);
         }
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             // Reuse the product already computed above (no recompute) and round.
             return finalize_256_ctxnull(prodSignFlag, prodQExp, prod, Residue.EXACT, rounding, ctxnull);

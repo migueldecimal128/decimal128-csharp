@@ -246,7 +246,7 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool bothFinite(d128 x, d128 y)
+    public static bool d128_bothFinite(d128 x, d128 y)
     {
         return d128_isFIN(x) && d128_isFIN(y);
     }

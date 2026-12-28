@@ -53,7 +53,7 @@ internal static class D128ArithDiv
     public static d128 d128_divide_tte(d128 x, d128 y)
     {
         ulong a = (ulong)x.ubdLo64, xhi = (ulong)d128.d128_hi49(x), b = (ulong)y.ubdLo64;
-        if (!d128.bothFinite(x, y) || d128.d128_hi49(y) != 0 || b == 0 || (a | xhi) == 0)
+        if (!d128.d128_bothFinite(x, y) || d128.d128_hi49(y) != 0 || b == 0 || (a | xhi) == 0)
         {
             return divideSlow_tte(x, y);
         }
@@ -234,7 +234,7 @@ internal static class D128ArithDiv
     {
         ulong a = (ulong)x.ubdLo64, xhi = (ulong)d128.d128_hi49(x);
         ulong b = (ulong)y.ubdLo64, yhi = (ulong)d128.d128_hi49(y);
-        if (!d128.bothFinite(x, y) || yhi == 0 || (a | xhi) == 0)
+        if (!d128.d128_bothFinite(x, y) || yhi == 0 || (a | xhi) == 0)
         {
             return d128_divide_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
         }
@@ -448,7 +448,7 @@ internal static class D128ArithDiv
             return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
         }
         bool resultSign = d128.d128_signFlag(x) != d128.d128_signFlag(y);
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             if (d128.d128_isNotZER(x) && d128.d128_isNotZER(y))
             {
@@ -496,7 +496,7 @@ internal static class D128ArithDiv
 
     public static d128 d128_remainderTrunc_ctxnull(d128 x, d128 y, context? ctxnull)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             if (d128.d128_isNotZER(x) && d128.d128_isNotZER(y))
             {
@@ -533,7 +533,7 @@ internal static class D128ArithDiv
 
     public static d128 d128_remainderNear_ctxnull(d128 x, d128 y, context? ctxnull)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             if (d128.d128_isNotZER(x) && d128.d128_isNotZER(y))
             {
@@ -558,7 +558,7 @@ internal static class D128ArithDiv
 
     public static d128 d128_divideInteger_ctxnull(d128 x, d128 y, context? ctxnull)
     {
-        if (d128.bothFinite(x, y))
+        if (d128.d128_bothFinite(x, y))
         {
             if (d128.d128_isNotZER(x) && d128.d128_isNotZER(y))
             {
