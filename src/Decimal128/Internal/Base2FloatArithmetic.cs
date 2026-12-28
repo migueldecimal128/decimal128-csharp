@@ -13,9 +13,8 @@
 // name_base2Float<bits>; here the body is Base2FloatArithmetic<N>, N a struct type whose static
 // BN the JIT folds into each instantiation (Base2Float256, Base2Float384, Base2Float768). The
 // number type, the C's Base2Float, is Base2Float, whose words are an inline array of 12 of which
-// the first BN are used. The C's word buffers are stackalloc'd spans; words_mul is
-// wordsMultiply, words_sqr wordsSquare, words_shr wordsShiftRight, words_negate wordsNegate,
-// udiv128 divide128By64, addCarry64 and subBorrow64 add64 and sub64; ldexp is Math.ScaleB, and
+// the first BN are used. The C's word buffers are stackalloc'd spans; udiv128 is
+// divide128By64, addCarry64 and subBorrow64 add64 and sub64; ldexp is Math.ScaleB, and
 // frexp is ported below.
 
 using System.Runtime.CompilerServices;
@@ -131,7 +130,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
     internal static Base2Float mul(Base2Float a, Base2Float b)
     {
         Span<ulong> p = stackalloc ulong[24];
-        wordsMultiply(p, a.w, BN, b.w, BN);
+        mul_u64Array(p, a.w, BN, b.w, BN);
         return norm(p, 2 * BN, a.e + b.e, a.neg != b.neg);
     }
 
@@ -139,7 +138,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
     internal static Base2Float sqr(Base2Float a)
     {
         Span<ulong> p = stackalloc ulong[24];
-        wordsSquare(p, a.w, BN);
+        sqr_u64Array(p, a.w, BN);
         return norm(p, 2 * BN, 2 * a.e, false);
     }
 
@@ -147,7 +146,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
     {
         Span<ulong> p = stackalloc ulong[13];
         Span<ulong> mw = stackalloc ulong[1] { m };
-        wordsMultiply(p, mw, 1, a.w, BN);
+        mul_u64Array(p, mw, 1, a.w, BN);
         return norm(p, BN + 1, a.e + 64, a.neg);
     }
 
@@ -219,7 +218,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
             x[i + 1] = a.w[i];
             y[i + 1] = b.w[i];
         }
-        wordsShiftRight(z, BN + 2, y, BN + 2, a.e - b.e);
+        shr_u64Array(z, BN + 2, y, BN + 2, a.e - b.e);
         if (a.neg == b.neg)
         {
             for (int i = 0; i < BN + 2; i++)
@@ -234,7 +233,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
         }
         if (c != 0)
         {
-            wordsNegate(x, BN + 2);
+            neg_u64Array(x, BN + 2);
         }
         return norm(x, BN + 2, a.e + 64, a.neg != (c != 0));
     }

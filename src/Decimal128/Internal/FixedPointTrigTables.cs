@@ -5,7 +5,7 @@
 // written by core/tools/make_fixed_point_trig_tables.py from python-flint 0.9.0, 640 bits),
 // transcribed by a script -- do not hand-edit.
 //
-// In C#: the C's [n][3] tables are flat, three words a row (fixedLoad takes row i); its
+// In C#: the C's [n][3] tables are flat, three words a row (load_fixed192 takes row i); its
 // TRIG_DEC_*_C macros are UInt128 constants.
 
 namespace Decimal128.Internal;

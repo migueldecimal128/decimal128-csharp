@@ -17,13 +17,14 @@
 // pi/2.
 //
 // In C#: the C's four entry points for each function, written by its ONE_OPERAND_ENTRIES and
-// TWO_OPERAND_ENTRIES macros, are written out; u128_divPow10 is unsignedDividePow10.
+// TWO_OPERAND_ENTRIES macros, are written out.
 
 using static Decimal128.Internal.context;
 using static Decimal128.Internal.Finalize;
 using static Decimal128.Internal.FinalizeTte;
 using static Decimal128.Internal.FixedPointElementary;
 using static Decimal128.Internal.FixedPointExpLog;
+using static Decimal128.Internal.MultiPrecisionElementary;
 using static Decimal128.Internal.FixedPointTrig;
 using static Decimal128.Internal.FixedPointTrigTables;
 using static Decimal128.Internal.Base2FloatKernel;
@@ -70,11 +71,11 @@ internal static class D128InverseTrig
         int ny = 0;
         for (UInt128 t = yc; t != UInt128.Zero; ny++)
         {
-            UInt128 q = unsignedDividePow10(t, 1, out ulong digit);
+            UInt128 q = divPow10_q128r64_128(t, 1, out ulong digit);
             digits[ny] = (uint)digit;
             t = q;
         }
-        UInt128 z = UInt128.Zero, r = UInt128.Zero, limit = fixedTen(35);
+        UInt128 z = UInt128.Zero, r = UInt128.Zero, limit = powerOfTen128(35);
         int e = yq - xq;
         for (int i = ny - 1;; i--)
         {
@@ -206,7 +207,7 @@ internal static class D128InverseTrig
         }
         UInt128 c = d128.d128_u128(x).Value;
         int q = d128.d128_qExp(x), n = digitLen_u128((ulong)c, (ulong)(c >> 64));
-        if (pi && (q + n == 1) && (q <= 0) && (c == fixedTen(n - 1)))
+        if (pi && (q + n == 1) && (q <= 0) && (c == powerOfTen128(n - 1)))
         {
             return exact(neg, 25, -2, ctxnull); // atanPi(+-1)
         }
@@ -248,7 +249,7 @@ internal static class D128InverseTrig
         if (sci >= 1)
         {
             // |x| at least 1
-            if ((sci > 1) || (q > 0) || (fixedTen(n - 1) < c))
+            if ((sci > 1) || (q > 0) || (powerOfTen128(n - 1) < c))
             {
                 return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_OUTSIDE_DOMAIN, d128.D128_QNAN0);
             }
