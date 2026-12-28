@@ -328,7 +328,7 @@ internal static class FixedPointTrig
     }
 
     // Ten-word numbers, least significant word first.
-    private static void w10ShiftLeft1(Span<ulong> r, ReadOnlySpan<ulong> a)
+    private static void tenWordsShiftLeft1(Span<ulong> r, ReadOnlySpan<ulong> a)
     {
         for (int i = 9; i > 0; i--)
         {
@@ -337,7 +337,7 @@ internal static class FixedPointTrig
         r[0] = a[0] << 1;
     }
 
-    private static bool w10Less(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b)
+    private static bool tenWordsLess(ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b)
     {
         for (int i = 9; i >= 0; i--)
         {
@@ -349,7 +349,7 @@ internal static class FixedPointTrig
         return false;
     }
 
-    private static void w10Subtract(Span<ulong> r, ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b)
+    private static void tenWordsSubtract(Span<ulong> r, ReadOnlySpan<ulong> a, ReadOnlySpan<ulong> b)
     {
         ulong borrow = 0;
         for (int i = 0; i < 10; i++)
@@ -451,19 +451,19 @@ internal static class FixedPointTrig
         // sin pi (m + f) = (-1)^m sin pi f, cos likewise; tan has the period 1
         bool neg = (fn == TrigFunction.TRIG_FUNCTION_SIN) ? (xneg != odd)
                    : (fn == TrigFunction.TRIG_FUNCTION_COS) ? odd : xneg;
-        w10ShiftLeft1(n2, n);
-        if (w10Less(d, n2))
+        tenWordsShiftLeft1(n2, n);
+        if (tenWordsLess(d, n2))
         {
             // f above 1/2: sin pi (1 - f) = sin pi f, cos and tan change sign
-            w10Subtract(n, d, n);
-            w10ShiftLeft1(n2, n);
+            tenWordsSubtract(n, d, n);
+            tenWordsShiftLeft1(n2, n);
             if (fn != TrigFunction.TRIG_FUNCTION_SIN)
             {
                 neg = !neg;
             }
         }
-        w10ShiftLeft1(n4, n2);
-        bool near = !w10Less(d, n4); // f at most 1/4
+        tenWordsShiftLeft1(n4, n2);
+        bool near = !tenWordsLess(d, n4); // f at most 1/4
         TrigPiFunction kn;
         switch (fn)
         {
@@ -481,7 +481,7 @@ internal static class FixedPointTrig
         {
             return trigPiOfFraction(kn, neg, n, 0, k, rounding, ctxnull, out result);
         }
-        w10Subtract(g, d, n2); // 1/2 - f, times 2
+        tenWordsSubtract(g, d, n2); // 1/2 - f, times 2
         return trigPiOfFraction(kn, neg, g, 1, k, rounding, ctxnull, out result);
     }
 
