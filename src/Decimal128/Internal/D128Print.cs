@@ -114,7 +114,7 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int renderDecimalGeneral(d128 x, int formatStyle, Span<byte> dst)
     {
-        if (((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING)) && d128.d128_isFIN(x))
+        if (((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING)) && d128.d128_isFinite(x))
         {
             U128 c = d128.d128_u128(x);
             if (c.dw1 == 0)
@@ -441,7 +441,7 @@ internal static class D128Print
         // A minus sign is always written at index 0; routines overwrite it for
         // non-negative values.
         ascii = ascii_minus;
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
             return toFiniteBytes(d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle, ref ascii);
         }
@@ -467,11 +467,11 @@ internal static class D128Print
     private static int toNonFiniteBytes(d128 x, ref byte ascii)
     {
         int signBit = d128.d128_signBit(x);
-        if (d128.d128_isINF(x))
+        if (d128.d128_isInfinite(x))
         {
             return copyLiteral(ref ascii, specialValueStrings[signBit]);
         }
-        int snanBit = !d128.d128_isNotSNAN(x) ? 1 : 0;
+        int snanBit = !d128.d128_isNotSignaling(x) ? 1 : 0;
         int nanIndex = 2 + (snanBit << 1);
         string nanStr = specialValueStrings[nanIndex + signBit];
         U128 nanPayload = d128.d128_nanPayload(x);
@@ -761,7 +761,7 @@ internal static class D128Print
     private static int toIntelLibbidNonFiniteBytes(d128 x, ref byte ascii)
     {
         int signBit = d128.d128_signBit(x);
-        int index = (d128.d128_isINF(x)) ? 0 : ((d128.d128_isNotSNAN(x)) ? 2 : 4);
+        int index = (d128.d128_isInfinite(x)) ? 0 : ((d128.d128_isNotSignaling(x)) ? 2 : 4);
         return copyLiteral(ref ascii, intelLibbidSpecialStrings[index + signBit]);
     }
 
@@ -769,7 +769,7 @@ internal static class D128Print
 
     internal static string stringifyDecimalFull(d128 x, int formatStyle)
     {
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
             return toFiniteString(d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle);
         }
@@ -793,11 +793,11 @@ internal static class D128Print
     private static string toNonFiniteString(d128 x)
     {
         int signBit = d128.d128_signBit(x);
-        if (d128.d128_isINF(x))
+        if (d128.d128_isInfinite(x))
         {
             return specialValueStrings[signBit];
         }
-        int snanBit = !d128.d128_isNotSNAN(x) ? 1 : 0;
+        int snanBit = !d128.d128_isNotSignaling(x) ? 1 : 0;
         int nanIndex = 2 + (snanBit << 1);
         string nanStr = specialValueStrings[nanIndex + signBit];
         U128 nanPayload = d128.d128_nanPayload(x);
@@ -1123,7 +1123,7 @@ internal static class D128Print
     private static string toIntelLibbidNonFinite(d128 x)
     {
         int signBit = d128.d128_signBit(x);
-        int index = (d128.d128_isINF(x)) ? 0 : ((d128.d128_isNotSNAN(x)) ? 2 : 4);
+        int index = (d128.d128_isInfinite(x)) ? 0 : ((d128.d128_isNotSignaling(x)) ? 2 : 4);
         return intelLibbidSpecialStrings[index + signBit];
     }
 }

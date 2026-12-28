@@ -147,14 +147,14 @@ internal readonly struct d128
     // --- predicates ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isNegative(d128 x)
+    internal static bool d128_isSignMinus(d128 x)
     {
         return d128_signFlag(x);
     }
 
     // Whether `x` is infinite or NaN.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isNonFinite(d128 x)
+    internal static bool d128_isNotFinite(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 60) == 7;
     }
@@ -165,63 +165,57 @@ internal readonly struct d128
         return ushr_64_64(x.ubdHi64, 60) != 7;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isFIN(d128 x)
-    {
-        return ushr_64_64(x.ubdHi64, 60) != 7;
-    }
-
     // Whether `x` is zero: a finite value whose coefficient is zero.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isZER(d128 x)
+    internal static bool d128_isZero(d128 x)
     {
         return ((x.ubdHi64 << 15) | x.ubdLo64) == 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isNotZER(d128 x)
+    internal static bool d128_isNotZero(d128 x)
     {
         return ((x.ubdHi64 << 15) | x.ubdLo64) != 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isFNZ(d128 x)
+    internal static bool d128_isFiniteNonzero(d128 x)
     {
-        return d128_isFinite(x) && !d128_isZER(x);
+        return d128_isFinite(x) && !d128_isZero(x);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isINF(d128 x)
+    internal static bool d128_isInfinite(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 59) == 14;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isNAN(d128 x)
+    internal static bool d128_isNaN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 59) == 15;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isNotNAN(d128 x)
+    internal static bool d128_isNotNaN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 59) != 15;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isQNAN(d128 x)
+    internal static bool d128_isQuietNaN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 58) == 30;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isSNAN(d128 x)
+    internal static bool d128_isSignaling(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 58) == 31;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool d128_isNotSNAN(d128 x)
+    internal static bool d128_isNotSignaling(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 58) != 31;
     }
@@ -229,13 +223,13 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool d128_isSubnormal(d128 x)
     {
-        return d128_isFNZ(x) && d128_sciExp(x) < -6143;
+        return d128_isFiniteNonzero(x) && d128_sciExp(x) < -6143;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool d128_isNormal(d128 x)
     {
-        return d128_isFNZ(x) && d128_sciExp(x) >= -6143;
+        return d128_isFiniteNonzero(x) && d128_sciExp(x) >= -6143;
     }
 
     // Whether x is a canonical encoding (IEEE 754-2019 Section 3.5.2).
@@ -248,7 +242,7 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool d128_bothFinite(d128 x, d128 y)
     {
-        return d128_isFIN(x) && d128_isFIN(y);
+        return d128_isFinite(x) && d128_isFinite(y);
     }
 
     // --- IEEE 754-2019 §5.7.2 class codes (matching Intel bid128_class 0-9) ---
@@ -266,27 +260,27 @@ internal readonly struct d128
 
     internal static int d128_ieeeClass(d128 x)
     {
-        if (d128_isSNAN(x))
+        if (d128_isSignaling(x))
         {
             return CLASS_SIGNALING_NAN;
         }
-        if (d128_isQNAN(x))
+        if (d128_isQuietNaN(x))
         {
             return CLASS_QUIET_NAN;
         }
-        if (d128_isINF(x))
+        if (d128_isInfinite(x))
         {
-            return d128_isNegative(x) ? CLASS_NEGATIVE_INFINITY : CLASS_POSITIVE_INFINITY;
+            return d128_isSignMinus(x) ? CLASS_NEGATIVE_INFINITY : CLASS_POSITIVE_INFINITY;
         }
-        if (d128_isZER(x))
+        if (d128_isZero(x))
         {
-            return d128_isNegative(x) ? CLASS_NEGATIVE_ZERO : CLASS_POSITIVE_ZERO;
+            return d128_isSignMinus(x) ? CLASS_NEGATIVE_ZERO : CLASS_POSITIVE_ZERO;
         }
         if (d128_isSubnormal(x))
         {
-            return d128_isNegative(x) ? CLASS_NEGATIVE_SUBNORMAL : CLASS_POSITIVE_SUBNORMAL;
+            return d128_isSignMinus(x) ? CLASS_NEGATIVE_SUBNORMAL : CLASS_POSITIVE_SUBNORMAL;
         }
-        return d128_isNegative(x) ? CLASS_NEGATIVE_NORMAL : CLASS_POSITIVE_NORMAL;
+        return d128_isSignMinus(x) ? CLASS_NEGATIVE_NORMAL : CLASS_POSITIVE_NORMAL;
     }
 
     // --- non-finite factories ---
@@ -335,7 +329,7 @@ internal readonly struct d128
 
     internal static U128 d128_nanPayload(d128 x)
     {
-        if (!d128_isNAN(x))
+        if (!d128_isNaN(x))
         {
             return new U128(0);
         }
@@ -351,7 +345,7 @@ internal readonly struct d128
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static d128 d128_quieted(d128 x)
     {
-        verify("", d128_isNAN(x));
+        verify("", d128_isNaN(x));
         return new d128(x.ubdLo64, x.ubdHi64 & ~(1L << 58));
     }
 

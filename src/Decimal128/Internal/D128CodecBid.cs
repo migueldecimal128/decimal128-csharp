@@ -47,17 +47,17 @@ internal static class D128CodecBid
     internal static U128 bid128Encode(d128 d)
     {
         U128 coeff;
-        if (d128.d128_isFIN(d))
+        if (d128.d128_isFinite(d))
         {
             coeff = d128.d128_u128(d);
         }
-        else if (d128.d128_isNAN(d))
+        else if (d128.d128_isNaN(d))
         {
             coeff = d128.d128_nanPayload(d);
         }
         else
         {
-            verify("", d128.d128_isINF(d));
+            verify("", d128.d128_isInfinite(d));
             coeff = new U128(0);
         }
 
@@ -83,7 +83,7 @@ internal static class D128CodecBid
         long signBitLong = (long)d128.d128_signBit(d) << 63;
         int gCombinationField;
 
-        if (d128.d128_isFIN(d))
+        if (d128.d128_isFinite(d))
         {
             int qExp = d128.d128_qExp(d);
             verify("", qExp >= qtinyNeg6176 && qExp <= qmax6111);
@@ -91,14 +91,14 @@ internal static class D128CodecBid
             verify("", (biasedQExp & 0x3000) != 0x3000);
             gCombinationField = (biasedQExp << 3) | mostSigBits3;
         }
-        else if (d128.d128_isINF(d))
+        else if (d128.d128_isInfinite(d))
         {
             gCombinationField = 0b11110 << 12;
         }
         else
         {
-            verify("", d128.d128_isNAN(d));
-            if (d128.d128_isSNAN(d))
+            verify("", d128.d128_isNaN(d));
+            if (d128.d128_isSignaling(d))
             {
                 gCombinationField = 0b111111 << 11;
             }

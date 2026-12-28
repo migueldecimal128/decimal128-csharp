@@ -69,7 +69,7 @@ internal static class D128HashKey
     {
         if (!d128.d128_isFinite(x))
         {
-            if (d128.d128_isNAN(x))
+            if (d128.d128_isNaN(x))
             {
                 return new hashKey(0, 0, 0, HASHKEY_NAN);
             }

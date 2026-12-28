@@ -143,12 +143,12 @@ internal static class D128ArithSub
             }
         }
         // The NaN, non-finite, zero and general cases.
-        if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
+        if (d128.d128_isNaN(x) || d128.d128_isNaN(y))
         {
             return ctxNanOperand2_ctxnull(ctxnull, x, y);
         }
         d128 yNeg = D128NonComputational.d128_negate(y);
-        if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(yNeg) || d128.d128_isZER(x) || d128.d128_isZER(yNeg))
+        if (d128.d128_isNotFinite(x) || d128.d128_isNotFinite(yNeg) || d128.d128_isZero(x) || d128.d128_isZero(yNeg))
         {
             return d128_add_rnd_ctxnull(x, yNeg, rounding, ctxnull);
         }
@@ -157,7 +157,7 @@ internal static class D128ArithSub
 
     internal static d128 subMagUnalignedFnzFnz_rnd_ctxnull(bool zSign, d128 m, d128 s, Round rounding, context? ctxnull)
     {
-        verify("", d128.d128_isFNZ(m) && d128.d128_isFNZ(s));
+        verify("", d128.d128_isFiniteNonzero(m) && d128.d128_isFiniteNonzero(s));
         verify("", d128.d128_qExp(m) != d128.d128_qExp(s));
         verify("", cmpMagFnzFnz(m, s) > 0);
         int mQ = d128.d128_qExp(m);

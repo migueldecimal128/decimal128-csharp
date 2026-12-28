@@ -128,9 +128,9 @@ internal static class D128LogP1ExpM1
             d128 t = d128_expm1_rnd_ctxnull(x, Round.ROUND_TOWARD_ZERO, tz);
             return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
         }
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
-            if (d128.d128_isZER(x)) { return x; }                    // expm1(±0) = ±0
+            if (d128.d128_isZero(x)) { return x; }                    // expm1(±0) = ±0
             return expM1FNZ(x, rounding, ctxnull);
         }
         return expM1NonFinite(x, ctxnull);
@@ -157,9 +157,9 @@ internal static class D128LogP1ExpM1
             d128 t = d128_exp2m1_rnd_ctxnull(x, Round.ROUND_TOWARD_ZERO, tz);
             return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
         }
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
-            if (d128.d128_isZER(x)) { return x; }                    // exp2m1(±0) = ±0
+            if (d128.d128_isZero(x)) { return x; }                    // exp2m1(±0) = ±0
             return exp2M1FNZ(x, rounding, ctxnull);
         }
         return expM1NonFinite(x, ctxnull);
@@ -186,9 +186,9 @@ internal static class D128LogP1ExpM1
             d128 t = d128_exp10m1_rnd_ctxnull(x, Round.ROUND_TOWARD_ZERO, tz);
             return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
         }
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
-            if (d128.d128_isZER(x)) { return x; }                    // exp10m1(±0) = ±0
+            if (d128.d128_isZero(x)) { return x; }                    // exp10m1(±0) = ±0
             return exp10M1FNZ(x, rounding, ctxnull);
         }
         return expM1NonFinite(x, ctxnull);
@@ -199,9 +199,9 @@ internal static class D128LogP1ExpM1
     // Log family: -1 -> -inf with divideByZero; below -1 (and -inf) -> invalid; +inf -> +inf.
     private static d128 logP1Dispatch(d128 x, int b, Round rounding, context? ctxnull)
     {
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
-            if (d128.d128_isZER(x)) { return x; }                    // ±0, sign and exponent kept
+            if (d128.d128_isZero(x)) { return x; }                    // ±0, sign and exponent kept
             if (d128.d128_signFlag(x))
             {
                 int cmp = cmpMagFnzFnz(x, D128_LOGP1_ONE);
@@ -210,8 +210,8 @@ internal static class D128LogP1ExpM1
             }
             return logP1FNZ(x, b, rounding, ctxnull);
         }
-        if (d128.d128_isNAN(x)) { return ctxNanOperand1_ctxnull(ctxnull, x); }
-        verify("", d128.d128_isINF(x));
+        if (d128.d128_isNaN(x)) { return ctxNanOperand1_ctxnull(ctxnull, x); }
+        verify("", d128.d128_isInfinite(x));
         if (d128.d128_signFlag(x))
         {
             return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
@@ -222,8 +222,8 @@ internal static class D128LogP1ExpM1
     // Exp family: +inf -> +inf, -inf -> -1 exactly, NaN propagates.
     private static d128 expM1NonFinite(d128 x, context? ctxnull)
     {
-        if (d128.d128_isNAN(x)) { return ctxNanOperand1_ctxnull(ctxnull, x); }
-        verify("", d128.d128_isINF(x));
+        if (d128.d128_isNaN(x)) { return ctxNanOperand1_ctxnull(ctxnull, x); }
+        verify("", d128.d128_isInfinite(x));
         return (d128.d128_signFlag(x)) ? d128.d128_fromInt64(-1) : d128.D128_POS_INFINITY;
     }
 

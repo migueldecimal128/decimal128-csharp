@@ -234,12 +234,12 @@ internal static class D128ArithMul
             // Reuse the product already computed above (no recompute) and round.
             return finalize_256_ctxnull(prodSignFlag, prodQExp, prod, Residue.EXACT, rounding, ctxnull);
         }
-        if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
+        if (d128.d128_isNaN(x) || d128.d128_isNaN(y))
         {
             return ctxNanOperand2_ctxnull(ctxnull, x, y);
         }
-        verify("", d128.d128_isINF(x) || d128.d128_isINF(y));
-        if ((d128.d128_isINF(x) && d128.d128_isZER(y)) || (d128.d128_isINF(y) && d128.d128_isZER(x)))
+        verify("", d128.d128_isInfinite(x) || d128.d128_isInfinite(y));
+        if ((d128.d128_isInfinite(x) && d128.d128_isZero(y)) || (d128.d128_isInfinite(y) && d128.d128_isZero(x)))
         {
             return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
         }

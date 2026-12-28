@@ -36,13 +36,13 @@ internal static class D128ArithAdd
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static d128 d128_add_slow2_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
-        if (d128.d128_isNonFinite(x) || d128.d128_isNonFinite(y))
+        if (d128.d128_isNotFinite(x) || d128.d128_isNotFinite(y))
         {
             return addNonFinite_rnd_ctxnull(x, y, ctxnull);
         }
-        if (d128.d128_isZER(x))
+        if (d128.d128_isZero(x))
         {
-            if (d128.d128_isZER(y))
+            if (d128.d128_isZero(y))
             {
                 bool resultSign = (d128.d128_signFlag(x) && d128.d128_signFlag(y)) ||
                     (d128.d128_signFlag(x) != d128.d128_signFlag(y) && rounding == Round.ROUND_TOWARD_NEGATIVE);
@@ -50,7 +50,7 @@ internal static class D128ArithAdd
             }
             return preferMinimumQExp_exact(y, d128.d128_qExp(x));
         }
-        if (d128.d128_isZER(y))
+        if (d128.d128_isZero(y))
         {
             return preferMinimumQExp_exact(x, d128.d128_qExp(y));
         }
@@ -640,16 +640,16 @@ internal static class D128ArithAdd
 
     private static d128 addNonFinite_rnd_ctxnull(d128 x, d128 y, context? ctxnull)
     {
-        if (d128.d128_isNAN(x) || d128.d128_isNAN(y))
+        if (d128.d128_isNaN(x) || d128.d128_isNaN(y))
         {
             return ctxNanOperand2_ctxnull(ctxnull, x, y);
         }
-        verify("", d128.d128_isINF(x) || d128.d128_isINF(y));
-        if (d128.d128_isFIN(x))
+        verify("", d128.d128_isInfinite(x) || d128.d128_isInfinite(y));
+        if (d128.d128_isFinite(x))
         {
             return y;
         }
-        if (d128.d128_isFIN(y))
+        if (d128.d128_isFinite(y))
         {
             return x;
         }

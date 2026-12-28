@@ -39,15 +39,15 @@ internal static class D128StripTrailingZeros
     // Shared implementation. `ctx == nil` for Quiet, non-nil for ctx-aware.
     private static d128 stripTrailingZerosImpl(d128 x, int maxToStrip, context? ctxnull)
     {
-        if (d128.d128_isNAN(x))
+        if (d128.d128_isNaN(x))
         {
             return ctxNanOperand1_ctxnull(ctxnull, x);
         }
-        if (d128.d128_isINF(x))
+        if (d128.d128_isInfinite(x))
         {
             return x;
         }
-        if (d128.d128_isZER(x))
+        if (d128.d128_isZero(x))
         {
             return d128.d128_zero(d128.d128_signFlag(x), 0);
         }

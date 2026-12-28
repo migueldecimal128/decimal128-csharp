@@ -63,11 +63,11 @@ internal static class D128TrigPi
             d128 t = trigPi(fn, x, Round.ROUND_TOWARD_ZERO, tz);
             return round05Up_finish_ctxnull(t, tz.flags, ctxnull);
         }
-        if (d128.d128_isNAN(x))
+        if (d128.d128_isNaN(x))
         {
             return ctxNanOperand1_ctxnull(ctxnull, x);
         }
-        if (d128.d128_isINF(x))
+        if (d128.d128_isInfinite(x))
         {
             return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_OUTSIDE_DOMAIN, d128.D128_QNAN0);
         }

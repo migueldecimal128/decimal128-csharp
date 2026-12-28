@@ -202,16 +202,16 @@ internal static class D128ToIntegral
             round05Up_mergeFlags_ctxnull(tz.flags, ctxnull);
             return r;
         }
-        if (d128.d128_isNAN(x))
+        if (d128.d128_isNaN(x))
         {
             return ctxNanOperand1_ctxnull(ctxnull, x);
         }
-        if (!d128.d128_isFIN(x) || d128.d128_qExp(x) >= 0)
+        if (!d128.d128_isFinite(x) || d128.d128_qExp(x) >= 0)
         {
             return x;
         }
         bool xSign = d128.d128_signFlag(x);
-        if (d128.d128_isZER(x))
+        if (d128.d128_isZero(x))
         {
             return d128.d128_zero(xSign, 0);
         }
@@ -380,14 +380,14 @@ internal static class D128ToIntegral
             round05Up_mergeFlags_ctxnull(c05.flags, ctxnull);
             return r;
         }
-        if (d128.d128_isFIN(x))
+        if (d128.d128_isFinite(x))
         {
             long signMask = (long)d128.d128_signMask(x);
             bool sign = d128.d128_signFlag(x);
             int qExp = d128.d128_qExp(x);
             long dw0 = x.ubdLo64;
 
-            if (d128.d128_isZER(x))
+            if (d128.d128_isZero(x))
             {
                 return 0;
             }
@@ -499,7 +499,7 @@ internal static class D128ToIntegral
         {
             return false;
         }
-        bool nonNegative = (d128.d128_isZER(x) || !d128.d128_isNegative(x));
+        bool nonNegative = (d128.d128_isZero(x) || !d128.d128_isSignMinus(x));
         d128 hi = d128.d128_fromUInt64(ulong.MaxValue);
         return (nonNegative && D128ArithCompare.d128_isLessEqual(x, hi));
     }
