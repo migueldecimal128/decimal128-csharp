@@ -22,7 +22,7 @@ using static Decimal128.Internal.FinalizeTte;
 using static Decimal128.Internal.FixedPointExpLog;
 using static Decimal128.Internal.MultiPrecisionElementary;
 using static Decimal128.Internal.Round05Up;
-using static Decimal128.Internal.DivPow10WordReciprocal;
+using static Decimal128.Internal.DivPow10U64Reciprocal;
 
 namespace Decimal128.Internal;
 

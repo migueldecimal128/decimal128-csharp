@@ -62,7 +62,7 @@ internal static class D128ArithDiv
         }
         long signBit = (x.ubdHi64 ^ y.ubdHi64) & (1L << 49); // the quotient's sign, at bit 49
         int exp = d128.d128_qExp(x) - d128.d128_qExp(y);     // the preferred exponent
-        int db = digitLen_word(b);
+        int db = digitLen_u64(b);
 
         if (b == p10lo(db - 1))
         {
@@ -121,7 +121,7 @@ internal static class D128ArithDiv
         {
             // One-word dividend: whichever coefficient is shorter is scaled by the
             // difference in digits, the other by 10^0.
-            int e = db - digitLen_word(a);
+            int e = db - digitLen_u64(a);
             int ea = Math.Max(e, 0), eb = Math.Max(-e, 0);
             ulong ah = mul64(a, p10lo(ea), out ulong al);
             ulong bh = mul64(b, p10lo(eb), out ulong bl);
@@ -338,11 +338,11 @@ internal static class D128ArithDiv
         return new d128((long)q0, ((long)e2 << 50) | signBit | (long)q1);
     }
 
-    // digitLen_word is the number of decimal digits of c (0 for 0): the estimate from the
+    // digitLen_u64 is the number of decimal digits of c (0 for 0): the estimate from the
     // bit length is the count or one short, and it is short exactly when c - 10^t does not
     // borrow.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int digitLen_word(ulong c)
+    private static int digitLen_u64(ulong c)
     {
         int t = (bitLen_u64(c) * 1233) >> 12;
         sub64(c, p10lo(t), 0, out ulong b);
