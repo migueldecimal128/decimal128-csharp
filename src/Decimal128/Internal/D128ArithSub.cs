@@ -174,7 +174,7 @@ internal static class D128ArithSub
         {
             U128 prod = mulPow10_128_128(sCoeff.dw0, sCoeff.dw1, -gap);
             U128 diff = sub_128_128x128(mCoeff.dw0, mCoeff.dw1, prod.dw0, prod.dw1);
-            return finalize_128_ctxnull(zSign, mQ, diff, Residue.EXACT, rounding, ctxnull);
+            return finalize_128_ctxnull(zSign, mQ, diff, Residue.RESIDUE_EXACT, rounding, ctxnull);
         }
         verify("", mDigitLen <= 34);
         int headroom = 34 - mDigitLen;
@@ -192,7 +192,7 @@ internal static class D128ArithSub
             {
                 return d128.d128Pack(zSign, sQ, diff.dw0, diff.dw1);
             }
-            return finalize_128_ctxnull(zSign, sQ, diff, Residue.EXACT, rounding, ctxnull);
+            return finalize_128_ctxnull(zSign, sQ, diff, Residue.RESIDUE_EXACT, rounding, ctxnull);
         }
 
         // Fully/Borderline swamped fast path at 34-digit scale.
@@ -218,7 +218,7 @@ internal static class D128ArithSub
             }
             if (cmp_int_128x128_pow10(mScaled.dw0, mScaled.dw1, 33) != 0) // not 10^33
             {
-                Residue raw = Residue.LT_HALF;
+                Residue raw = Residue.RESIDUE_LT_HALF;
                 if (!(shiftS34 >= 35 || shiftS34 > sDigitLen))
                 {
                     raw = residueFromDecadeWithDigitLen_128(sCoeff.dw0, sCoeff.dw1, sDigitLen);

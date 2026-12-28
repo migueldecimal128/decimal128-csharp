@@ -112,7 +112,7 @@ internal static class D128Log
             }
             if (d128.d128_signFlag(x))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
             }
             if (logBase == FIXED_POINT_BASE_10 && isExactPowerOf10(x))
             {
@@ -127,7 +127,7 @@ internal static class D128Log
         verify("", d128.d128_isInfinite(x));
         if (d128.d128_signFlag(x))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_LOG_OF_NEG_NUMBER, d128.D128_QNAN0);
         }
         return d128.D128_POS_INFINITY;                              // log(+inf) = +inf
     }

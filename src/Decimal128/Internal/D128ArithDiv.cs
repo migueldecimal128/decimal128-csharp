@@ -459,7 +459,7 @@ internal static class D128ArithDiv
             }
             if (d128.d128_isZero(x) && d128.d128_isZero(y))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_ZERO_BY_ZERO, d128.D128_QNAN0);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_ZERO_BY_ZERO, d128.D128_QNAN0);
             }
             if (d128.d128_isZero(x))
             {
@@ -474,7 +474,7 @@ internal static class D128ArithDiv
         verify("", d128.d128_isInfinite(x) || d128.d128_isInfinite(y));
         if (d128.d128_isInfinite(x) && d128.d128_isInfinite(y))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_INF_BY_INF, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_INF_BY_INF, d128.D128_QNAN0);
         }
         if (d128.d128_isInfinite(y))
         {
@@ -509,7 +509,7 @@ internal static class D128ArithDiv
             {
                 return d128.d128_zero(d128.d128_signFlag(x), Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
             }
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_BY_ZERO_IN_REMAINDER_OP, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_BY_ZERO_IN_REMAINDER_OP, d128.D128_QNAN0);
         }
         if (d128.d128_isNaN(x) || d128.d128_isNaN(y))
         {
@@ -517,7 +517,7 @@ internal static class D128ArithDiv
         }
         if (d128.d128_isInfinite(x))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_INF_NUMERATOR_IN_REMAINDER_OP, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_INF_NUMERATOR_IN_REMAINDER_OP, d128.D128_QNAN0);
         }
         return x;
     }
@@ -546,7 +546,7 @@ internal static class D128ArithDiv
             {
                 return d128.d128_zero(d128.d128_signFlag(x), Math.Min(d128.d128_qExp(x), d128.d128_qExp(y)));
             }
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_BY_ZERO_IN_REMAINDER_OP, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_BY_ZERO_IN_REMAINDER_OP, d128.D128_QNAN0);
         }
         if (d128.d128_isNaN(x) || d128.d128_isNaN(y))
         {
@@ -554,7 +554,7 @@ internal static class D128ArithDiv
         }
         if (d128.d128_isInfinite(x))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_INF_NUMERATOR_IN_REMAINDER_OP, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_INF_NUMERATOR_IN_REMAINDER_OP, d128.D128_QNAN0);
         }
         return x;
     }
@@ -570,7 +570,7 @@ internal static class D128ArithDiv
             bool resultSign = d128.d128_signFlag(x) != d128.d128_signFlag(y);
             if (d128.d128_isZero(x) && d128.d128_isZero(y))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_ZERO_BY_ZERO, d128.D128_QNAN0);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_ZERO_BY_ZERO, d128.D128_QNAN0);
             }
             if (d128.d128_isZero(x))
             {
@@ -586,7 +586,7 @@ internal static class D128ArithDiv
         verify("", d128.d128_isInfinite(x) || d128.d128_isInfinite(y));
         if (d128.d128_isInfinite(x) && d128.d128_isInfinite(y))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_INF_BY_INF, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_INF_BY_INF, d128.D128_QNAN0);
         }
         if (d128.d128_isInfinite(x))
         {
@@ -638,7 +638,7 @@ internal static class D128ArithDiv
             coefficient = U128Arith.fromLoHi_128_64x64(ss.strippedDw0, ss.strippedDw1);
             qZ += (int)ss.stripCount;
         }
-        return finalize_128_ctxnull(resultSign, qZ, coefficient, Residue.EXACT, rounding, ctxnull);
+        return finalize_128_ctxnull(resultSign, qZ, coefficient, Residue.RESIDUE_EXACT, rounding, ctxnull);
     }
 
     private static d128 divIntFnzFnz_rnd_ctx(d128 x, d128 y, context? ctxnull)
@@ -661,7 +661,7 @@ internal static class D128ArithDiv
         int headroom = 34 - d128.d128_digitLen(q2);
         if (headroom < zQ)
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_DIV_INT_OVERFLOWS_COEFFICIENT, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_DIV_INT_OVERFLOWS_COEFFICIENT, d128.D128_QNAN0);
         }
         bool sign = d128.d128_signFlag(q2);
         U128 scaled = mulPow10_128_128(q2.ubdLo64, d128.d128_hi49(q2), zQ);
@@ -823,7 +823,7 @@ internal static class D128ArithDiv
         // Exact: qI is already at the preferred exponent -- no strip, no fraction.
         if (qr.remDw0 == 0)
         {
-            return finalize_128_ctxnull(resultSign, qPreferred, U128Arith.fromLoHi_128_64x64(qr.quotDw0, qr.quotDw1), Residue.EXACT, rounding, ctxnull);
+            return finalize_128_ctxnull(resultSign, qPreferred, U128Arith.fromLoHi_128_64x64(qr.quotDw0, qr.quotDw1), Residue.RESIDUE_EXACT, rounding, ctxnull);
         }
 
         int qILen = digitLen_int_128(qr.quotDw0, qr.quotDw1);
@@ -844,7 +844,7 @@ internal static class D128ArithDiv
         int qZ = qPreferred - fracScale;
         // A terminating fraction (remF == 0) is exact but fracScale digits below the preferred
         // exponent with trailing zeros -- strip them back toward preferred (capped at fracScale).
-        if (frac.residue == Residue.EXACT)
+        if (frac.residue == Residue.RESIDUE_EXACT)
         {
             stripped128StripCount ss = strip_s128sc_128(coefficient.dw0, coefficient.dw1, fracScale);
             coefficient = U128Arith.fromLoHi_128_64x64(ss.strippedDw0, ss.strippedDw1);
@@ -886,7 +886,7 @@ internal static class D128ArithDiv
 
         int qZ = qPreferred - numeratorScale;
 
-        if (res == Residue.EXACT && qZ < qPreferred)
+        if (res == Residue.RESIDUE_EXACT && qZ < qPreferred)
         {
             stripped128StripCount ss = strip_s128sc_128(coefficient.dw0, coefficient.dw1, qPreferred - qZ);
             coefficient = U128Arith.fromLoHi_128_64x64(ss.strippedDw0, ss.strippedDw1);

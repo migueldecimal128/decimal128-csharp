@@ -55,13 +55,13 @@ internal static class D128Compound
         }
         UnpackedDecimal dx = unpackedFromD128(x);
         UnroundedResult r = multiPrecisionCompound128(dx, n);
-        if (r.value.kind == UnpackedKind.NaN)
+        if (r.value.kind == UnpackedKind.UNPACKED_NAN)
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_COMPOUND_X_LT_NEG_ONE, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_COMPOUND_X_LT_NEG_ONE, d128.D128_QNAN0);
         }
-        if (r.value.kind == UnpackedKind.Infinity)
+        if (r.value.kind == UnpackedKind.UNPACKED_INFINITY)
         {
-            if (dx.kind == UnpackedKind.Finite)
+            if (dx.kind == UnpackedKind.UNPACKED_FINITE)
             {
                 return ctxSignalDivByZero_ctxnull(ctxnull, false); // (1 + -1)^(n<0)
             }

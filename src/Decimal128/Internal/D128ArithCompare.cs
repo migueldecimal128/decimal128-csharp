@@ -505,7 +505,7 @@ internal static class D128ArithCompare
         {
             if (d128.d128_isSignaling(x) || d128.d128_isSignaling(y))
             {
-                ctxSignalInvalidOperation_ctxnull(ctx, InvalidCause.CAUSE_SNAN_OPERAND, d128.D128_QNAN0);
+                ctxSignalInvalidOperation_ctxnull(ctx, InvalidCause.INVALID_CAUSE_SNAN_OPERAND, d128.D128_QNAN0);
             }
             return CMP754_UNORDERED;
         }
@@ -520,10 +520,10 @@ internal static class D128ArithCompare
         }
         if (d128.d128_isNaN(x) || d128.d128_isNaN(y))
         {
-            InvalidCause cause = InvalidCause.CAUSE_NAN_OPERAND;
+            InvalidCause cause = InvalidCause.INVALID_CAUSE_NAN_OPERAND;
             if (d128.d128_isSignaling(x) || d128.d128_isSignaling(y))
             {
-                cause = InvalidCause.CAUSE_SNAN_OPERAND;
+                cause = InvalidCause.INVALID_CAUSE_SNAN_OPERAND;
             }
             ctxSignalInvalidOperation_ctxnull(ctx, cause, d128.D128_QNAN0);
             return CMP754_UNORDERED;

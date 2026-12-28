@@ -312,21 +312,21 @@ internal static class D128ArithFma
         {
             if ((d128.d128_isZero(x) && d128.d128_isInfinite(y)) || (d128.d128_isInfinite(x) && d128.d128_isZero(y)))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
             }
             if (d128.d128_isInfinite(x) || d128.d128_isInfinite(y))
             {
                 bool prodSign = d128.d128_signFlag(x) != d128.d128_signFlag(y);
                 if (prodSign != d128.d128_signFlag(a))
                 {
-                    return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES, d128.D128_QNAN0);
+                    return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_MAGNITUDE_SUBTRACTION_OF_INFINITIES, d128.D128_QNAN0);
                 }
             }
             return a;
         }
         if ((d128.d128_isZero(x) && d128.d128_isInfinite(y)) || (d128.d128_isInfinite(x) && d128.d128_isZero(y)))
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_MUL_ZERO_BY_INFINITY, d128.D128_QNAN0);
         }
         if (d128.d128_isZero(x) || d128.d128_isZero(y))
         {
@@ -396,14 +396,14 @@ internal static class D128ArithFma
         d128 quieted = d128.d128_quieted(pickedNaN);
         if (hasSNAN)
         {
-            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_SNAN_OPERAND, quieted);
+            return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_SNAN_OPERAND, quieted);
         }
         bool aIsTheOnlyNaN = !d128.d128_isNaN(x) && !d128.d128_isNaN(y) && d128.d128_isNaN(a);
         if (aIsTheOnlyNaN)
         {
             if ((d128.d128_isZero(x) && d128.d128_isInfinite(y)) || (d128.d128_isInfinite(x) && d128.d128_isZero(y)))
             {
-                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.CAUSE_MUL_ZERO_BY_INFINITY, quieted);
+                return ctxSignalInvalidOperation_ctxnull(ctxnull, InvalidCause.INVALID_CAUSE_MUL_ZERO_BY_INFINITY, quieted);
             }
         }
         return quieted;
@@ -448,7 +448,7 @@ internal static class D128ArithFma
     private static d128 fmaFnzFnzZer_ctxnull(bool prodSign, int prodQ, U128 prodHi, U128 prodLo, d128 a, Round rounding, context? ctxnull)
     {
         U256 prodU256 = new U256(prodLo.dw0, prodLo.dw1, prodHi.dw0, prodHi.dw1);
-        d128 productD128 = finalize_256_ctxnull(prodSign, prodQ, prodU256, Residue.EXACT, rounding, ctxnull);
+        d128 productD128 = finalize_256_ctxnull(prodSign, prodQ, prodU256, Residue.RESIDUE_EXACT, rounding, ctxnull);
         if (d128.d128_isFinite(productD128) && !d128.d128_isZero(productD128))
         {
             return preferMinimumQExp_exact(productD128, d128.d128_qExp(a));
@@ -533,7 +533,7 @@ internal static class D128ArithFma
 
         diff256Swap ds = subAbs_d256swap_256x256(mAligned.dw0, mAligned.dw1, mAligned.dw2, mAligned.dw3, nAligned.dw0, nAligned.dw1, nAligned.dw2, nAligned.dw3);
         U256 diff = new U256(ds.diffDw0, ds.diffDw1, ds.diffDw2, ds.diffDw3);
-        if (diff == U256.zero() && residue == Residue.EXACT)
+        if (diff == U256.zero() && residue == Residue.RESIDUE_EXACT)
         {
             return d128.d128_zero(zeroSign, qAlign);
         }
@@ -541,9 +541,9 @@ internal static class D128ArithFma
         {
             return finalize_256_ctxnull(nSign, qAlign, diff, residue, rounding, ctxnull);
         }
-        if (residue == Residue.EXACT)
+        if (residue == Residue.RESIDUE_EXACT)
         {
-            return finalize_256_ctxnull(mSign, qAlign, diff, Residue.EXACT, rounding, ctxnull);
+            return finalize_256_ctxnull(mSign, qAlign, diff, Residue.RESIDUE_EXACT, rounding, ctxnull);
         }
         U256 diffMinus1 = sub_256_256x256(diff.dw0, diff.dw1, diff.dw2, diff.dw3, 1, 0, 0, 0);
         return finalize_256_ctxnull(mSign, qAlign, diffMinus1, residueSubtractionInverse(residue), rounding, ctxnull);
