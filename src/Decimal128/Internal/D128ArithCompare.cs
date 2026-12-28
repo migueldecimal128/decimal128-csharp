@@ -102,16 +102,16 @@ internal static class D128ArithCompare
     // Whether x and y have equal high words that hold no coefficient bits (the test of
     // d128_add_tte's inline entry): finite, one-word, the same sign and exponent.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool sameHighWordOneWord(d128 x, d128 y)
+    private static bool sameHi64_coeff64(d128 x, d128 y)
     {
         ulong xh = (ulong)x.ubdHi64;
         return ((xh ^ (ulong)y.ubdHi64) | (xh << 15)) == 0;
     }
 
-    // -1, 0 or 1 for x and y that pass `sameHighWordOneWord`. The coefficients compare
+    // -1, 0 or 1 for x and y that pass `sameHi64_coeff64`. The coefficients compare
     // as they are, reversed for a negative sign (two zeros of one sign are equal).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int cmpSameHighWord(d128 x, d128 y)
+    private static int cmp_sameHi64(d128 x, d128 y)
     {
         ulong xCoefficient = (ulong)x.ubdLo64, yCoefficient = (ulong)y.ubdLo64;
         int order = (xCoefficient > yCoefficient ? 1 : 0) - (xCoefficient < yCoefficient ? 1 : 0);
@@ -143,9 +143,9 @@ internal static class D128ArithCompare
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int cmp754QuietWithWordPath(d128 x, d128 y)
     {
-        if (sameHighWordOneWord(x, y))
+        if (sameHi64_coeff64(x, y))
         {
-            return cmpSameHighWord(x, y) + 1; // CMP754_LT, _EQ or _GT
+            return cmp_sameHi64(x, y) + 1; // CMP754_LT, _EQ or _GT
         }
         if (bothOneWord(x, y))
         {
@@ -158,9 +158,9 @@ internal static class D128ArithCompare
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int cmp754SignalingWithWordPath(d128 x, d128 y)
     {
-        if (sameHighWordOneWord(x, y))
+        if (sameHi64_coeff64(x, y))
         {
-            return cmpSameHighWord(x, y) + 1; // CMP754_LT, _EQ or _GT
+            return cmp_sameHi64(x, y) + 1; // CMP754_LT, _EQ or _GT
         }
         if (bothOneWord(x, y))
         {
