@@ -50,7 +50,7 @@ internal static class D128ArithDiv
     //     2^32, and otherwise by the Moller-Granlund reciprocal (vReciprocal_64_64_mgNewton,
     //     no divide): a 128/64 divide is a software routine on arm64.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_divide_tte(d128 x, d128 y)
+    internal static d128 d128_divide_tte(d128 x, d128 y)
     {
         ulong a = (ulong)x.ubdLo64, xhi = (ulong)d128.d128_hi49(x), b = (ulong)y.ubdLo64;
         if (!d128.d128_bothFinite(x, y) || d128.d128_hi49(y) != 0 || b == 0 || (a | xhi) == 0)
@@ -406,7 +406,7 @@ internal static class D128ArithDiv
     // A caller whose rounding direction is a variable: ties to even takes
     // d128_divide_tte's word paths, every other direction the general body.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divide_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_divide_rnd(d128 x, d128 y, Round rnd)
     {
         if (rnd == Round.ROUND_TIES_TO_EVEN)
         {
@@ -416,7 +416,7 @@ internal static class D128ArithDiv
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divide_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_divide_ctx(d128 x, d128 y, context ctx)
     {
         return d128_divide_rnd_ctxnull(x, y, ctx.round, ctx);
     }
@@ -427,18 +427,18 @@ internal static class D128ArithDiv
     // is no `_rnd`/`_tte` rung. `_ctxnull` is the general body; `_ctx` forwards
     // with a flag sink, and the bare form forwards with none. Mirrors remainder.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divideInteger(d128 x, d128 y)
+    internal static d128 d128_divideInteger(d128 x, d128 y)
     {
         return d128_divideInteger_ctxnull(x, y, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divideInteger_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_divideInteger_ctx(d128 x, d128 y, context ctx)
     {
         return d128_divideInteger_ctxnull(x, y, ctx);
     }
 
-    public static d128 d128_divide_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_divide_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         if (rounding == Round.ROUND_05_UP)
         {
@@ -483,18 +483,18 @@ internal static class D128ArithDiv
     // Remainder never rounds: |r| < |y| (trunc) or |r| <= |y|/2 (near), exact or NaN.
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_remainderTrunc(d128 x, d128 y)
+    internal static d128 d128_remainderTrunc(d128 x, d128 y)
     {
         return d128_remainderTrunc_ctxnull(x, y, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_remainderTrunc_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_remainderTrunc_ctx(d128 x, d128 y, context ctx)
     {
         return d128_remainderTrunc_ctxnull(x, y, ctx);
     }
 
-    public static d128 d128_remainderTrunc_ctxnull(d128 x, d128 y, context? ctxnull)
+    internal static d128 d128_remainderTrunc_ctxnull(d128 x, d128 y, context? ctxnull)
     {
         if (d128.d128_bothFinite(x, y))
         {
@@ -520,18 +520,18 @@ internal static class D128ArithDiv
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_remainderNear(d128 x, d128 y)
+    internal static d128 d128_remainderNear(d128 x, d128 y)
     {
         return d128_remainderNear_ctxnull(x, y, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_remainderNear_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_remainderNear_ctx(d128 x, d128 y, context ctx)
     {
         return d128_remainderNear_ctxnull(x, y, ctx);
     }
 
-    public static d128 d128_remainderNear_ctxnull(d128 x, d128 y, context? ctxnull)
+    internal static d128 d128_remainderNear_ctxnull(d128 x, d128 y, context? ctxnull)
     {
         if (d128.d128_bothFinite(x, y))
         {
@@ -556,7 +556,7 @@ internal static class D128ArithDiv
         return x;
     }
 
-    public static d128 d128_divideInteger_ctxnull(d128 x, d128 y, context? ctxnull)
+    internal static d128 d128_divideInteger_ctxnull(d128 x, d128 y, context? ctxnull)
     {
         if (d128.d128_bothFinite(x, y))
         {

@@ -33,7 +33,7 @@ internal static class D128ArithSub
     // the magnitudes and its carry into x's high word, inline in the caller. Everything else
     // goes to d128_subtract_slow_tte (GoUbdKernelGapWorkOrder.md L4, L5).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_tte(d128 x, d128 y)
+    internal static d128 d128_subtract_tte(d128 x, d128 y)
     {
         long xHi = x.ubdHi64;
         if (((xHi ^ y.ubdHi64 ^ (1L << 49)) | (xHi << 15)) == 0)
@@ -48,7 +48,7 @@ internal static class D128ArithSub
     // addSub_slow_tte with y's sign flipped, in a frameless leaf. Everything else goes on to
     // d128_subtract_rest_tte.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_subtract_slow_tte(d128 x, d128 y)
+    internal static d128 d128_subtract_slow_tte(d128 x, d128 y)
     {
         return D128ArithAdd.addSub_slow_tte(x, y, true);
     }
@@ -56,19 +56,19 @@ internal static class D128ArithSub
     // The ties-to-even subtract past its word paths, in one frame: add's shared body
     // addSub_rest_tte with y's sign flipped.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_subtract_rest_tte(d128 x, d128 y)
+    internal static d128 d128_subtract_rest_tte(d128 x, d128 y)
     {
         return D128ArithAdd.addSub_rest_tte(x, y, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd)
     {
         return d128_subtract_rnd_ctxnull(x, y, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_subtract_ctx(d128 x, d128 y, context ctx)
     {
         return d128_subtract_rnd_ctxnull(x, y, ctx.round, ctx);
     }
@@ -78,7 +78,7 @@ internal static class D128ArithSub
     // zero difference, and every other case, tail-calls the out-of-line
     // d128_subtract_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_subtract_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         // Add's one-test guard: same qExp, same sign, no coefficient bits in
         // either high word.

@@ -413,138 +413,138 @@ internal static class D128InverseTrig
         return arcTangent(true, x, r, c);
     }
 
-    public static d128 d128_asin_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_asin_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return asin(x, rounding, ctxnull);
     }
-    public static d128 d128_asin_tte(d128 x)
+    internal static d128 d128_asin_tte(d128 x)
     {
         return asin(x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_asin_rnd(d128 x, Round rnd)
+    internal static d128 d128_asin_rnd(d128 x, Round rnd)
     {
         return asin(x, rnd, null);
     }
-    public static d128 d128_asin_ctx(d128 x, context ctx)
+    internal static d128 d128_asin_ctx(d128 x, context ctx)
     {
         return asin(x, ctx.round, ctx);
     }
 
-    public static d128 d128_acos_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_acos_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return acos(x, rounding, ctxnull);
     }
-    public static d128 d128_acos_tte(d128 x)
+    internal static d128 d128_acos_tte(d128 x)
     {
         return acos(x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_acos_rnd(d128 x, Round rnd)
+    internal static d128 d128_acos_rnd(d128 x, Round rnd)
     {
         return acos(x, rnd, null);
     }
-    public static d128 d128_acos_ctx(d128 x, context ctx)
+    internal static d128 d128_acos_ctx(d128 x, context ctx)
     {
         return acos(x, ctx.round, ctx);
     }
 
-    public static d128 d128_atan_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_atan_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return atan(x, rounding, ctxnull);
     }
-    public static d128 d128_atan_tte(d128 x)
+    internal static d128 d128_atan_tte(d128 x)
     {
         return atan(x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_atan_rnd(d128 x, Round rnd)
+    internal static d128 d128_atan_rnd(d128 x, Round rnd)
     {
         return atan(x, rnd, null);
     }
-    public static d128 d128_atan_ctx(d128 x, context ctx)
+    internal static d128 d128_atan_ctx(d128 x, context ctx)
     {
         return atan(x, ctx.round, ctx);
     }
 
-    public static d128 d128_asinPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_asinPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return asinPi(x, rounding, ctxnull);
     }
-    public static d128 d128_asinPi_tte(d128 x)
+    internal static d128 d128_asinPi_tte(d128 x)
     {
         return asinPi(x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_asinPi_rnd(d128 x, Round rnd)
+    internal static d128 d128_asinPi_rnd(d128 x, Round rnd)
     {
         return asinPi(x, rnd, null);
     }
-    public static d128 d128_asinPi_ctx(d128 x, context ctx)
+    internal static d128 d128_asinPi_ctx(d128 x, context ctx)
     {
         return asinPi(x, ctx.round, ctx);
     }
 
-    public static d128 d128_acosPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_acosPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return acosPi(x, rounding, ctxnull);
     }
-    public static d128 d128_acosPi_tte(d128 x)
+    internal static d128 d128_acosPi_tte(d128 x)
     {
         return acosPi(x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_acosPi_rnd(d128 x, Round rnd)
+    internal static d128 d128_acosPi_rnd(d128 x, Round rnd)
     {
         return acosPi(x, rnd, null);
     }
-    public static d128 d128_acosPi_ctx(d128 x, context ctx)
+    internal static d128 d128_acosPi_ctx(d128 x, context ctx)
     {
         return acosPi(x, ctx.round, ctx);
     }
 
-    public static d128 d128_atanPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_atanPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return atanPi(x, rounding, ctxnull);
     }
-    public static d128 d128_atanPi_tte(d128 x)
+    internal static d128 d128_atanPi_tte(d128 x)
     {
         return atanPi(x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_atanPi_rnd(d128 x, Round rnd)
+    internal static d128 d128_atanPi_rnd(d128 x, Round rnd)
     {
         return atanPi(x, rnd, null);
     }
-    public static d128 d128_atanPi_ctx(d128 x, context ctx)
+    internal static d128 d128_atanPi_ctx(d128 x, context ctx)
     {
         return atanPi(x, ctx.round, ctx);
     }
 
-    public static d128 d128_atan2_rnd_ctxnull(d128 y, d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_atan2_rnd_ctxnull(d128 y, d128 x, Round rounding, context? ctxnull)
     {
         return arcTangent2(false, y, x, rounding, ctxnull);
     }
-    public static d128 d128_atan2_tte(d128 y, d128 x)
+    internal static d128 d128_atan2_tte(d128 y, d128 x)
     {
         return arcTangent2(false, y, x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_atan2_rnd(d128 y, d128 x, Round rnd)
+    internal static d128 d128_atan2_rnd(d128 y, d128 x, Round rnd)
     {
         return arcTangent2(false, y, x, rnd, null);
     }
-    public static d128 d128_atan2_ctx(d128 y, d128 x, context ctx)
+    internal static d128 d128_atan2_ctx(d128 y, d128 x, context ctx)
     {
         return arcTangent2(false, y, x, ctx.round, ctx);
     }
 
-    public static d128 d128_atan2Pi_rnd_ctxnull(d128 y, d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_atan2Pi_rnd_ctxnull(d128 y, d128 x, Round rounding, context? ctxnull)
     {
         return arcTangent2(true, y, x, rounding, ctxnull);
     }
-    public static d128 d128_atan2Pi_tte(d128 y, d128 x)
+    internal static d128 d128_atan2Pi_tte(d128 y, d128 x)
     {
         return arcTangent2(true, y, x, Round.ROUND_TIES_TO_EVEN, null);
     }
-    public static d128 d128_atan2Pi_rnd(d128 y, d128 x, Round rnd)
+    internal static d128 d128_atan2Pi_rnd(d128 y, d128 x, Round rnd)
     {
         return arcTangent2(true, y, x, rnd, null);
     }
-    public static d128 d128_atan2Pi_ctx(d128 y, d128 x, context ctx)
+    internal static d128 d128_atan2Pi_ctx(d128 y, d128 x, context ctx)
     {
         return arcTangent2(true, y, x, ctx.round, ctx);
     }

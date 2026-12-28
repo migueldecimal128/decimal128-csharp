@@ -36,7 +36,7 @@ internal static class D128ArithMul
     // compact product inline in the caller, as its other fast entries do
     // (GoUbdKernelGapWorkOrder.md L1, C's measurement).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_tte(d128 x, d128 y)
+    internal static d128 d128_multiply_tte(d128 x, d128 y)
     {
         ulong ph = Math.BigMul((ulong)x.ubdLo64, (ulong)y.ubdLo64, out ulong pl);
         int prodQExp = d128.d128_qExp(x) + d128.d128_qExp(y);
@@ -60,7 +60,7 @@ internal static class D128ArithMul
     // d128_multiply_slow_rnd_ctxnull, which gives the same value there and handles those.
     // GoUbdKernelGapWorkOrder.md L1.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_multiply_slow_tte(d128 x, d128 y)
+    internal static d128 d128_multiply_slow_tte(d128 x, d128 y)
     {
         if (!d128.d128_bothFinite(x, y))
         {
@@ -161,13 +161,13 @@ internal static class D128ArithMul
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd)
     {
         return d128_multiply_rnd_ctxnull(x, y, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_multiply_ctx(d128 x, d128 y, context ctx)
     {
         return d128_multiply_rnd_ctxnull(x, y, ctx.round, ctx);
     }
@@ -177,7 +177,7 @@ internal static class D128ArithMul
     // directly, no rounding, no flags. Every other case tail-calls the out-of-line
     // d128_multiply_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_multiply_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         // ubdHi64 is [ qExp:14 | sign:1 | coeffHi:49 ]; a 15-bit left shift drops
         // sign+qExp, so the OR is zero iff both coeffHi49 fields are zero (both
@@ -247,19 +247,19 @@ internal static class D128ArithMul
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_tte(d128 x)
+    internal static d128 d128_square_tte(d128 x)
     {
         return d128_square_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_rnd(d128 x, Round rnd)
+    internal static d128 d128_square_rnd(d128 x, Round rnd)
     {
         return d128_square_rnd_ctxnull(x, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_ctx(d128 x, context ctx)
+    internal static d128 d128_square_ctx(d128 x, context ctx)
     {
         return d128_square_rnd_ctxnull(x, ctx.round, ctx);
     }
@@ -268,7 +268,7 @@ internal static class D128ArithMul
     // operand to check; the sign is always non-negative) and tail-calls the
     // multiply slow entry for everything else.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_square_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_square_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         // See d128_multiply_rnd_ctxnull: the 15-bit left shift drops sign+qExp, so
         // this is zero iff x's coeffHi49 is zero (x fits in 64 bits).

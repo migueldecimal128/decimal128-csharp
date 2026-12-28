@@ -48,11 +48,11 @@ namespace Decimal128.Internal;
 
 internal readonly struct d128
 {
-    public readonly long ubdLo64;
-    public readonly long ubdHi64;
+    internal readonly long ubdLo64;
+    internal readonly long ubdHi64;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public d128(long lo, long hi)
+    internal d128(long lo, long hi)
     {
         ubdLo64 = lo;
         ubdHi64 = hi;
@@ -61,7 +61,7 @@ internal readonly struct d128
     // --- finite factories ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128Pack(bool sign, int qExp, long coeffDw0, long coeffDw1)
+    internal static d128 d128Pack(bool sign, int qExp, long coeffDw0, long coeffDw1)
     {
         verify("", qExp >= -6176 && qExp <= 6111);
         verify("", isLt_pow10_34_bool_128(coeffDw0, coeffDw1));
@@ -70,7 +70,7 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128FromQExpSignBit(long qExpAndSignBit, long coeffDw0, long coeffDw1)
+    internal static d128 d128FromQExpSignBit(long qExpAndSignBit, long coeffDw0, long coeffDw1)
     {
         verify("", ushr_64_64(qExpAndSignBit, 15) == 0);
         verify("", isLt_pow10_34_bool_128(coeffDw0, coeffDw1));
@@ -80,45 +80,45 @@ internal readonly struct d128
     // --- field accessors ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_hi49(d128 x)
+    internal static long d128_hi49(d128 x)
     {
         return x.ubdHi64 & ((1L << 49) - 1L);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_signBit(d128 x)
+    internal static int d128_signBit(d128 x)
     {
         return (int)ushr_64_64(x.ubdHi64, 49) & 1;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_signFlag(d128 x)
+    internal static bool d128_signFlag(d128 x)
     {
         return d128_signBit(x) != 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_signMask(d128 x)
+    internal static int d128_signMask(d128 x)
     {
         return (int)((x.ubdHi64 << 14) >> 63);
     }
 
     // The encoded exponent (quantum) of a finite x.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_qExp(d128 x)
+    internal static int d128_qExp(d128 x)
     {
         return (int)(x.ubdHi64 >> 50);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_qExpAndSignBit(d128 x)
+    internal static long d128_qExpAndSignBit(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 49);
     }
 
     // The coefficient as a U128.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 d128_u128(d128 x)
+    internal static U128 d128_u128(d128 x)
     {
         return U128Arith.fromLoHi_128_64x64(x.ubdLo64, d128_hi49(x));
     }
@@ -126,19 +126,19 @@ internal readonly struct d128
     // --- lengths and scientific exponent ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_bitLen(d128 x)
+    internal static int d128_bitLen(d128 x)
     {
         return bitLen_int_128(x.ubdLo64, d128_hi49(x));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_digitLen(d128 x)
+    internal static int d128_digitLen(d128 x)
     {
         return digitLen_int_128(x.ubdLo64, d128_hi49(x));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int d128_sciExp(d128 x)
+    internal static int d128_sciExp(d128 x)
     {
         int digitLen = d128_digitLen(x);
         return d128_qExp(x) + digitLen + (int)(-digitLen >> 63);
@@ -147,124 +147,124 @@ internal readonly struct d128
     // --- predicates ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNegative(d128 x)
+    internal static bool d128_isNegative(d128 x)
     {
         return d128_signFlag(x);
     }
 
     // Whether `x` is infinite or NaN.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNonFinite(d128 x)
+    internal static bool d128_isNonFinite(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 60) == 7;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isFinite(d128 x)
+    internal static bool d128_isFinite(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 60) != 7;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isFIN(d128 x)
+    internal static bool d128_isFIN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 60) != 7;
     }
 
     // Whether `x` is zero: a finite value whose coefficient is zero.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isZER(d128 x)
+    internal static bool d128_isZER(d128 x)
     {
         return ((x.ubdHi64 << 15) | x.ubdLo64) == 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNotZER(d128 x)
+    internal static bool d128_isNotZER(d128 x)
     {
         return ((x.ubdHi64 << 15) | x.ubdLo64) != 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isFNZ(d128 x)
+    internal static bool d128_isFNZ(d128 x)
     {
         return d128_isFinite(x) && !d128_isZER(x);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isINF(d128 x)
+    internal static bool d128_isINF(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 59) == 14;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNAN(d128 x)
+    internal static bool d128_isNAN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 59) == 15;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNotNAN(d128 x)
+    internal static bool d128_isNotNAN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 59) != 15;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isQNAN(d128 x)
+    internal static bool d128_isQNAN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 58) == 30;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isSNAN(d128 x)
+    internal static bool d128_isSNAN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 58) == 31;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNotSNAN(d128 x)
+    internal static bool d128_isNotSNAN(d128 x)
     {
         return ushr_64_64(x.ubdHi64, 58) != 31;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isSubnormal(d128 x)
+    internal static bool d128_isSubnormal(d128 x)
     {
         return d128_isFNZ(x) && d128_sciExp(x) < -6143;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isNormal(d128 x)
+    internal static bool d128_isNormal(d128 x)
     {
         return d128_isFNZ(x) && d128_sciExp(x) >= -6143;
     }
 
     // Whether x is a canonical encoding (IEEE 754-2019 Section 3.5.2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isCanonical(d128 x)
+    internal static bool d128_isCanonical(d128 x)
     {
         return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_bothFinite(d128 x, d128 y)
+    internal static bool d128_bothFinite(d128 x, d128 y)
     {
         return d128_isFIN(x) && d128_isFIN(y);
     }
 
     // --- IEEE 754-2019 §5.7.2 class codes (matching Intel bid128_class 0-9) ---
 
-    public const int CLASS_SIGNALING_NAN = 0;
-    public const int CLASS_QUIET_NAN = 1;
-    public const int CLASS_NEGATIVE_INFINITY = 2;
-    public const int CLASS_NEGATIVE_NORMAL = 3;
-    public const int CLASS_NEGATIVE_SUBNORMAL = 4;
-    public const int CLASS_NEGATIVE_ZERO = 5;
-    public const int CLASS_POSITIVE_ZERO = 6;
-    public const int CLASS_POSITIVE_SUBNORMAL = 7;
-    public const int CLASS_POSITIVE_NORMAL = 8;
-    public const int CLASS_POSITIVE_INFINITY = 9;
+    internal const int CLASS_SIGNALING_NAN = 0;
+    internal const int CLASS_QUIET_NAN = 1;
+    internal const int CLASS_NEGATIVE_INFINITY = 2;
+    internal const int CLASS_NEGATIVE_NORMAL = 3;
+    internal const int CLASS_NEGATIVE_SUBNORMAL = 4;
+    internal const int CLASS_NEGATIVE_ZERO = 5;
+    internal const int CLASS_POSITIVE_ZERO = 6;
+    internal const int CLASS_POSITIVE_SUBNORMAL = 7;
+    internal const int CLASS_POSITIVE_NORMAL = 8;
+    internal const int CLASS_POSITIVE_INFINITY = 9;
 
-    public static int d128_ieeeClass(d128 x)
+    internal static int d128_ieeeClass(d128 x)
     {
         if (d128_isSNAN(x))
         {
@@ -296,13 +296,13 @@ internal readonly struct d128
     private const long d128NanHi64 = 15L << 59;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_infinity(bool sign)
+    internal static d128 d128_infinity(bool sign)
     {
         long signBit = ((sign) ? 1L : 0L) << 49;
         return new d128(0, d128InfHi64 | signBit | d128NonFiniteBias);
     }
 
-    public static d128 d128_nan_64x64(bool sign, bool signaling, long payloadDw0, long payloadDw1)
+    internal static d128 d128_nan_64x64(bool sign, bool signaling, long payloadDw0, long payloadDw1)
     {
         long payload110Lo, payload110Hi;
         if (cmp_int_128x128_pow10(payloadDw0, payloadDw1, 33) >= 0)
@@ -328,12 +328,12 @@ internal readonly struct d128
         return new d128(payloadLo64, ubdHi);
     }
 
-    public static readonly d128 D128_QNAN0 = new d128(0, d128NanHi64 | d128NonFiniteBias);
-    public static readonly d128 D128_SNAN0 = new d128(0, d128NanHi64 | (1L << 58) | d128NonFiniteBias);
-    public static readonly d128 D128_POS_INFINITY = d128_infinity(false);
-    public static readonly d128 D128_NEG_INFINITY = d128_infinity(true);
+    internal static readonly d128 D128_QNAN0 = new d128(0, d128NanHi64 | d128NonFiniteBias);
+    internal static readonly d128 D128_SNAN0 = new d128(0, d128NanHi64 | (1L << 58) | d128NonFiniteBias);
+    internal static readonly d128 D128_POS_INFINITY = d128_infinity(false);
+    internal static readonly d128 D128_NEG_INFINITY = d128_infinity(true);
 
-    public static U128 d128_nanPayload(d128 x)
+    internal static U128 d128_nanPayload(d128 x)
     {
         if (!d128_isNAN(x))
         {
@@ -349,7 +349,7 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_quieted(d128 x)
+    internal static d128 d128_quieted(d128 x)
     {
         verify("", d128_isNAN(x));
         return new d128(x.ubdLo64, x.ubdHi64 & ~(1L << 58));
@@ -358,14 +358,14 @@ internal readonly struct d128
     // --- finite factories ---
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_zero(bool sign, int qExp)
+    internal static d128 d128_zero(bool sign, int qExp)
     {
         int qClamped = Math.Min(Math.Max(qExp, -6176), 6111);
         return d128Pack(sign, qClamped, 0, 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 decimalFNZ_128(bool sign, int qExp, long coeffDw0, long coeffDw1)
+    internal static d128 decimalFNZ_128(bool sign, int qExp, long coeffDw0, long coeffDw1)
     {
         verify("", qExp >= -6176 && qExp <= 6111);
         verify("", !isZero_bool_128(coeffDw0, coeffDw1));
@@ -375,7 +375,7 @@ internal readonly struct d128
     // Limb-native FNZ: pack the D128 straight from the coefficient dwords, without
     // building a U128.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 decimalFNZ_64x64(bool sign, int qExp, long dw0, long dw1)
+    internal static d128 decimalFNZ_64x64(bool sign, int qExp, long dw0, long dw1)
     {
         verify("", qExp >= -6176 && qExp <= 6111);
         verify("", !isZero_bool_128(dw0, dw1));
@@ -385,13 +385,13 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_bitwiseEQ(d128 x, d128 y)
+    internal static bool d128_bitwiseEQ(d128 x, d128 y)
     {
         return x.ubdLo64 == y.ubdLo64 && x.ubdHi64 == y.ubdHi64;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromInt64(long n)
+    internal static d128 d128_fromInt64(long n)
     {
         long mask = n >> 63;
         long abs = unchecked((n ^ mask) - mask);
@@ -400,68 +400,68 @@ internal readonly struct d128
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromUInt64(ulong u)
+    internal static d128 d128_fromUInt64(ulong u)
     {
         return new d128(unchecked((long)u), 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_negate(d128 x, bool performNegation)
+    internal static d128 d128_negate(d128 x, bool performNegation)
     {
         return new d128(x.ubdLo64, x.ubdHi64 ^ (((performNegation) ? 1L : 0L) << 49));
     }
 
     // Placeholder arithmetic/parsing methods for compiling Context/Rounding wrappers
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_add_ctx(d128 x, d128 y, context ctx)
     {
         return D128ArithAdd.d128_add_ctx(x, y, ctx);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_subtract_ctx(d128 x, d128 y, context ctx)
     {
         return D128ArithSub.d128_subtract_ctx(x, y, ctx);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_multiply_ctx(d128 x, d128 y, context ctx)
     {
         return D128ArithMul.d128_multiply_ctx(x, y, ctx);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divide_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_divide_ctx(d128 x, d128 y, context ctx)
     {
         return D128ArithDiv.d128_divide_ctx(x, y, ctx);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_add_rnd(d128 x, d128 y, Round rnd)
     {
         return D128ArithAdd.d128_add_rnd(x, y, rnd);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_subtract_rnd(d128 x, d128 y, Round rnd)
     {
         return D128ArithSub.d128_subtract_rnd(x, y, rnd);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_multiply_rnd(d128 x, d128 y, Round rnd)
     {
         return D128ArithMul.d128_multiply_rnd(x, y, rnd);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_divide_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_divide_rnd(d128 x, d128 y, Round rnd)
     {
         return D128ArithDiv.d128_divide_rnd(x, y, rnd);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static (d128, bool) d128_parse_ctx(string text, context ctx)
+    internal static (d128, bool) d128_parse_ctx(string text, context ctx)
     {
         return D128Parse.d128_parse_ctx(text, ctx);
     }

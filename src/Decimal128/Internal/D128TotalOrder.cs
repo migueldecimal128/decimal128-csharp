@@ -18,20 +18,20 @@ internal static class D128TotalOrder
 {
     // Returns `true` iff `x` totalOrders before-or-equal-to `other`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isTotallyOrdered(d128 x, d128 other)
+    internal static bool d128_isTotallyOrdered(d128 x, d128 other)
     {
         return d128_compareTotal(x, other) <= 0;
     }
 
     // Returns `true` iff `|x|` totalOrders before-or-equal-to `|other|`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isTotallyOrderedMag(d128 x, d128 other)
+    internal static bool d128_isTotallyOrderedMag(d128 x, d128 other)
     {
         return d128_compareTotalMag(x, other) <= 0;
     }
 
     // Internal: returns negative / 0 / positive, like memcmp.
-    public static int d128_compareTotal(d128 x, d128 y)
+    internal static int d128_compareTotal(d128 x, d128 y)
     {
         int xSignMask = (int)d128.d128_signMask(x); // 0 or -1
         int ySignMask = (int)d128.d128_signMask(y);
@@ -45,7 +45,7 @@ internal static class D128TotalOrder
         return negateForSign(cmpMag, xSignMask);
     }
 
-    public static int d128_compareTotalMag(d128 x, d128 y)
+    internal static int d128_compareTotalMag(d128 x, d128 y)
     {
         bool xNaN = d128.d128_isNAN(x);
         bool yNaN = d128.d128_isNAN(y);

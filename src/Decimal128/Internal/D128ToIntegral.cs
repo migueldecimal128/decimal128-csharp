@@ -33,7 +33,7 @@ internal static class D128ToIntegral
     //
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralTiesToEven`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegral(d128 x)
+    internal static d128 d128_roundToIntegral(d128 x)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null, true);
     }
@@ -45,72 +45,72 @@ internal static class D128ToIntegral
     // `roundToIntegralTiesToEven` etc.; the "exact" form (which signals
     // `inexact`) is available on `Context`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegral_rnd(d128 x, Round rounding)
+    internal static d128 d128_roundToIntegral_rnd(d128 x, Round rounding)
     {
         return roundToIntegral128_ctxnull(x, rounding, null, true);
     }
 
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralTiesToEven`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToEven(d128 x)
+    internal static d128 d128_roundToIntegralTiesToEven(d128 x)
     {
         return d128_roundToIntegral_rnd(x, Round.ROUND_TIES_TO_EVEN);
     }
 
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralTiesToAway`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToAway(d128 x)
+    internal static d128 d128_roundToIntegralTiesToAway(d128 x)
     {
         return d128_roundToIntegral_rnd(x, Round.ROUND_TIES_TO_AWAY);
     }
 
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralTowardZero`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardZero(d128 x)
+    internal static d128 d128_roundToIntegralTowardZero(d128 x)
     {
         return d128_roundToIntegral_rnd(x, Round.ROUND_TOWARD_ZERO);
     }
 
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralTowardPositive`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardPositive(d128 x)
+    internal static d128 d128_roundToIntegralTowardPositive(d128 x)
     {
         return d128_roundToIntegral_rnd(x, Round.ROUND_TOWARD_POSITIVE);
     }
 
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralTowardNegative`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardNegative(d128 x)
+    internal static d128 d128_roundToIntegralTowardNegative(d128 x)
     {
         return d128_roundToIntegral_rnd(x, Round.ROUND_TOWARD_NEGATIVE);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToEven_ctx(d128 x, context ctx)
+    internal static d128 d128_roundToIntegralTiesToEven_ctx(d128 x, context ctx)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_EVEN, ctx, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToAway_ctx(d128 x, context ctx)
+    internal static d128 d128_roundToIntegralTiesToAway_ctx(d128 x, context ctx)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_AWAY, ctx, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardZero_ctx(d128 x, context ctx)
+    internal static d128 d128_roundToIntegralTowardZero_ctx(d128 x, context ctx)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_ZERO, ctx, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardPositive_ctx(d128 x, context ctx)
+    internal static d128 d128_roundToIntegralTowardPositive_ctx(d128 x, context ctx)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, ctx, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardNegative_ctx(d128 x, context ctx)
+    internal static d128 d128_roundToIntegralTowardNegative_ctx(d128 x, context ctx)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, ctx, true);
     }
@@ -120,7 +120,7 @@ internal static class D128ToIntegral
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralExact` under `tiesToEven`,
     // exposed here as `roundToIntegralTiesToEvenSignalInexact`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static d128 d128_roundToIntegralTiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_EVEN, ctxnull, false);
     }
@@ -128,7 +128,7 @@ internal static class D128ToIntegral
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralExact` under `tiesToAway`,
     // exposed here as `roundToIntegralTiesToAwaySignalInexact`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static d128 d128_roundToIntegralTiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TIES_TO_AWAY, ctxnull, false);
     }
@@ -136,7 +136,7 @@ internal static class D128ToIntegral
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralExact` under `towardZero`,
     // exposed here as `roundToIntegralTowardZeroSignalInexact`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static d128 d128_roundToIntegralTowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_ZERO, ctxnull, false);
     }
@@ -144,7 +144,7 @@ internal static class D128ToIntegral
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralExact` under `towardPositive`,
     // exposed here as `roundToIntegralTowardPositiveSignalInexact`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static d128 d128_roundToIntegralTowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, ctxnull, false);
     }
@@ -152,7 +152,7 @@ internal static class D128ToIntegral
     // IEEE 754-2019 Section 5.3.1 `roundToIntegralExact` under `towardNegative`,
     // exposed here as `roundToIntegralTowardNegativeSignalInexact`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralTowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static d128 d128_roundToIntegralTowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return roundToIntegral128_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, ctxnull, false);
     }
@@ -162,7 +162,7 @@ internal static class D128ToIntegral
     // supplied context's ambient rounding direction and signals
     // `inexact` when the result differs from `x`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_roundToIntegralSignalInexact(d128 x, context ctx)
+    internal static d128 d128_roundToIntegralSignalInexact(d128 x, context ctx)
     {
         return roundToIntegral128_ctxnull(x, ctx.round, ctx, false);
     }
@@ -186,7 +186,7 @@ internal static class D128ToIntegral
     //
     // Non-finite inputs and inputs that are already integral (`qExp >= 0`)
     // are returned unchanged.
-    public static d128 roundToIntegral128_ctxnull(d128 x, Round rounding, context? ctxnull, bool suppressInexact)
+    internal static d128 roundToIntegral128_ctxnull(d128 x, Round rounding, context? ctxnull, bool suppressInexact)
     {
         if (rounding == Round.ROUND_05_UP)
         {
@@ -259,83 +259,83 @@ internal static class D128ToIntegral
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTiesToEven`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TiesToEven_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TiesToEven_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TIES_TO_EVEN, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTiesToAway`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TiesToAway_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TiesToAway_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TIES_TO_AWAY, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTowardZero`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TowardZero_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TowardZero_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_ZERO, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTowardPositive`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TowardPositive_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TowardPositive_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTowardNegative`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TowardNegative_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TowardNegative_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTiesToEven`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TIES_TO_EVEN, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTiesToAway`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TIES_TO_AWAY, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTowardZero`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_ZERO, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTowardPositive`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTowardNegative`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long d128_toInt64TowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static long d128_toInt64TowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, false, ctxnull);
     }
 
     // `convertToInteger` (signed) in any rounding direction, including the GDAS
     // extensions that have no IEEE 754 named operation (round-up, round-05up).
-    public static long d128_toInt64_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static long d128_toInt64_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, rounding, true, ctxnull);
     }
 
     // `convertToIntegerExact` (signed) in any rounding direction.
-    public static long d128_toInt64SignalInexact_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static long d128_toInt64SignalInexact_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return d128ConvertToInt64_ctxnull(x, rounding, false, ctxnull);
     }
@@ -357,7 +357,7 @@ internal static class D128ToIntegral
     //     no flags are signaled (Quiet).
     // - Returns: The converted `long`, or `long.MinValue` if `x` is NaN,
     //   infinite, or out of range.
-    public static long d128ConvertToInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
+    internal static long d128ConvertToInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
     {
         if (rounding == Round.ROUND_05_UP)
         {
@@ -478,7 +478,7 @@ internal static class D128ToIntegral
     }
 
     /// `true` iff `x` is finite and `long.MinValue <= x <= long.MaxValue`.
-    public static bool d128_fitsInt64(d128 x)
+    internal static bool d128_fitsInt64(d128 x)
     {
         if (!d128.d128_isFinite(x))
         {
@@ -493,7 +493,7 @@ internal static class D128ToIntegral
     /// Non-negativity is `isZero || !isNegative` (cheap bit tests -- no compare
     /// against a constructed zero), so negative zero (`-0`) fits (it converts to
     /// `0`); only a negative *nonzero* value is rejected.
-    public static bool d128_fitsUInt64(d128 x)
+    internal static bool d128_fitsUInt64(d128 x)
     {
         if (!d128.d128_isFinite(x))
         {
@@ -523,7 +523,7 @@ internal static class D128ToIntegral
     //     flags are signaled (Quiet).
     // - Returns: The converted `ulong`, or `0` if `x` is NaN, infinite, or out of
     //   range.
-    public static ulong d128ConvertToUInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
+    internal static ulong d128ConvertToUInt64_ctxnull(d128 x, Round rounding, bool suppressInexact, context? ctxnull)
     {
         // Round first, then fit on the result: round QUIETLY in the requested direction,
         // then range-check the rounded value with fitsUInt64. NaN/infinity survive rounding
@@ -562,14 +562,14 @@ internal static class D128ToIntegral
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTiesToEven` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TiesToEven_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TiesToEven_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_EVEN, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTiesToAway` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TiesToAway_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TiesToAway_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_AWAY, true, ctxnull);
     }
@@ -579,7 +579,7 @@ internal static class D128ToIntegral
     // Truncate `x` toward zero to a `ulong`; `0` + `invalidOperation` when NaN,
     // infinite, negative (magnitude >= 1), or `>= 2^64`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TowardZero_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TowardZero_ctxnull(d128 x, context? ctxnull)
     {
         // Truncate first (exact range test); fitsUInt64 guarantees the integral magnitude
         // coeff*10^qExp < 2^64.
@@ -588,62 +588,62 @@ internal static class D128ToIntegral
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTowardPositive` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TowardPositive_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TowardPositive_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerTowardNegative` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TowardNegative_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TowardNegative_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, true, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTiesToEven` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TiesToEvenSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_EVEN, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTiesToAway` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TiesToAwaySignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TIES_TO_AWAY, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTowardZero` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TowardZeroSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_ZERO, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTowardPositive` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TowardPositiveSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_POSITIVE, false, ctxnull);
     }
 
     // IEEE 754-2019 Section 5.4.1 `convertToIntegerExactTowardNegative` (unsigned).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ulong d128_toUInt64TowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
+    internal static ulong d128_toUInt64TowardNegativeSignalInexact_ctxnull(d128 x, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, Round.ROUND_TOWARD_NEGATIVE, false, ctxnull);
     }
 
     // `convertToInteger` (unsigned) in any rounding direction, including the GDAS
     // extensions that have no IEEE 754 named operation (round-up, round-05up).
-    public static ulong d128_toUInt64_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static ulong d128_toUInt64_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, rounding, true, ctxnull);
     }
 
     // `convertToIntegerExact` (unsigned) in any rounding direction.
-    public static ulong d128_toUInt64SignalInexact_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static ulong d128_toUInt64SignalInexact_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         return d128ConvertToUInt64_ctxnull(x, rounding, false, ctxnull);
     }

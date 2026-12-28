@@ -52,9 +52,9 @@ internal struct WideWords
 /// <summary>(-1)^neg * 0.w * 2^e (the C's wf); the default value is zero.</summary>
 internal struct WideFloat
 {
-    public WideWords w;
-    public int e;
-    public bool neg;
+    internal WideWords w;
+    internal int e;
+    internal bool neg;
 }
 
 internal abstract class WidePrecisionArithmetic<N> where N : struct, IWideWordCount

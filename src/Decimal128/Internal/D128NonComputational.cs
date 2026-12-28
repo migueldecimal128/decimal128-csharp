@@ -15,25 +15,25 @@ namespace Decimal128.Internal;
 internal static class D128NonComputational
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_negate(d128 x)
+    internal static d128 d128_negate(d128 x)
     {
         return new d128(x.ubdLo64, x.ubdHi64 ^ (1L << 49));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_abs(d128 x)
+    internal static d128 d128_abs(d128 x)
     {
         return new d128(x.ubdLo64, x.ubdHi64 & ~(1L << 49));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_copy(d128 x)
+    internal static d128 d128_copy(d128 x)
     {
         return x;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_copySign(d128 x, d128 signDonor)
+    internal static d128 d128_copySign(d128 x, d128 signDonor)
     {
         const long signBit = 1L << 49;
         return new d128(x.ubdLo64, (x.ubdHi64 & ~signBit) | (signDonor.ubdHi64 & signBit));

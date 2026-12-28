@@ -23,32 +23,32 @@ internal readonly struct U128 : IEquatable<U128>
     private readonly ulong hi;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public U128(ulong lo, ulong hi)
+    internal U128(ulong lo, ulong hi)
     {
         this.lo = lo;
         this.hi = hi;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public U128(UInt128 value)
+    internal U128(UInt128 value)
     {
         this = Unsafe.As<UInt128, U128>(ref value);
     }
 
     // The native UInt128 view, for the callers that compute with UInt128.
-    public UInt128 Value
+    internal UInt128 Value
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => Unsafe.As<U128, UInt128>(ref Unsafe.AsRef(in this));
     }
 
-    public long dw0
+    internal long dw0
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => (long)lo;
     }
 
-    public long dw1
+    internal long dw1
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => (long)hi;
@@ -57,13 +57,13 @@ internal readonly struct U128 : IEquatable<U128>
     // The high dword of a UInt128, read through the reinterpreting view instead of
     // UInt128's >> operator.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static long dw1Of(UInt128 value)
+    internal static long dw1Of(UInt128 value)
     {
         return Unsafe.As<UInt128, U128>(ref value).dw1;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 u128FromU64(ulong dw0, ulong dw1)
+    internal static U128 u128FromU64(ulong dw0, ulong dw1)
     {
         return new U128(dw0, dw1);
     }

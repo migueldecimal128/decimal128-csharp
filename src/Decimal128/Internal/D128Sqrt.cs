@@ -25,24 +25,24 @@ namespace Decimal128.Internal;
 internal static class D128Sqrt
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_sqrt_tte(d128 x)
+    internal static d128 d128_sqrt_tte(d128 x)
     {
         return d128_sqrt_rnd_ctxnull(x, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_sqrt_rnd(d128 x, Round rnd)
+    internal static d128 d128_sqrt_rnd(d128 x, Round rnd)
     {
         return d128_sqrt_rnd_ctxnull(x, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_sqrt_ctx(d128 x, context ctx)
+    internal static d128 d128_sqrt_ctx(d128 x, context ctx)
     {
         return d128_sqrt_rnd_ctxnull(x, ctx.round, ctx);
     }
 
-    public static d128 d128_sqrt_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
+    internal static d128 d128_sqrt_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
         if (rounding == Round.ROUND_05_UP)
         {

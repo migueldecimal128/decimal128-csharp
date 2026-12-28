@@ -20,37 +20,37 @@ internal class flags
 {
     private long bits;
 
-    public flags()
+    internal flags()
     {
         bits = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void set(Exception754 exception)
+    internal void set(Exception754 exception)
     {
         bits |= exception.mask();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void clear(Exception754 exception)
+    internal void clear(Exception754 exception)
     {
         bits &= ~exception.mask();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void clearAll()
+    internal void clearAll()
     {
         bits = 0;
     }
 
     // Adds every flag in other to this sink.
-    public void merge(flags other)
+    internal void merge(flags other)
     {
         bits |= other.bits;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool isSet(Exception754 exception)
+    internal bool isSet(Exception754 exception)
     {
         return (bits & exception.mask()) != 0;
     }
@@ -58,7 +58,7 @@ internal class flags
     // Raw flag word. Provided for fast "any flags set?" checks
     // (`flags.raw() == 0`) and for serialization in test harnesses.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public long raw()
+    internal long raw()
     {
         return bits;
     }
@@ -73,7 +73,7 @@ internal class flags
     //   `z` = divisionByZero, `i` = invalidOperation
     //
     // Returned in `xuozi` order regardless of which combination is set.
-    public string exceptionLetters()
+    internal string exceptionLetters()
     {
         var sb = new StringBuilder();
         if (isSet(Exception754.INEXACT)) { sb.Append('x'); }

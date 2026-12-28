@@ -33,7 +33,7 @@ internal static class D128LogBScaleB
     // | +/-inf              | +inf                                        |
     // | qNaN            | NaN (propagates, no flag)                 |
     // | sNaN            | NaN, signals `invalidOperation`           |
-    public static d128 d128_logB_ctxnull(d128 x, context? ctxnull)
+    internal static d128 d128_logB_ctxnull(d128 x, context? ctxnull)
     {
         if (d128.d128_isZER(x))
         {
@@ -56,7 +56,7 @@ internal static class D128LogBScaleB
     // Equivalent to IEEE 754-2019 Section 5.3.3 `scaleB`.
     //
     // Infinities pass through unchanged; sNaNs signal `invalid_operation`.
-    public static d128 d128_scaleB_ctxnull(d128 x, int pow10Delta, context? ctxnull)
+    internal static d128 d128_scaleB_ctxnull(d128 x, int pow10Delta, context? ctxnull)
     {
         if (d128.d128_isFIN(x))
         {
@@ -93,7 +93,7 @@ internal static class D128LogBScaleB
     // underflow and inexact signaled as scaleB signals them. A zero n gives +0,
     // never -0.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fromInt64QExp_ctxnull(long n, int qExp, context? ctxnull)
+    internal static d128 d128_fromInt64QExp_ctxnull(long n, int qExp, context? ctxnull)
     {
         // Unsigned arithmetic, so long.MinValue gives the magnitude 2^63.
         ulong mask = unchecked((ulong)(n >> 63));
@@ -114,7 +114,7 @@ internal static class D128LogBScaleB
     // equal. For non-finite values: two infinities share a quantum; a NaN
     // shares a quantum only with another NaN.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool d128_isSameQuantum(d128 x, d128 other)
+    internal static bool d128_isSameQuantum(d128 x, d128 other)
     {
         if (d128.d128_isFIN(x))
         {
@@ -129,7 +129,7 @@ internal static class D128LogBScaleB
 
     // The quantum (encoded exponent) of a finite x. A non-finite x signals
     // invalidOperation and returns the minimum integer as a sentinel.
-    public static int d128_quantumInt_ctxnull(d128 x, context? ctxnull)
+    internal static int d128_quantumInt_ctxnull(d128 x, context? ctxnull)
     {
         if (d128.d128_isFIN(x))
         {
@@ -166,19 +166,19 @@ internal static class D128LogBScaleB
     // the sole rounding op with a `_rnd` form; the non-rounding neighbours
     // (scaleB/logB/...) keep bare `_ctxnull`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_quantize_tte(d128 x, d128 y)
+    internal static d128 d128_quantize_tte(d128 x, d128 y)
     {
         return d128_quantize_rnd_ctxnull(x, y, Round.ROUND_TIES_TO_EVEN, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_quantize_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_quantize_rnd(d128 x, d128 y, Round rnd)
     {
         return d128_quantize_rnd_ctxnull(x, y, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_quantize_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_quantize_ctx(d128 x, d128 y, context ctx)
     {
         return d128_quantize_rnd_ctxnull(x, y, ctx.round, ctx);
     }
@@ -193,7 +193,7 @@ internal static class D128LogBScaleB
     // product stays below 2^112, so below 10^34. Round05Up and every other case go to
     // d128_quantize_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_quantize_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_quantize_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         int qTarget = d128.d128_qExp(y);
         int delta = d128.d128_qExp(x) - qTarget;
@@ -243,7 +243,7 @@ internal static class D128LogBScaleB
     // body's.
     // No MethodImpl attribute: NoInlining here costs the two-word rows 1 to 2 ns
     // (QuantizeBench); RyuJIT decides placement.
-    public static d128 d128_quantize_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_quantize_slow_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         if (rounding != Round.ROUND_05_UP && d128.d128_isFinite(x) && d128.d128_isFinite(y))
         {
@@ -259,7 +259,7 @@ internal static class D128LogBScaleB
 
     // The general body of quantize, with no coarser-quantum path: what
     // d128_quantize_slow_rnd_ctxnull falls back on, and what tests compare it with.
-    public static d128 d128_quantize_general_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_quantize_general_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         if (rounding == Round.ROUND_05_UP)
         {

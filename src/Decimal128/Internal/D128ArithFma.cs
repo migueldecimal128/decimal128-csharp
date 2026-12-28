@@ -31,7 +31,7 @@ internal static class D128ArithFma
 {
     // `d128_fma_rnd_ctxnull` is the general body; the `_tte` (bare), `_rnd`,
     // and `_ctx` forms are thin specializations.
-    public static d128 d128_fma_rnd_ctxnull(d128 x, d128 y, d128 a, Round rounding, context? ctxnull)
+    internal static d128 d128_fma_rnd_ctxnull(d128 x, d128 y, d128 a, Round rounding, context? ctxnull)
     {
         if (rounding == Round.ROUND_05_UP)
         {
@@ -75,7 +75,7 @@ internal static class D128ArithFma
     // (specials, zeros, a product far above the addend, results that leave the format or
     // lose a digit) goes to d128_fma_rnd_ctxnull, which gives the same value there.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_fma_tte(d128 x, d128 y, d128 a)
+    internal static d128 d128_fma_tte(d128 x, d128 y, d128 a)
     {
         ulong xl = (ulong)x.ubdLo64, xh = (ulong)d128.d128_hi49(x);
         ulong yl = (ulong)y.ubdLo64, yh = (ulong)d128.d128_hi49(y);
@@ -288,13 +288,13 @@ internal static class D128ArithFma
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fma_rnd(d128 x, d128 y, d128 a, Round rnd)
+    internal static d128 d128_fma_rnd(d128 x, d128 y, d128 a, Round rnd)
     {
         return d128_fma_rnd_ctxnull(x, y, a, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_fma_ctx(d128 x, d128 y, d128 a, context ctx)
+    internal static d128 d128_fma_ctx(d128 x, d128 y, d128 a, context ctx)
     {
         return d128_fma_rnd_ctxnull(x, y, a, ctx.round, ctx);
     }

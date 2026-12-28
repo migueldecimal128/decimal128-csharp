@@ -80,7 +80,7 @@ internal static class BExpMinMax
     //   comfortably within 32 bits in practice; the 64-bit width simply gives
     //   more headroom for the intermediate `qExp * LOG2_10` product.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int calcBExpMin(int bitLen, int qExp)
+    internal static int calcBExpMin(int bitLen, int qExp)
     {
         long bitLenNonZeroMask = ((long)(0 - bitLen)) >> 63;
         long bitLenLess1 = (long)(bitLen - 1);
@@ -148,7 +148,7 @@ internal static class BExpMinMax
     // This function is branch-free and guaranteed correct: the returned value is
     // always >= the true binary exponent, never below it.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int calcBExpMax(int bitLen, int qExp)
+    internal static int calcBExpMax(int bitLen, int qExp)
     {
         long bitLenNonZeroMask = ((long)(0 - bitLen)) >> 63;
         long scaledNegCeil = ((long)qExp * (0 - log2_10_ceil)) >> 32;

@@ -30,19 +30,19 @@ internal static class IntegerParsePrint
     private const long divisor1e8 = 100_000_000L;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void writeByte(Span<char> p, int off, byte b)
+    internal static void writeByte(Span<char> p, int off, byte b)
     {
         p[off] = (char)b;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static byte readByte(ReadOnlySpan<char> p, int off)
+    internal static byte readByte(ReadOnlySpan<char> p, int off)
     {
         return (byte)p[off];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void uIntToASCII<T>(int digitPrintCount, int u, ref T ascii, int off) where T : unmanaged
+    internal static void uIntToASCII<T>(int digitPrintCount, int u, ref T ascii, int off) where T : unmanaged
     {
         verify("", u >= 0);
         u64ToASCII(digitPrintCount, (long)u, ref ascii, off);
@@ -50,7 +50,7 @@ internal static class IntegerParsePrint
 
     // Render the low `digitPrintCount` decimal digits of `value` into `ascii`
     // starting at `off`. Returns `digitPrintCount`.
-    public static void u64ToASCII<T>(int digitPrintCount, long value, ref T ascii, int off) where T : unmanaged
+    internal static void u64ToASCII<T>(int digitPrintCount, long value, ref T ascii, int off) where T : unmanaged
     {
         int digitsRemaining = digitPrintCount;
         int ich = off + digitsRemaining;
@@ -72,7 +72,7 @@ internal static class IntegerParsePrint
 
     // Render the low `digitPrintCount` decimal digits of `value` into `ascii`
     // starting at `off`. Returns `digitPrintCount`.
-    public static void renderU128<T>(int digitPrintCount, U128 value, ref T ascii, int off) where T : unmanaged
+    internal static void renderU128<T>(int digitPrintCount, U128 value, ref T ascii, int off) where T : unmanaged
     {
         long hi = value.dw1;
         long lo = value.dw0;
@@ -125,7 +125,7 @@ internal static class IntegerParsePrint
         storeAscii4Digits(ref Unsafe.Add(ref p, 4), (ulong)efgh);
     }
 
-    public static void renderTailDigitsBeforeIndex<T>(int renderDigitCount, long value, ref T ascii, int offMaxx) where T : unmanaged
+    internal static void renderTailDigitsBeforeIndex<T>(int renderDigitCount, long value, ref T ascii, int offMaxx) where T : unmanaged
     {
         long t = value;
         int remainingDigitCount = renderDigitCount;

@@ -26,7 +26,7 @@ internal static class Verify
     // as "verify failed".
     [Conditional("VERIFY_ENABLED")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void verify(string msg, bool cond)
+    internal static void verify(string msg, bool cond)
     {
         // The [Conditional("VERIFY_ENABLED")] attribute ensures that calls to this
         // method, including the evaluation of condition arguments, are completely omitted
@@ -41,7 +41,7 @@ internal static class Verify
     // evaluated; aborts through impossible when cond is false. Message first,
     // condition second. An empty msg renders as "demand failed".
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void demand(string msg, bool cond)
+    internal static void demand(string msg, bool cond)
     {
         if (!cond)
         {
@@ -52,7 +52,7 @@ internal static class Verify
     // Unconditional abort marking unreachable code (CrossPlatformArchitecture.md
     // Section 9.3); never returns.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void impossible(string msg)
+    internal static void impossible(string msg)
     {
         // In C# production this maps to Environment.FailFast, which terminates the
         // process immediately with a crash dump and does not run finalizers/finally

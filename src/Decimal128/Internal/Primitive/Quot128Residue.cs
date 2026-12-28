@@ -18,12 +18,12 @@ namespace Decimal128.Internal;
 // with measured fallback to fill-in.
 internal readonly struct quot128Residue
 {
-    public readonly long quotDw0;
-    public readonly long quotDw1;
-    public readonly Residue residue;
+    internal readonly long quotDw0;
+    internal readonly long quotDw1;
+    internal readonly Residue residue;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public quot128Residue(long quotDw0, long quotDw1, Residue residue)
+    internal quot128Residue(long quotDw0, long quotDw1, Residue residue)
     {
         this.quotDw0 = quotDw0;
         this.quotDw1 = quotDw1;

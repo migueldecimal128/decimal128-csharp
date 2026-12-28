@@ -27,11 +27,11 @@ namespace Decimal128.Internal;
 internal static class D128Print
 {
     // Format-style selector codes for d128_format.
-    public const int FORMAT_AUTO = 0;             // GDAS auto: plain within [-6,0], scientific otherwise
-    public const int FORMAT_EXPONENTIAL = 1;      // always exponential
-    public const int FORMAT_ENGINEERING = 2;      // scientific, exponent a multiple of 3
-    public const int FORMAT_COEFFICIENT_QEXP = 3; // raw coefficient × 10^qExp
-    public const int FORMAT_INTEL_LIBBID = 4;     // bid128_to_string's text: +123E-2, +Inf, +NaN, +SNaN
+    internal const int FORMAT_AUTO = 0;             // GDAS auto: plain within [-6,0], scientific otherwise
+    internal const int FORMAT_EXPONENTIAL = 1;      // always exponential
+    internal const int FORMAT_ENGINEERING = 2;      // scientific, exponent a multiple of 3
+    internal const int FORMAT_COEFFICIENT_QEXP = 3; // raw coefficient × 10^qExp
+    internal const int FORMAT_INTEL_LIBBID = 4;     // bid128_to_string's text: +123E-2, +Inf, +NaN, +SNaN
 
     // Renders `x` as text in `formatStyle`, one of the `FORMAT_*` styles. A coefficient
     // below 10^8 at qExp -6 to 0 in the auto and engineering styles takes the 8-digit
@@ -44,7 +44,7 @@ internal static class D128Print
     // 8-digit path or stringifyDecimalFull out of line made telco or the other paths
     // slower.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static string d128_format(d128 x, int formatStyle)
+    internal static string d128_format(d128 x, int formatStyle)
     {
         // No finite test: a non-finite value has NON_FINITE_BIAS in its coefficient's high
         // bits (and a qExp above the finite range), so both fast-path tests reject it.
@@ -79,7 +79,7 @@ internal static class D128Print
     // A coefficient below 10^8 at qExp -6 to 0 in the auto and engineering styles takes
     // the 8-digit path, an integer from 10^8 to below 10^16 in those styles the 16-digit
     // integer path; everything else is renderDecimalGeneral.
-    public static int d128_formatInto(d128 x, int formatStyle, Span<byte> dst)
+    internal static int d128_formatInto(d128 x, int formatStyle, Span<byte> dst)
     {
         verify("d128_formatInto: dst needs 64 bytes", (dst.Length >= FORMAT_INTO_ROOM));
         // No finite test: a non-finite value has NON_FINITE_BIAS in its coefficient's high
@@ -137,7 +137,7 @@ internal static class D128Print
     }
 
     // The room d128_formatInto needs in its destination.
-    public const int FORMAT_INTO_ROOM = 64;
+    internal const int FORMAT_INTO_ROOM = 64;
 
     // ---- 64-bit coefficient fast path (d128_formatInto) ----
     //
@@ -423,7 +423,7 @@ internal static class D128Print
     [InlineArray(24)]
     private struct StringScratch
     {
-        public char c;
+        internal char c;
     }
 
     // ---- The paths past the digit paths, into bytes (d128_formatInto) ----
@@ -767,7 +767,7 @@ internal static class D128Print
 
     // ---- The paths past the digit paths, into strings ----
 
-    public static string stringifyDecimalFull(d128 x, int formatStyle)
+    internal static string stringifyDecimalFull(d128 x, int formatStyle)
     {
         if (d128.d128_isFIN(x))
         {

@@ -12,7 +12,7 @@ internal static class U128DivRem
 {
     // Returns `(x / y, x % y)` for a 64-bit divisor; `y` nonzero.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static quot128Rem64 divRem_q128r64_128x64(long xDw0, long xDw1, long y)
+    internal static quot128Rem64 divRem_q128r64_128x64(long xDw0, long xDw1, long y)
     {
         // Fast/slow split: the one-word dividend arm is a single hardware divide with no
         // tuple construction, so it inlines cheaply everywhere; the two-word arm compiles
@@ -41,7 +41,7 @@ internal static class U128DivRem
     // `xDw2 <u y`, which is exactly that bound and also excludes `y == 0`. Two quotient
     // words, high first: one M&G reciprocal build + two DIV2BY1 steps.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static quot128Rem64 divRem_q128r64_192x64(long xDw0, long xDw1, long xDw2, long y)
+    internal static quot128Rem64 divRem_q128r64_192x64(long xDw0, long xDw1, long xDw2, long y)
     {
         // Two chained UInt128.DivRem measured slower.
         Verify.verify("quotient exceeds 128 bits", (ulong)xDw2 < (ulong)y);
@@ -64,7 +64,7 @@ internal static class U128DivRem
 
     // Returns `(x / y, x % y)`; `y` nonzero (D15).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static quot128Rem128 divRem_q128r128_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
+    internal static quot128Rem128 divRem_q128r128_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
         UInt128 x = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
         UInt128 y = U128Arith.fromLoHi_128_64x64(yDw0, yDw1).Value;

@@ -44,7 +44,7 @@ internal static class D128CodecBid
     // The high 64 bits hold the sign, 17-bit combination field G, and upper 46 bits
     // of the 110-bit trailing significand T. The low 64 bits hold the lower 64 bits
     // of T.
-    public static U128 bid128Encode(d128 d)
+    internal static U128 bid128Encode(d128 d)
     {
         U128 coeff;
         if (d128.d128_isFIN(d))
@@ -124,7 +124,7 @@ internal static class D128CodecBid
     // Non-canonical finite coefficients (those exceeding 10^34 - 1) are treated as
     // zero per the IEEE specification. Non-canonical NaN payloads (>= 10^33) are
     // zeroed by `D128.nan`.
-    public static d128 bid128Decode(long bidHi, long bidLo)
+    internal static d128 bid128Decode(long bidHi, long bidLo)
     {
         const int bias = 6176;
         const int w5 = 17; // combination field width
@@ -194,21 +194,21 @@ internal static class D128CodecBid
 
     // Decode a D128 from a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_from_bid128(U256 bid)
+    internal static d128 d128_from_bid128(U256 bid)
     {
         return bid128Decode(bid.dw1, bid.dw0);
     }
 
     // Decode a D128 from a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_from_bid128(U128 bid)
+    internal static d128 d128_from_bid128(U128 bid)
     {
         return bid128Decode(bid.dw1, bid.dw0);
     }
 
     // Encode this `D128` into a 128-bit BID-encoded value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U128 d128_to_bid128(d128 x)
+    internal static U128 d128_to_bid128(d128 x)
     {
         return bid128Encode(x);
     }
@@ -222,7 +222,7 @@ internal static class D128CodecBid
     // Non-canonical finite coefficients (those exceeding 10^16 - 1) are treated as
     // zero per the IEEE specification. Non-canonical NaN payloads (>= 10^15) are
     // canonicalized to zero.
-    public static d128 bid64Decode(long bid64)
+    internal static d128 bid64Decode(long bid64)
     {
         const int bias = 398;
         const int w5 = 13; // combination field width
@@ -287,7 +287,7 @@ internal static class D128CodecBid
     // Decode a `D128` from a 64-bit BID-encoded decimal64 value, its bit pattern
     // taken as one 64-bit word, mirroring the seam of `d128_from_bid128`.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_from_bid64(ulong bid64)
+    internal static d128 d128_from_bid64(ulong bid64)
     {
         // The word is a ulong (the analog of BitConverter.DoubleToUInt64Bits), mirroring
         // the unsigned U128 seam of d128_from_bid128; the internal bid64Decode takes a long.

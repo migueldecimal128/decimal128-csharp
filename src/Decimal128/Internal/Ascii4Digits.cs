@@ -20,7 +20,7 @@ internal static class Ascii4Digits
 {
     // The four ASCII digits of n < 10^4, the first in the low byte.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint ascii4Digits(ulong n)
+    internal static uint ascii4Digits(ulong n)
     {
         verify("", n < 10000);
         return Unsafe.Add(ref MemoryMarshal.GetReference(ASCII_4_DIGIT_TABLE), (nint)n);
@@ -29,7 +29,7 @@ internal static class Ascii4Digits
     // Writes the four digits of n < 10^4 to p[0 .. 3], the first at p[0], in one store:
     // ASCII bytes when T is byte, UTF-16 characters when T is char.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void storeAscii4Digits<T>(ref T p, ulong n) where T : unmanaged
+    internal static void storeAscii4Digits<T>(ref T p, ulong n) where T : unmanaged
     {
         if (typeof(T) == typeof(byte))
         {
@@ -43,7 +43,7 @@ internal static class Ascii4Digits
 
     // Writes the ASCII byte b at p as a byte or a character.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void putAscii<T>(ref T p, byte b) where T : unmanaged
+    internal static void putAscii<T>(ref T p, byte b) where T : unmanaged
     {
         if (typeof(T) == typeof(byte))
         {
@@ -58,7 +58,7 @@ internal static class Ascii4Digits
     // Writes the 4 bytes of w, low byte first, at p[0 .. 3], in one store on any host byte
     // order.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void storeFourBytes(ref byte p, uint w)
+    internal static void storeFourBytes(ref byte p, uint w)
     {
         if (!BitConverter.IsLittleEndian)
         {
@@ -70,7 +70,7 @@ internal static class Ascii4Digits
     // Writes the 4 bytes of w, low byte first, as 4 UTF-16 characters at p[0 .. 3], in one
     // store on any host byte order.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void storeFourChars(ref char p, uint w)
+    internal static void storeFourChars(ref char p, uint w)
     {
         ulong x = w;
         x = (x | (x << 16)) & 0x0000FFFF0000FFFFUL;

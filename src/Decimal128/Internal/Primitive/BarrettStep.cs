@@ -18,7 +18,7 @@ internal static class BarrettStep
     // above (e.g. a tabulated `5^k` denominator); a wider dividend could need
     // more than one correction.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static quot64Rem64 divRem_q64r64_64x64x64_mu_barrettStep(long dw, long denom, long mu)
+    internal static quot64Rem64 divRem_q64r64_64x64x64_mu_barrettStep(long dw, long denom, long mu)
     {
         ulong qHat = (ulong)Tier0.umulHi_64_64x64(dw, mu);
         ulong d = (ulong)denom;

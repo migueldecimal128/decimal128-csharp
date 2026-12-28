@@ -62,7 +62,7 @@ internal static class D128ArithAdd
     // other fast entries are. Everything else goes to d128_add_slow_tte. Go writes both
     // into one frame (GoUbdKernelGapWorkOrder.md L4, L5).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_tte(d128 x, d128 y)
+    internal static d128 d128_add_tte(d128 x, d128 y)
     {
         long xHi = x.ubdHi64;
         if (((xHi ^ y.ubdHi64) | (xHi << 15)) == 0)
@@ -76,7 +76,7 @@ internal static class D128ArithAdd
     // The ties-to-even add past its first path: the word paths of the shared body
     // addSub_slow_tte, in a frameless leaf. Everything else goes on to d128_add_rest_tte.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_add_slow_tte(d128 x, d128 y)
+    internal static d128 d128_add_slow_tte(d128 x, d128 y)
     {
         return addSub_slow_tte(x, y, false);
     }
@@ -84,7 +84,7 @@ internal static class D128ArithAdd
     // The ties-to-even add past its word paths, in one frame: the shared body
     // addSub_rest_tte.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static d128 d128_add_rest_tte(d128 x, d128 y)
+    internal static d128 d128_add_rest_tte(d128 x, d128 y)
     {
         return addSub_rest_tte(x, y, false);
     }
@@ -413,13 +413,13 @@ internal static class D128ArithAdd
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_rnd(d128 x, d128 y, Round rnd)
+    internal static d128 d128_add_rnd(d128 x, d128 y, Round rnd)
     {
         return d128_add_rnd_ctxnull(x, y, rnd, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_ctx(d128 x, d128 y, context ctx)
+    internal static d128 d128_add_ctx(d128 x, d128 y, context ctx)
     {
         return d128_add_rnd_ctxnull(x, y, ctx.round, ctx);
     }
@@ -428,7 +428,7 @@ internal static class D128ArithAdd
     // returns directly (no rounding, no flags). Every other case tail-calls the
     // out-of-line d128_add_slow_rnd_ctxnull.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static d128 d128_add_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
+    internal static d128 d128_add_rnd_ctxnull(d128 x, d128 y, Round rounding, context? ctxnull)
     {
         // One test: (xHi ^ yHi) | xHi << 15 == 0 holds exactly when the high words
         // are equal (same qExp and sign) and hold no coefficient bits, which also
@@ -663,7 +663,7 @@ internal static class D128ArithAdd
     // Lowers x's exponent toward otherExp by scaling its coefficient up into the
     // free digits, exactly (the value is unchanged). Returns x unchanged when
     // there is no headroom or otherExp >= qExp(x). Shared with fma.
-    public static d128 preferMinimumQExp_exact(d128 x, int otherExp)
+    internal static d128 preferMinimumQExp_exact(d128 x, int otherExp)
     {
         bool xSign = d128.d128_signFlag(x);
         int xQ = d128.d128_qExp(x);

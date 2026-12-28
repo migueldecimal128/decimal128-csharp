@@ -16,7 +16,7 @@ internal static class U256AddSub
 {
     // Returns `x + y` as a U256; cannot overflow.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U256 add_256_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
+    internal static U256 add_256_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
         UInt128 x = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
         UInt128 y = U128Arith.fromLoHi_128_64x64(yDw0, yDw1).Value;
@@ -26,7 +26,7 @@ internal static class U256AddSub
     }
 
     // Returns `x + y`, trapping on 256-bit overflow.
-    public static U256 add_256_256x64(long xDw0, long xDw1, long xDw2, long xDw3, long y)
+    internal static U256 add_256_256x64(long xDw0, long xDw1, long xDw2, long xDw3, long y)
     {
         UInt128 xLo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
         UInt128 xHi = U128Arith.fromLoHi_128_64x64(xDw2, xDw3).Value;
@@ -41,7 +41,7 @@ internal static class U256AddSub
     }
 
     // Returns `x + y`, trapping on 256-bit overflow.
-    public static U256 add_256_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
+    internal static U256 add_256_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
     {
         UInt128 xLo = U128Arith.fromLoHi_128_64x64(xDw0, xDw1).Value;
         UInt128 xHi = U128Arith.fromLoHi_128_64x64(xDw2, xDw3).Value;
@@ -57,7 +57,7 @@ internal static class U256AddSub
     }
 
     // Returns `x + y`, trapping on 256-bit overflow.
-    public static U256 add_256_256x256(
+    internal static U256 add_256_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
         long yDw0, long yDw1, long yDw2, long yDw3)
     {
@@ -83,7 +83,7 @@ internal static class U256AddSub
 
     // Returns `x - y`, trapping on underflow.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static U256 sub_256_256x256(
+    internal static U256 sub_256_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
         long yDw0, long yDw1, long yDw2, long yDw3)
     {
@@ -101,7 +101,7 @@ internal static class U256AddSub
     // Returns `|x - y|` and whether the operands were swapped (y > x).
     // Branch-free conditional negate; the borrow flag is the swap flag (D14).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static diff128Swap subAbs_d128swap_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
+    internal static diff128Swap subAbs_d128swap_128x128(long xDw0, long xDw1, long yDw0, long yDw1)
     {
         var (diff, borrow) = sub128Borrow(U128Arith.fromLoHi_128_64x64(xDw0, xDw1), U128Arith.fromLoHi_128_64x64(yDw0, yDw1));
         bool swap = borrow != 0;
@@ -115,7 +115,7 @@ internal static class U256AddSub
     // Returns `|x - y|` and whether the operands were swapped (y > x).
     // Single-pass borrow chain + branch-free conditional negate (D2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static diff256Swap subAbs_d256swap_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
+    internal static diff256Swap subAbs_d256swap_256x128(long xDw0, long xDw1, long xDw2, long xDw3, long yDw0, long yDw1)
     {
         var (diff, borrow) = sub256Borrow(
             new U256(xDw0, xDw1, xDw2, xDw3),
@@ -127,7 +127,7 @@ internal static class U256AddSub
     // Returns `|x - y|` and whether the operands were swapped (y > x).
     // Single-pass borrow chain + branch-free conditional negate (D2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static diff256Swap subAbs_d256swap_256x256(
+    internal static diff256Swap subAbs_d256swap_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
         long yDw0, long yDw1, long yDw2, long yDw3)
     {
@@ -139,7 +139,7 @@ internal static class U256AddSub
     }
 
     // sub256Borrow returns x - y and the borrow-out (1 if y > x).
-    public static (U256, ulong) sub256Borrow(U256 x, U256 y)
+    internal static (U256, ulong) sub256Borrow(U256 x, U256 y)
     {
         UInt128 xLo = U128Arith.fromLoHi_128_64x64(x.dw0, x.dw1).Value;
         UInt128 xHi = U128Arith.fromLoHi_128_64x64(x.dw2, x.dw3).Value;
@@ -170,7 +170,7 @@ internal static class U256AddSub
     }
 
     // cmp_int_256x256 compares two 256-bit values as unsigned magnitudes, returning -1, 0, or 1.
-    public static int cmp_int_256x256(
+    internal static int cmp_int_256x256(
         long xDw0, long xDw1, long xDw2, long xDw3,
         long yDw0, long yDw1, long yDw2, long yDw3)
     {
