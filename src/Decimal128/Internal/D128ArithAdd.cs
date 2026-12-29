@@ -84,14 +84,6 @@ internal static class D128ArithAdd
         return addSub_slow_tte(x, y, false);
     }
 
-    // The ties-to-even add past its word paths, in one frame: the shared body
-    // addSub_rest_tte.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static d128 d128_add_rest_tte(d128 x, d128 y)
-    {
-        return addSub_rest_tte(x, y, false);
-    }
-
     // The ties-to-even add and subtract without a context past their inline first path
     // (GoUbdKernelGapWorkOrder.md L4, L5): the word paths, inlined into d128_add_slow_tte
     // and d128_subtract_slow_tte. Go writes the body twice (its inliner stops at cost 80);
@@ -193,6 +185,14 @@ internal static class D128ArithAdd
             }
         }
         return isSub ? D128ArithSub.d128_subtract_rest_tte(x, y) : d128_add_rest_tte(x, y);
+    }
+
+    // The ties-to-even add past its word paths, in one frame: the shared body
+    // addSub_rest_tte.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static d128 d128_add_rest_tte(d128 x, d128 y)
+    {
+        return addSub_rest_tte(x, y, false);
     }
 
     // The ties-to-even add and subtract past the word paths of addSub_slow_tte: one body,

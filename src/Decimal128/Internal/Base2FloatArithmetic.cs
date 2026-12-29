@@ -161,18 +161,6 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
         return norm(q, BN + 2, a.e, a.neg);
     }
 
-    // a / 10^k, k from 0 to 19: divw by 10^k with reciprocal multiplies, no divide
-    internal static Base2Float divPow10w(Base2Float a, int k)
-    {
-        Span<ulong> q = stackalloc ulong[14];
-        ulong r = 0;
-        for (int i = BN + 1; i >= 0; i--)
-        {
-            q[i] = udiv128_pow10(out r, r, (i >= 2) ? a.w[i - 2] : 0, k);
-        }
-        return norm(q, BN + 2, a.e, a.neg);
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Base2Float negate(Base2Float a)
     {
@@ -296,6 +284,18 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
     internal static Base2Float div(Base2Float a, Base2Float b)
     {
         return mul(a, inv(b));
+    }
+
+    // a / 10^k, k from 0 to 19: divw by 10^k with reciprocal multiplies, no divide
+    internal static Base2Float divPow10w(Base2Float a, int k)
+    {
+        Span<ulong> q = stackalloc ulong[14];
+        ulong r = 0;
+        for (int i = BN + 1; i >= 0; i--)
+        {
+            q[i] = udiv128_pow10(out r, r, (i >= 2) ? a.w[i - 2] : 0, k);
+        }
+        return norm(q, BN + 2, a.e, a.neg);
     }
 
     /// <summary>a * 10^j</summary>

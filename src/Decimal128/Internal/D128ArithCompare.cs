@@ -99,15 +99,6 @@ internal static class D128ArithCompare
         return (int)((order & ~signsDiffer) | (signOrder & signsDiffer));
     }
 
-    // Whether x and y have equal high words that hold no coefficient bits (the test of
-    // d128_add_tte's inline entry): finite, one-word, the same sign and exponent.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool sameHi64_coeff64(d128 x, d128 y)
-    {
-        ulong xh = (ulong)x.ubdHi64;
-        return ((xh ^ (ulong)y.ubdHi64) | (xh << 15)) == 0;
-    }
-
     // -1, 0 or 1 for x and y that pass `sameHi64_coeff64`. The coefficients compare
     // as they are, reversed for a negative sign (two zeros of one sign are equal).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -117,6 +108,15 @@ internal static class D128ArithCompare
         int order = (xCoefficient > yCoefficient ? 1 : 0) - (xCoefficient < yCoefficient ? 1 : 0);
         int negative = (int)(((ulong)x.ubdHi64 >> 49) & 1);
         return (order ^ -negative) + negative;
+    }
+
+    // Whether x and y have equal high words that hold no coefficient bits (the test of
+    // d128_add_tte's inline entry): finite, one-word, the same sign and exponent.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool sameHi64_coeff64(d128 x, d128 y)
+    {
+        ulong xh = (ulong)x.ubdHi64;
+        return ((xh ^ (ulong)y.ubdHi64) | (xh << 15)) == 0;
     }
 
     // The quiet compare past the inline tests: the pairs that are not both one-word, by

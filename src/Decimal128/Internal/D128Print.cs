@@ -74,6 +74,33 @@ internal static class D128Print
         return stringifyDecimalFull(x, formatStyle);
     }
 
+    // The 8-digit path as a string: its stores, widened to UTF-16, into a local, then the
+    // text copied into the string.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string stringifyDecimal8Digits(uint s, uint f, ulong c)
+    {
+        uint total = words8Digits(out ulong digits, out ulong point, out uint before, f, c);
+        Unsafe.SkipInit(out StringScratch text);
+        ref char o = ref text.c;
+        o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
+        storeEightChars(ref Unsafe.Add(ref o, (nint)s), digits);
+        storeEightChars(ref Unsafe.Add(ref o, (nint)(s + before)), point);
+        return new string(MemoryMarshal.CreateReadOnlySpan(ref o, (int)(s + total)));
+    }
+
+    internal static string stringifyDecimalFull(d128 x, int formatStyle)
+    {
+        if (d128.d128_isFinite(x))
+        {
+            return toFiniteString(d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle);
+        }
+        if (formatStyle == FORMAT_INTEL_LIBBID)
+        {
+            return toIntelLibbidNonFinite(x);
+        }
+        return toNonFiniteString(x);
+    }
+
     // Writes the text of `x` in `formatStyle` (one of the `FORMAT_*` styles) as ASCII
     // bytes at dst[0 ..] and returns how many it wrote: the same text as d128_format.
     // dst needs 64 bytes of room; bytes past the returned length, inside those 64, may
@@ -159,6 +186,13 @@ internal static class D128Print
     private const long M_U64_DIV_1E8_LANE = unchecked((long)0xABCC77118461CEFDUL);
     private const ulong U64_1E8 = 100000000UL; // 10^8
 
+    // Writes the 8 bytes of w (first character in the low byte) at dst[i .. i + 7].
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void storeLane(Span<byte> dst, int i, ulong w)
+    {
+        BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(i, 8), w);
+    }
+
     // v < 1e8 -> its 8 decimal digits as one lane: v / 1e4 by multiply-high, then one
     // ASCII_4_DIGIT_TABLE entry for each half.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -204,13 +238,6 @@ internal static class D128Print
         ulong a = (k == 0) ? l0 : ((k == 1) ? l1 : l2);
         ulong b = (k == 0) ? l1 : ((k == 1) ? l2 : 0);
         return (a >> r) | ((b << (56 - r)) << 8);
-    }
-
-    // Writes the 8 bytes of w (first character in the low byte) at dst[i .. i + 7].
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void storeLane(Span<byte> dst, int i, ulong w)
-    {
-        BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(i, 8), w);
     }
 
     // Writes the 8 bytes of w, low byte first, at p[0 .. 7], in one store on any host byte
@@ -349,20 +376,6 @@ internal static class D128Print
         storeEightBytes(ref Unsafe.Add(ref o, (nint)s), digits);
         storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + before)), point);
         return (int)(s + total);
-    }
-
-    // The 8-digit path as a string: its stores, widened to UTF-16, into a local, then the
-    // text copied into the string.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string stringifyDecimal8Digits(uint s, uint f, ulong c)
-    {
-        uint total = words8Digits(out ulong digits, out ulong point, out uint before, f, c);
-        Unsafe.SkipInit(out StringScratch text);
-        ref char o = ref text.c;
-        o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
-        storeEightChars(ref Unsafe.Add(ref o, (nint)s), digits);
-        storeEightChars(ref Unsafe.Add(ref o, (nint)(s + before)), point);
-        return new string(MemoryMarshal.CreateReadOnlySpan(ref o, (int)(s + total)));
     }
 
     // ---- 16-digit integer path: coefficient from 10^8 to below 10^16, qExp 0 ----
@@ -594,17 +607,6 @@ internal static class D128Print
         return totalLen;
     }
 
-    // Writes the n digits (1 to 4) of an exponent magnitude e < 10^4 to p[0 .. n - 1]:
-    // one ASCII_4_DIGIT_TABLE entry, its leading zeros shifted out, in one 4-byte store.
-    // The store's last 4 - n bytes land past the digits; every caller writes the exponent
-    // last, at the end of the text, inside the 64 bytes of room, so they are never read.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void renderExponentDigits(ref byte p, int e, int n)
-    {
-        verify("", e >= 0 && e < 10000 && n >= 1 && n <= 4);
-        storeFourBytes(ref p, ascii4Digits((ulong)e) >> (8 * (4 - n)));
-    }
-
     private static int toExponentialBytes(ref byte ascii, bool sign, int eExp, U128 u128, int digitLen)
     {
         int eExpMask = eExp >> 31;
@@ -769,19 +771,6 @@ internal static class D128Print
     }
 
     // ---- The paths past the digit paths, into strings ----
-
-    internal static string stringifyDecimalFull(d128 x, int formatStyle)
-    {
-        if (d128.d128_isFinite(x))
-        {
-            return toFiniteString(d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle);
-        }
-        if (formatStyle == FORMAT_INTEL_LIBBID)
-        {
-            return toIntelLibbidNonFinite(x);
-        }
-        return toNonFiniteString(x);
-    }
 
     // [Inf+, Inf-, NaN+, NaN-, sNaN+, sNaN-]
     private static readonly string[] specialValueStrings = new string[] {
@@ -952,6 +941,17 @@ internal static class D128Print
     {
         verify("", e >= 0 && e < 10000 && ascii.Length >= 4);
         storeFourChars(ref Unsafe.Add(ref MemoryMarshal.GetReference(ascii), ascii.Length - 4), ascii4Digits((ulong)e));
+    }
+
+    // Writes the n digits (1 to 4) of an exponent magnitude e < 10^4 to p[0 .. n - 1]:
+    // one ASCII_4_DIGIT_TABLE entry, its leading zeros shifted out, in one 4-byte store.
+    // The store's last 4 - n bytes land past the digits; every caller writes the exponent
+    // last, at the end of the text, inside the 64 bytes of room, so they are never read.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void renderExponentDigits(ref byte p, int e, int n)
+    {
+        verify("", e >= 0 && e < 10000 && n >= 1 && n <= 4);
+        storeFourBytes(ref p, ascii4Digits((ulong)e) >> (8 * (4 - n)));
     }
 
     private static string toExponentialString(bool sign, int eExp, U128 u128, int digitLen)
