@@ -126,15 +126,15 @@ internal static class D128Exp
                         return D128Pown.d128_pown_rnd_ctxnull(d128.d128_fromInt64(2),
                             (int)D128ToIntegral.d128_toInt64TowardZero_ctxnull(x, null), rounding, ctxnull);
                     }
-                    if (fixedPointExp2(x, rounding, ctxnull, out fixedResult)) { return fixedResult; }
+                    if (fixedPointExp2(out fixedResult, x, rounding, ctxnull)) { return fixedResult; }
                     r = multiPrecisionExp2_128(unpackedFromD128(x));
                     break;
                 case FIXED_POINT_BASE_10:
-                    if (fixedPointExp10(x, rounding, ctxnull, out fixedResult)) { return fixedResult; }
+                    if (fixedPointExp10(out fixedResult, x, rounding, ctxnull)) { return fixedResult; }
                     r = multiPrecisionExp10_128(unpackedFromD128(x));
                     break;
                 default:
-                    if (fixedPointExp(x, rounding, ctxnull, out fixedResult)) { return fixedResult; }
+                    if (fixedPointExp(out fixedResult, x, rounding, ctxnull)) { return fixedResult; }
                     r = multiPrecisionExp128(unpackedFromD128(x));
                     break;
             }

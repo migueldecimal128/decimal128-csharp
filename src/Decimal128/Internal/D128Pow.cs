@@ -186,7 +186,7 @@ internal static class D128Pow
         // results within its error of a rounding boundary; the ends of the range) takes
         // the multiple-precision path.
         d128 r;
-        if (d128_powFixedPoint(x, y, rounding, ctxnull, out r))
+        if (d128_powFixedPoint(out r, x, y, rounding, ctxnull))
         {
             return r;
         }

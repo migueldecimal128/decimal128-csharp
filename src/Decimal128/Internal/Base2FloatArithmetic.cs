@@ -156,7 +156,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
         ulong r = 0;
         for (int i = BN + 1; i >= 0; i--)
         {
-            q[i] = divide128By64(r, (i >= 2) ? a.w[i - 2] : 0, d, out r);
+            q[i] = divide128By64(out r, r, (i >= 2) ? a.w[i - 2] : 0, d);
         }
         return norm(q, BN + 2, a.e, a.neg);
     }
@@ -168,7 +168,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
         ulong r = 0;
         for (int i = BN + 1; i >= 0; i--)
         {
-            q[i] = udiv128_pow10(r, (i >= 2) ? a.w[i - 2] : 0, k, out r);
+            q[i] = udiv128_pow10(out r, r, (i >= 2) ? a.w[i - 2] : 0, k);
         }
         return norm(q, BN + 2, a.e, a.neg);
     }
@@ -223,13 +223,13 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
         {
             for (int i = 0; i < BN + 2; i++)
             {
-                x[i] = add64(x[i], z[i], c, out c);
+                x[i] = add64(out c, x[i], z[i], c);
             }
             return norm(x, BN + 2, a.e + 64, a.neg);
         }
         for (int i = 0; i < BN + 2; i++)
         {
-            x[i] = sub64(x[i], z[i], c, out c);
+            x[i] = sub64(out c, x[i], z[i], c);
         }
         if (c != 0)
         {
@@ -253,7 +253,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
 
     /// <summary>C's frexp: d = m 2^e with |m| in [0.5, 1), or m = d and e = 0 for zero, an
     /// infinity or a NaN.</summary>
-    private static double frexp(double d, out int e)
+    private static double frexp(out int e, double d)
     {
         e = 0;
         if ((d == 0) || !double.IsFinite(d))
@@ -277,7 +277,7 @@ internal abstract class Base2FloatArithmetic<N> where N : struct, IWideWordCount
 
     internal static Base2Float ofDouble(double d)
     {
-        double m = frexp(d, out int e);
+        double m = frexp(out int e, d);
         return scale(of((long)Math.ScaleB(m, 53)), e - 53);
     }
 

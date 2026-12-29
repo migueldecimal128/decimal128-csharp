@@ -170,7 +170,7 @@ internal static class D128Print
 
     // Builds only the lanes `u` needs: one below 1e8, two below 1e16, else three.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void u64ToLanes(ulong u, out ulong l0, out ulong l1, out ulong l2)
+    private static void u64ToLanes(out ulong l0, out ulong l1, out ulong l2, ulong u)
     {
         if (u < U64_1E8)
         {
@@ -243,7 +243,7 @@ internal static class D128Print
         {
             n = 1;
         }
-        u64ToLanes(u, out ulong l0, out ulong l1, out ulong l2);
+        u64ToLanes(out ulong l0, out ulong l1, out ulong l2, u);
         dst[0] = ascii_minus;
         int p = 24 - n;
         int j = 0;
@@ -260,7 +260,7 @@ internal static class D128Print
     private static int renderDecimalU64(bool sign, ulong u, int n, int f, Span<byte> dst)
     {
         int s = (sign) ? 1 : 0;
-        u64ToLanes(u, out ulong l0, out ulong l1, out ulong l2);
+        u64ToLanes(out ulong l0, out ulong l1, out ulong l2, u);
         dst[0] = ascii_minus;
         int p = 24 - n;
         if (n > f)
@@ -319,7 +319,7 @@ internal static class D128Print
     // of length s (0 or 1): the digits and point words, the point's place after the sign,
     // and the length without the sign.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint words8Digits(uint f, ulong c, out ulong digits, out ulong point, out uint before)
+    private static uint words8Digits(out ulong digits, out ulong point, out uint before, uint f, ulong c)
     {
         ulong w = ascii8Digits(c);
         ulong c1 = c | 1;
@@ -344,7 +344,7 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int renderDecimal8Digits(uint s, uint f, ulong c, ref byte o)
     {
-        uint total = words8Digits(f, c, out ulong digits, out ulong point, out uint before);
+        uint total = words8Digits(out ulong digits, out ulong point, out uint before, f, c);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
         storeEightBytes(ref Unsafe.Add(ref o, (nint)s), digits);
         storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + before)), point);
@@ -356,7 +356,7 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string stringifyDecimal8Digits(uint s, uint f, ulong c)
     {
-        uint total = words8Digits(f, c, out ulong digits, out ulong point, out uint before);
+        uint total = words8Digits(out ulong digits, out ulong point, out uint before, f, c);
         Unsafe.SkipInit(out StringScratch text);
         ref char o = ref text.c;
         o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
@@ -384,7 +384,7 @@ internal static class D128Print
     // The lanes of 10^8 <= c < 10^16: hi's lane shifted down past its leading zeros, and
     // lo's; returns hi's digit count, 1 to 8.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint splitHalves16Digits(ulong c, out ulong hiLane, out ulong loLane)
+    private static uint splitHalves16Digits(out ulong hiLane, out ulong loLane, ulong c)
     {
         ulong hi = (ulong)umulHi_64_64x64((long)c, M_U64_DIV_1E8_LANE) >> 26;
         ulong lo = c - hi * U64_1E8;
@@ -400,7 +400,7 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int renderInteger16Digits(uint s, ulong c, ref byte o)
     {
-        uint nh = splitHalves16Digits(c, out ulong hiLane, out ulong loLane);
+        uint nh = splitHalves16Digits(out ulong hiLane, out ulong loLane, c);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
         storeEightBytes(ref Unsafe.Add(ref o, (nint)s), hiLane);
         storeEightBytes(ref Unsafe.Add(ref o, (nint)(s + nh)), loLane);
@@ -412,7 +412,7 @@ internal static class D128Print
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string stringifyInteger16Digits(uint s, ulong c)
     {
-        uint nh = splitHalves16Digits(c, out ulong hiLane, out ulong loLane);
+        uint nh = splitHalves16Digits(out ulong hiLane, out ulong loLane, c);
         Unsafe.SkipInit(out StringScratch text);
         ref char o = ref text.c;
         o = (char)ascii_minus; // overwritten by the first digit unless the sign is set
