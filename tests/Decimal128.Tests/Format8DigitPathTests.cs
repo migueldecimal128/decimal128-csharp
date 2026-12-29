@@ -11,7 +11,7 @@ namespace Decimal128.Tests;
 // to 0, auto and engineering styles) against the general writer stringifyDecimalFull: the
 // same text and length for every coefficient below 200000, the coefficients at each power
 // of ten up to 10^9, and qExp -8 to 1 (the edges of the range included), both signs.
-public class EightDigitPathFormatTests
+public class Format8DigitPathTests
 {
     private static d128 Make(bool sign, int qExp, long c) =>
         new d128(c, ((long)qExp << 50) | ((sign ? 1L : 0L) << 49));

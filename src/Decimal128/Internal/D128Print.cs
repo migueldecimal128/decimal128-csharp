@@ -188,9 +188,9 @@ internal static class D128Print
 
     // Writes the 8 bytes of w (first character in the low byte) at dst[i .. i + 7].
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void storeLane(Span<byte> dst, int i, ulong w)
+    private static void storeLane(Span<byte> buffer, int at, ulong lane)
     {
-        BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(i, 8), w);
+        BinaryPrimitives.WriteUInt64LittleEndian(buffer.Slice(at, 8), lane);
     }
 
     // v < 1e8 -> its 8 decimal digits as one lane: v / 1e4 by multiply-high, then one
