@@ -248,7 +248,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
         // frame of its own; everything else is tryFormatUtf8.
         if (format.IsEmpty && (utf8Destination.Length >= D128Print.FORMAT_INTO_ROOM))
         {
-            bytesWritten = D128Print.d128_formatInto(core, D128Print.FORMAT_AUTO, utf8Destination);
+            bytesWritten = D128Print.d128_formatInto(utf8Destination, core, D128Print.FORMAT_AUTO);
             return true;
         }
         return tryFormatUtf8(utf8Destination, out bytesWritten, format);
@@ -262,11 +262,11 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
         int style = formatStyle(format);
         if (utf8Destination.Length >= D128Print.FORMAT_INTO_ROOM)
         {
-            bytesWritten = D128Print.d128_formatInto(core, style, utf8Destination);
+            bytesWritten = D128Print.d128_formatInto(utf8Destination, core, style);
             return true;
         }
         Span<byte> scratch = stackalloc byte[D128Print.FORMAT_INTO_ROOM];
-        int n = D128Print.d128_formatInto(core, style, scratch);
+        int n = D128Print.d128_formatInto(scratch, core, style);
         if (n > utf8Destination.Length)
         {
             bytesWritten = 0;
@@ -285,7 +285,7 @@ public readonly struct Decimal128 : IEquatable<Decimal128>, IComparable<Decimal1
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
     {
         Span<byte> scratch = stackalloc byte[D128Print.FORMAT_INTO_ROOM];
-        int n = D128Print.d128_formatInto(core, formatStyle(format), scratch);
+        int n = D128Print.d128_formatInto(scratch, core, formatStyle(format));
         if (n > destination.Length)
         {
             charsWritten = 0;

@@ -45,15 +45,15 @@ internal static class IntegerParsePrint
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void uIntToASCII<T>(int digitPrintCount, int u, ref T ascii, int off) where T : unmanaged
+    internal static void uIntToASCII<T>(ref T ascii, int off, int digitPrintCount, int u) where T : unmanaged
     {
         verify("", u >= 0);
-        u64ToASCII(digitPrintCount, (long)u, ref ascii, off);
+        u64ToASCII(ref ascii, off, digitPrintCount, (long)u);
     }
 
     // Render the low `digitPrintCount` decimal digits of `value` into `ascii`
     // starting at `off`. Returns `digitPrintCount`.
-    internal static void u64ToASCII<T>(int digitPrintCount, long value, ref T ascii, int off) where T : unmanaged
+    internal static void u64ToASCII<T>(ref T ascii, int off, int digitPrintCount, long value) where T : unmanaged
     {
         int digitsRemaining = digitPrintCount;
         int ich = off + digitsRemaining;
@@ -63,19 +63,19 @@ internal static class IntegerParsePrint
             long q = ushr_64_64(umulHi_64_64x64(t, mU64Div1e8), sU64Div1e8Hi);
             long r = t - (q * divisor1e8);
             t = q;
-            render8DigitsBeforeIndex(r, ref ascii, ich);
+            render8DigitsBeforeIndex(ref ascii, ich, r);
             ich -= 8;
             digitsRemaining -= 8;
         }
         if (digitsRemaining > 0)
         {
-            renderTailDigitsBeforeIndex(digitsRemaining, t, ref ascii, ich);
+            renderTailDigitsBeforeIndex(ref ascii, ich, digitsRemaining, t);
         }
     }
 
     // Render the low `digitPrintCount` decimal digits of `value` into `ascii`
     // starting at `off`. Returns `digitPrintCount`.
-    internal static void renderU128<T>(int digitPrintCount, U128 value, ref T ascii, int off) where T : unmanaged
+    internal static void renderU128<T>(ref T ascii, int off, int digitPrintCount, U128 value) where T : unmanaged
     {
         long hi = value.dw1;
         long lo = value.dw0;
@@ -97,7 +97,7 @@ internal static class IntegerParsePrint
 
             lo = (q1 << 32) + q0;
             hi = q2;
-            render8DigitsBeforeIndex(r0, ref ascii, ich);
+            render8DigitsBeforeIndex(ref ascii, ich, r0);
             ich -= 8;
             remainingDigitCount -= 8;
         }
@@ -106,19 +106,19 @@ internal static class IntegerParsePrint
             long q = ushr_64_64(umulHi_64_64x64(lo, mU64Div1e8), sU64Div1e8Hi);
             long r = lo - (q * divisor1e8);
             lo = q;
-            render8DigitsBeforeIndex(r, ref ascii, ich);
+            render8DigitsBeforeIndex(ref ascii, ich, r);
             ich -= 8;
             remainingDigitCount -= 8;
         }
         if (remainingDigitCount > 0)
         {
-            renderTailDigitsBeforeIndex(remainingDigitCount, lo, ref ascii, ich);
+            renderTailDigitsBeforeIndex(ref ascii, ich, remainingDigitCount, lo);
         }
     }
 
     // Writes the 8 digits of dw < 1e8 to ascii[offMaxx - 8 .. offMaxx - 1]: two
     // storeAscii4Digits stores.
-    private static void render8DigitsBeforeIndex<T>(long dw, ref T ascii, int offMaxx) where T : unmanaged
+    private static void render8DigitsBeforeIndex<T>(ref T ascii, int offMaxx, long dw) where T : unmanaged
     {
         verify("", offMaxx >= 8 && offMaxx <= 64);
         long abcd = ushr_64_64(umulHi_64_64x64(dw, mU64Div1e4), sU64Div1e4Hi);
@@ -128,7 +128,7 @@ internal static class IntegerParsePrint
         storeAscii4Digits(ref Unsafe.Add(ref p, 4), (ulong)efgh);
     }
 
-    internal static void renderTailDigitsBeforeIndex<T>(int renderDigitCount, long value, ref T ascii, int offMaxx) where T : unmanaged
+    internal static void renderTailDigitsBeforeIndex<T>(ref T ascii, int offMaxx, int renderDigitCount, long value) where T : unmanaged
     {
         long t = value;
         int remainingDigitCount = renderDigitCount;

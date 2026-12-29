@@ -82,7 +82,7 @@ internal static class D128Print
     // A coefficient below 10^8 at qExp -6 to 0 in the auto and engineering styles takes
     // the 8-digit path, an integer from 10^8 to below 10^16 in those styles the 16-digit
     // integer path; everything else is renderDecimalGeneral.
-    internal static int d128_formatInto(d128 x, int formatStyle, Span<byte> dst)
+    internal static int d128_formatInto(Span<byte> dst, d128 x, int formatStyle)
     {
         verify("d128_formatInto: dst needs 64 bytes", (dst.Length >= FORMAT_INTO_ROOM));
         // No finite test: a non-finite value has NON_FINITE_BIAS in its coefficient's high
@@ -95,15 +95,15 @@ internal static class D128Print
                 ((uint)(qExp - minPlainExponent) <= (uint)-minPlainExponent))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
-                return renderDecimal8Digits(s, (uint)-qExp, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
+                return renderDecimal8Digits(ref MemoryMarshal.GetReference(dst), s, (uint)-qExp, (ulong)c.dw0);
             }
             if ((c.dw1 == 0) && (qExp == 0) && ((ulong)c.dw0 < U64_1E16))
             {
                 uint s = (d128.d128_signFlag(x)) ? 1u : 0u;
-                return renderInteger16Digits(s, (ulong)c.dw0, ref MemoryMarshal.GetReference(dst));
+                return renderInteger16Digits(ref MemoryMarshal.GetReference(dst), s, (ulong)c.dw0);
             }
         }
-        return renderDecimalGeneral(x, formatStyle, dst);
+        return renderDecimalGeneral(dst, x, formatStyle);
     }
 
     // d128_formatInto's paths past the 8-digit and 16-digit integer paths, out of line:
@@ -115,7 +115,7 @@ internal static class D128Print
     // above, exponential, engineering-with-exponent and coefficient-qExp output, plain
     // output whose adjusted exponent is below -6) renders through renderDecimalFull.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int renderDecimalGeneral(d128 x, int formatStyle, Span<byte> dst)
+    private static int renderDecimalGeneral(Span<byte> dst, d128 x, int formatStyle)
     {
         if (((formatStyle == FORMAT_AUTO) || (formatStyle == FORMAT_ENGINEERING)) && d128.d128_isFinite(x))
         {
@@ -126,17 +126,17 @@ internal static class D128Print
                 int qExp = d128.d128_qExp(x);
                 if (qExp == 0)
                 {
-                    return renderIntegerU64(sign, (ulong)c.dw0, dst);
+                    return renderIntegerU64(dst, sign, (ulong)c.dw0);
                 }
                 int n = digitLen_int_128(c.dw0, 0);
                 int eExp = qExp + ((n == 0) ? 0 : n - 1);
                 if ((qExp < 0) && (eExp >= minPlainExponent))
                 {
-                    return renderDecimalU64(sign, (ulong)c.dw0, n, -qExp, dst);
+                    return renderDecimalU64(dst, sign, (ulong)c.dw0, n, -qExp);
                 }
             }
         }
-        return renderDecimalFull(x, formatStyle, ref MemoryMarshal.GetReference(dst));
+        return renderDecimalFull(ref MemoryMarshal.GetReference(dst), x, formatStyle);
     }
 
     // The room d128_formatInto needs in its destination.
@@ -235,7 +235,7 @@ internal static class D128Print
     }
 
     // Integer output of coefficient u, with a leading minus when sign is set.
-    private static int renderIntegerU64(bool sign, ulong u, Span<byte> dst)
+    private static int renderIntegerU64(Span<byte> dst, bool sign, ulong u)
     {
         int s = (sign) ? 1 : 0;
         int n = digitLen_int_128((long)u, 0);
@@ -257,7 +257,7 @@ internal static class D128Print
 
     // Decimal-point output of an n-digit coefficient u (n 0..20) with f digits after the
     // point (f - n <= 5; f <= 6 when n is 0).
-    private static int renderDecimalU64(bool sign, ulong u, int n, int f, Span<byte> dst)
+    private static int renderDecimalU64(Span<byte> dst, bool sign, ulong u, int n, int f)
     {
         int s = (sign) ? 1 : 0;
         u64ToLanes(out ulong l0, out ulong l1, out ulong l2, u);
@@ -342,7 +342,7 @@ internal static class D128Print
     // The 8-digit path into d128_formatInto's destination `o` (64 bytes of room): returns
     // the length.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int renderDecimal8Digits(uint s, uint f, ulong c, ref byte o)
+    private static int renderDecimal8Digits(ref byte o, uint s, uint f, ulong c)
     {
         uint total = words8Digits(out ulong digits, out ulong point, out uint before, f, c);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
@@ -398,7 +398,7 @@ internal static class D128Print
     // Integer output of 10^8 <= c < 10^16 after a sign of length s (0 or 1), into
     // d128_formatInto's destination `o` (64 bytes of room): returns the length.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int renderInteger16Digits(uint s, ulong c, ref byte o)
+    private static int renderInteger16Digits(ref byte o, uint s, ulong c)
     {
         uint nh = splitHalves16Digits(out ulong hiLane, out ulong loLane, c);
         o = ascii_minus; // overwritten by the first digit unless the sign is set
@@ -439,20 +439,20 @@ internal static class D128Print
     // without a string.
 
     // Renders x in formatStyle at ascii[0 ..]; returns the length.
-    private static int renderDecimalFull(d128 x, int formatStyle, ref byte ascii)
+    private static int renderDecimalFull(ref byte ascii, d128 x, int formatStyle)
     {
         // A minus sign is always written at index 0; routines overwrite it for
         // non-negative values.
         ascii = ascii_minus;
         if (d128.d128_isFinite(x))
         {
-            return toFiniteBytes(d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle, ref ascii);
+            return toFiniteBytes(ref ascii, d128.d128_signFlag(x), d128.d128_qExp(x), d128.d128_u128(x), formatStyle);
         }
         if (formatStyle == FORMAT_INTEL_LIBBID)
         {
-            return toIntelLibbidNonFiniteBytes(x, ref ascii);
+            return toIntelLibbidNonFiniteBytes(ref ascii, x);
         }
-        return toNonFiniteBytes(x, ref ascii);
+        return toNonFiniteBytes(ref ascii, x);
     }
 
     // Copies the characters of the literal s into ascii; returns its length.
@@ -467,7 +467,7 @@ internal static class D128Print
         return n;
     }
 
-    private static int toNonFiniteBytes(d128 x, ref byte ascii)
+    private static int toNonFiniteBytes(ref byte ascii, d128 x)
     {
         int signBit = d128.d128_signBit(x);
         if (d128.d128_isInfinite(x))
@@ -504,41 +504,41 @@ internal static class D128Print
         i += 1;
         Unsafe.Add(ref ascii, i) = ascii_N;
         i += 1;
-        renderU128(digitLen, nanPayload, ref ascii, i);
+        renderU128(ref ascii, i, digitLen, nanPayload);
         return totalLen;
     }
 
-    private static int toFiniteBytes(bool sign, int qExp, U128 u128, int formatStyle, ref byte ascii)
+    private static int toFiniteBytes(ref byte ascii, bool sign, int qExp, U128 u128, int formatStyle)
     {
         int digitLen = digitLen_int_128(u128.dw0, u128.dw1);
         int eExp = qExp + ((digitLen == 0) ? 0 : digitLen - 1);
         if (formatStyle == FORMAT_COEFFICIENT_QEXP)
         {
-            return toCoefficientQExpBytes(sign, qExp, u128, digitLen, ref ascii);
+            return toCoefficientQExpBytes(ref ascii, sign, qExp, u128, digitLen);
         }
         if (formatStyle == FORMAT_INTEL_LIBBID)
         {
-            return toIntelLibbidBytes(sign, qExp, u128, digitLen, ref ascii);
+            return toIntelLibbidBytes(ref ascii, sign, qExp, u128, digitLen);
         }
         if (formatStyle != FORMAT_EXPONENTIAL)
         {
             if (qExp == 0)
             {
-                return toIntegerBytes(sign, u128, ref ascii);
+                return toIntegerBytes(ref ascii, sign, u128);
             }
             if (qExp < 0 && eExp >= minPlainExponent)
             {
-                return toDecimalPointBytes(sign, qExp, u128, digitLen, ref ascii);
+                return toDecimalPointBytes(ref ascii, sign, qExp, u128, digitLen);
             }
             if (formatStyle == FORMAT_ENGINEERING)
             {
-                return toEngineeringBytes(sign, eExp, u128, digitLen, ref ascii);
+                return toEngineeringBytes(ref ascii, sign, eExp, u128, digitLen);
             }
         }
-        return toExponentialBytes(sign, eExp, u128, digitLen, ref ascii);
+        return toExponentialBytes(ref ascii, sign, eExp, u128, digitLen);
     }
 
-    private static int toIntegerBytes(bool sign, U128 u128, ref byte ascii)
+    private static int toIntegerBytes(ref byte ascii, bool sign, U128 u128)
     {
         long signBit = ((sign) ? 1L : 0L);
         if (cmp_int_128x128(u128.dw0, u128.dw1, smallIntegerMaxx, 0) < 0)
@@ -553,11 +553,11 @@ internal static class D128Print
         {
             ascii = ascii_minus;
         }
-        renderU128(digitLen, u128, ref ascii, signLen);
+        renderU128(ref ascii, signLen, digitLen, u128);
         return signLen + digitLen;
     }
 
-    private static int toDecimalPointBytes(bool sign, int qExp, U128 u128, int digitLen, ref byte ascii)
+    private static int toDecimalPointBytes(ref byte ascii, bool sign, int qExp, U128 u128, int digitLen)
     {
         int digitsRightOfDecimal = -qExp;
         int leadingZeroCount = Math.Max(1 + digitsRightOfDecimal - digitLen, 0);
@@ -578,11 +578,11 @@ internal static class D128Print
                 Unsafe.Add(ref ascii, idx) = ascii_0;
                 idx += 1;
             }
-            renderU128(digitLen, u128, ref ascii, signLen + leadingZeroCount + 1);
+            renderU128(ref ascii, signLen + leadingZeroCount + 1, digitLen, u128);
             return totalLen;
         }
 
-        renderU128(digitLen, u128, ref ascii, signLen);
+        renderU128(ref ascii, signLen, digitLen, u128);
         int iDot = totalLen - digitsRightOfDecimal - 1;
         int i = totalLen - 1;
         while (i > iDot)
@@ -605,7 +605,7 @@ internal static class D128Print
         storeFourBytes(ref p, ascii4Digits((ulong)e) >> (8 * (4 - n)));
     }
 
-    private static int toExponentialBytes(bool sign, int eExp, U128 u128, int digitLen, ref byte ascii)
+    private static int toExponentialBytes(ref byte ascii, bool sign, int eExp, U128 u128, int digitLen)
     {
         int eExpMask = eExp >> 31;
         int eExpAbs = (eExp ^ eExpMask) - eExpMask;
@@ -619,7 +619,7 @@ internal static class D128Print
         {
             ascii = ascii_minus;
         }
-        renderU128(printedDigitLen, u128, ref ascii, signLen + decimalPointLen);
+        renderU128(ref ascii, signLen + decimalPointLen, printedDigitLen, u128);
         if (decimalPointLen > 0)
         {
             Unsafe.Add(ref ascii, signLen) = Unsafe.Add(ref ascii, signLen + 1);
@@ -632,7 +632,7 @@ internal static class D128Print
         return totalLen;
     }
 
-    private static int toEngineeringBytes(bool sign, int eExp, U128 u128, int digitLen, ref byte ascii)
+    private static int toEngineeringBytes(ref byte ascii, bool sign, int eExp, U128 u128, int digitLen)
     {
         int signLen = sign ? 1 : 0;
         bool isZero = digitLen == 0;
@@ -690,7 +690,7 @@ internal static class D128Print
             int decimalPointLen = (digitLen > leftOfRadixPointCount) ? 1 : 0;
             int expAlignZeroCount = Math.Min(Math.Max(0, 1 + fnzExpAdjustment - digitLen), 2);
 
-            renderU128(digitLen, u128, ref ascii, signLen + decimalPointLen);
+            renderU128(ref ascii, signLen + decimalPointLen, digitLen, u128);
 
             if (expAlignZeroCount >= 1)
             {
@@ -726,7 +726,7 @@ internal static class D128Print
         return totalLen;
     }
 
-    private static int toCoefficientQExpBytes(bool sign, int qExp, U128 u128, int digitLen, ref byte ascii)
+    private static int toCoefficientQExpBytes(ref byte ascii, bool sign, int qExp, U128 u128, int digitLen)
     {
         int signLen = sign ? 1 : 0;
         int qExpAbs = (qExp < 0) ? -qExp : qExp;
@@ -739,7 +739,7 @@ internal static class D128Print
             ascii = ascii_minus;
         }
         int i = signLen;
-        renderU128(printedDigitLen, u128, ref ascii, signLen);
+        renderU128(ref ascii, signLen, printedDigitLen, u128);
         i += printedDigitLen;
         Unsafe.Add(ref ascii, i) = ascii_E;
         i += 1;
@@ -753,15 +753,15 @@ internal static class D128Print
 
     // FORMAT_INTEL_LIBBID, the text of Intel libbid's bid128_to_string: the coefficient and
     // qExp form with a sign always, + or -.
-    private static int toIntelLibbidBytes(bool sign, int qExp, U128 u128, int digitLen, ref byte ascii)
+    private static int toIntelLibbidBytes(ref byte ascii, bool sign, int qExp, U128 u128, int digitLen)
     {
         ascii = (sign) ? ascii_minus : ascii_plus;
-        return 1 + toCoefficientQExpBytes(false, qExp, u128, digitLen, ref Unsafe.Add(ref ascii, 1));
+        return 1 + toCoefficientQExpBytes(ref Unsafe.Add(ref ascii, 1), false, qExp, u128, digitLen);
     }
 
     // FORMAT_INTEL_LIBBID's infinities and NaNs: +Inf, -Inf, +NaN, -NaN, +SNaN, -SNaN. A NaN's
     // payload is not shown, as bid128_to_string does not show it.
-    private static int toIntelLibbidNonFiniteBytes(d128 x, ref byte ascii)
+    private static int toIntelLibbidNonFiniteBytes(ref byte ascii, d128 x)
     {
         int signBit = d128.d128_signBit(x);
         int index = (d128.d128_isInfinite(x)) ? 0 : ((d128.d128_isNotSignaling(x)) ? 2 : 4);
@@ -832,7 +832,7 @@ internal static class D128Print
             i += 1;
             writeByte(ascii, i, ascii_N);
             i += 1;
-            renderU128(state.digitLen, state.nanPayload, ref MemoryMarshal.GetReference(ascii), i);
+            renderU128(ref MemoryMarshal.GetReference(ascii), i, state.digitLen, state.nanPayload);
         });
     }
 
@@ -896,7 +896,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
+            renderU128(ref MemoryMarshal.GetReference(ascii), state.signLen, state.digitLen, state.u128);
         });
     }
 
@@ -923,12 +923,12 @@ internal static class D128Print
                     writeByte(ascii, idx, ascii_0);
                     idx += 1;
                 }
-                renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.leadingZeroCount + 1);
+                renderU128(ref MemoryMarshal.GetReference(ascii), state.signLen + state.leadingZeroCount + 1, state.digitLen, state.u128);
                 return;
             }
 
             // leadingZeroCount == 0
-            renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
+            renderU128(ref MemoryMarshal.GetReference(ascii), state.signLen, state.digitLen, state.u128);
             int iDot = ascii.Length - state.digitsRightOfDecimal - 1;
             int i = ascii.Length - 1;
             while (i > iDot)
@@ -972,7 +972,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            renderU128(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + state.decimalPointLen);
+            renderU128(ref MemoryMarshal.GetReference(ascii), state.signLen + state.decimalPointLen, state.printedDigitLen, state.u128);
             if (state.decimalPointLen > 0)
             {
                 writeByte(ascii, state.signLen, readByte(ascii, state.signLen + 1));
@@ -1055,7 +1055,7 @@ internal static class D128Print
                 int expAlignZeroCount = Math.Min(Math.Max(0, 1 + state.fnzExpAdjustment - state.digitLen), 2);
                 int leftOfRadixPointCount = 1 + state.fnzExpAdjustment;
                 int decimalPointLen = (state.digitLen > leftOfRadixPointCount) ? 1 : 0;
-                renderU128(state.digitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen + decimalPointLen);
+                renderU128(ref MemoryMarshal.GetReference(ascii), state.signLen + decimalPointLen, state.digitLen, state.u128);
 
                 if (expAlignZeroCount >= 1)
                 {
@@ -1106,7 +1106,7 @@ internal static class D128Print
             {
                 writeByte(ascii, 0, ascii_minus);
             }
-            renderU128(state.printedDigitLen, state.u128, ref MemoryMarshal.GetReference(ascii), state.signLen);
+            renderU128(ref MemoryMarshal.GetReference(ascii), state.signLen, state.printedDigitLen, state.u128);
             int idx = state.signLen + state.printedDigitLen;
             writeByte(ascii, idx, ascii_E);
             writeByte(ascii, idx + 1, state.expSignByte);

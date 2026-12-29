@@ -31,7 +31,7 @@ public class EightDigitPathFormatTests
                     {
                         Assert.Fail($"d128_format c={c} qExp={qExp} sign={sign} style={style}: got \"{got}\" want \"{want}\"");
                     }
-                    int n = D128Print.d128_formatInto(x, style, buf);
+                    int n = D128Print.d128_formatInto(buf, x, style);
                     if (n != want.Length)
                     {
                         Assert.Fail($"d128_formatInto c={c} qExp={qExp} sign={sign} style={style}: length {n} want {want.Length}");
