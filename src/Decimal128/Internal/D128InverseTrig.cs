@@ -392,131 +392,106 @@ internal static class D128InverseTrig
         return inverseTrigImpl(pi, neg, left, yc, yq, xc, xq, rounding, ctxnull);
     }
 
-    private static d128 asin(d128 x, Round r, context? c)
-    {
-        return arcSineCosine(false, false, x, r, c);
-    }
-    private static d128 acos(d128 x, Round r, context? c)
-    {
-        return arcSineCosine(true, false, x, r, c);
-    }
-    private static d128 atan(d128 x, Round r, context? c)
-    {
-        return arcTangent(false, x, r, c);
-    }
-    private static d128 asinPi(d128 x, Round r, context? c)
-    {
-        return arcSineCosine(false, true, x, r, c);
-    }
-    private static d128 acosPi(d128 x, Round r, context? c)
-    {
-        return arcSineCosine(true, true, x, r, c);
-    }
-    private static d128 atanPi(d128 x, Round r, context? c)
-    {
-        return arcTangent(true, x, r, c);
-    }
-
     internal static d128 d128_asin_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        return asin(x, rounding, ctxnull);
+        return arcSineCosine(false, false, x, rounding, ctxnull);
     }
     internal static d128 d128_asin_tte(d128 x)
     {
-        return asin(x, Round.ROUND_TIES_TO_EVEN, null);
+        return arcSineCosine(false, false, x, Round.ROUND_TIES_TO_EVEN, null);
     }
     internal static d128 d128_asin_rnd(d128 x, Round rnd)
     {
-        return asin(x, rnd, null);
+        return arcSineCosine(false, false, x, rnd, null);
     }
     internal static d128 d128_asin_ctx(d128 x, context ctx)
     {
-        return asin(x, ctx.round, ctx);
+        return arcSineCosine(false, false, x, ctx.round, ctx);
     }
 
     internal static d128 d128_acos_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        return acos(x, rounding, ctxnull);
+        return arcSineCosine(true, false, x, rounding, ctxnull);
     }
     internal static d128 d128_acos_tte(d128 x)
     {
-        return acos(x, Round.ROUND_TIES_TO_EVEN, null);
+        return arcSineCosine(true, false, x, Round.ROUND_TIES_TO_EVEN, null);
     }
     internal static d128 d128_acos_rnd(d128 x, Round rnd)
     {
-        return acos(x, rnd, null);
+        return arcSineCosine(true, false, x, rnd, null);
     }
     internal static d128 d128_acos_ctx(d128 x, context ctx)
     {
-        return acos(x, ctx.round, ctx);
+        return arcSineCosine(true, false, x, ctx.round, ctx);
     }
 
     internal static d128 d128_atan_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        return atan(x, rounding, ctxnull);
+        return arcTangent(false, x, rounding, ctxnull);
     }
     internal static d128 d128_atan_tte(d128 x)
     {
-        return atan(x, Round.ROUND_TIES_TO_EVEN, null);
+        return arcTangent(false, x, Round.ROUND_TIES_TO_EVEN, null);
     }
     internal static d128 d128_atan_rnd(d128 x, Round rnd)
     {
-        return atan(x, rnd, null);
+        return arcTangent(false, x, rnd, null);
     }
     internal static d128 d128_atan_ctx(d128 x, context ctx)
     {
-        return atan(x, ctx.round, ctx);
+        return arcTangent(false, x, ctx.round, ctx);
     }
 
     internal static d128 d128_asinPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        return asinPi(x, rounding, ctxnull);
+        return arcSineCosine(false, true, x, rounding, ctxnull);
     }
     internal static d128 d128_asinPi_tte(d128 x)
     {
-        return asinPi(x, Round.ROUND_TIES_TO_EVEN, null);
+        return arcSineCosine(false, true, x, Round.ROUND_TIES_TO_EVEN, null);
     }
     internal static d128 d128_asinPi_rnd(d128 x, Round rnd)
     {
-        return asinPi(x, rnd, null);
+        return arcSineCosine(false, true, x, rnd, null);
     }
     internal static d128 d128_asinPi_ctx(d128 x, context ctx)
     {
-        return asinPi(x, ctx.round, ctx);
+        return arcSineCosine(false, true, x, ctx.round, ctx);
     }
 
     internal static d128 d128_acosPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        return acosPi(x, rounding, ctxnull);
+        return arcSineCosine(true, true, x, rounding, ctxnull);
     }
     internal static d128 d128_acosPi_tte(d128 x)
     {
-        return acosPi(x, Round.ROUND_TIES_TO_EVEN, null);
+        return arcSineCosine(true, true, x, Round.ROUND_TIES_TO_EVEN, null);
     }
     internal static d128 d128_acosPi_rnd(d128 x, Round rnd)
     {
-        return acosPi(x, rnd, null);
+        return arcSineCosine(true, true, x, rnd, null);
     }
     internal static d128 d128_acosPi_ctx(d128 x, context ctx)
     {
-        return acosPi(x, ctx.round, ctx);
+        return arcSineCosine(true, true, x, ctx.round, ctx);
     }
 
     internal static d128 d128_atanPi_rnd_ctxnull(d128 x, Round rounding, context? ctxnull)
     {
-        return atanPi(x, rounding, ctxnull);
+        return arcTangent(true, x, rounding, ctxnull);
     }
     internal static d128 d128_atanPi_tte(d128 x)
     {
-        return atanPi(x, Round.ROUND_TIES_TO_EVEN, null);
+        return arcTangent(true, x, Round.ROUND_TIES_TO_EVEN, null);
     }
     internal static d128 d128_atanPi_rnd(d128 x, Round rnd)
     {
-        return atanPi(x, rnd, null);
+        return arcTangent(true, x, rnd, null);
     }
     internal static d128 d128_atanPi_ctx(d128 x, context ctx)
     {
-        return atanPi(x, ctx.round, ctx);
+        return arcTangent(true, x, ctx.round, ctx);
     }
 
     internal static d128 d128_atan2_rnd_ctxnull(d128 y, d128 x, Round rounding, context? ctxnull)
