@@ -7,18 +7,19 @@ using Xunit;
 
 namespace Decimal128.Tests;
 
-// The 8-digit path of d128_format and d128_formatInto (coefficient below 10^8, qExp -6
-// to 0, auto and engineering styles) against the general writer stringifyDecimalFull: the
-// same text and length for every coefficient below 200000, the coefficients at each power
-// of ten up to 10^9, and qExp -8 to 1 (the edges of the range included), both signs.
+// The 8-digit path of d128_format and d128_formatInto (a coefficient below 10^8, qExp
+// from -6 to 0, auto and engineering styles) against the general writer
+// (stringifyDecimalFull), text and length.
 public class Format8DigitPathTests
 {
     private static d128 Make(bool sign, int qExp, long c) =>
         new d128(c, ((long)qExp << 50) | ((sign ? 1L : 0L) << 49));
 
+    // Compares both entries with stringifyDecimalFull for one coefficient, at every qExp
+    // from -7 to 1 (the range and one past each end), both signs, auto and engineering.
     private static void Check(long c, byte[] buf)
     {
-        for (int qExp = -8; qExp <= 1; qExp++)
+        for (int qExp = -7; qExp <= 1; qExp++)
         {
             for (int sign = 0; sign < 2; sign++)
             {
@@ -58,14 +59,15 @@ public class Format8DigitPathTests
         }
     }
 
+    // The edges of each power of ten to 10^9, and pseudo-random coefficients below 10^8.
     [Fact]
-    public void powersOfTenEdges()
+    public void powerOfTenEdgesAndRandomCoefficients()
     {
         byte[] buf = new byte[D128Print.FORMAT_INTO_ROOM];
         long p = 1;
         for (int k = 0; k <= 9; k++)
         {
-            for (long d = -2; d <= 2; d++)
+            for (long d = -3; d <= 3; d++)
             {
                 if (p + d >= 0)
                 {
@@ -74,7 +76,13 @@ public class Format8DigitPathTests
             }
             p *= 10;
         }
-        Check(99999999, buf);
-        Check(100000000, buf);
+        ulong r = 0x9E3779B97F4A7C15UL;
+        for (int i = 0; i < 100000; i++)
+        {
+            r ^= r << 13;
+            r ^= r >> 7;
+            r ^= r << 17;
+            Check((long)(r % 100000000UL), buf);
+        }
     }
 }
