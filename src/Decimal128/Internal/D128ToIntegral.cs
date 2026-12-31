@@ -15,6 +15,7 @@ using static Decimal128.Internal.Verify;
 using static Decimal128.Internal.Tier0;
 using static Decimal128.Internal.U128Arith;
 using static Decimal128.Internal.Finalize;
+using static Decimal128.Internal.FinalizeTte;
 using static Decimal128.Internal.RoundOps;
 using static Decimal128.Internal.D128NextUpDown;
 using static Decimal128.Internal.ResidueCore;
@@ -189,7 +190,121 @@ internal static class D128ToIntegral
     //
     // Non-finite inputs and inputs that are already integral (`qExp >= 0`)
     // are returned unchanged.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static d128 roundToIntegral128_ctxnull(d128 x, Round rounding, context? ctxnull, bool suppressInexact)
+    {
+        if (roundToIntegralDirect(out d128 z, x, rounding, ctxnull, suppressInexact))
+        {
+            return z;
+        }
+        return roundToIntegralGeneral(x, rounding, ctxnull, suppressInexact);
+    }
+
+    // floor(2^128 / 10^k) for k in [20, 34]: one word. The padding (zero) is unused.
+    private static readonly ulong[] RTI_RECIP10_WIDE = new ulong[16]
+    {
+        0x2f394219248446baUL, 0x04b8ed0283a6d3dfUL, 0x0078e480405d7b96UL, 0x000c16d9a0095928UL,
+        0x0001357c299a88eaUL, 0x00001ef2d0f5da7dUL, 0x00000318481895d9UL, 0x0000004f3a68dbc8UL,
+        0x00000007ec3daf94UL, 0x00000000cad2f7f5UL, 0x0000000014484bfeUL, 0x0000000002073accUL,
+        0x000000000033ec47UL, 0x000000000005313aUL, 0x00000000000084ecUL, 0UL,
+    };
+
+    // The direct path: a finite x with k = -qExp fraction digits is divided by 10^k once,
+    // and the quotient rounded by comparing the remainder with half of 10^k. No digit
+    // count and no general finalize: the result is at exponent 0 and below 10^33 + 1, so
+    // it never overflows or needs a second rounding. A one-word coefficient with k <= 19
+    // divides by the reciprocal multiply of the inline quantize (recip5_64); a two-word
+    // one with k <= 34 by one word of floor(2^128 / 10^k) (k >= 20) or by
+    // divRemPow10_recip128. Past those, the coefficient (below 2^64 or 10^34) is under
+    // half of 10^k, so the quotient is 0 and only the directed roundings can make it 1.
+    // An integral finite x is returned unchanged. Round05Up and the specials are not
+    // taken here: roundToIntegralGeneral takes them.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool roundToIntegralDirect(out d128 z, d128 x, Round rounding, context? ctxnull, bool suppressInexact)
+    {
+        z = x;
+        if (!d128.d128_isFinite(x))
+        {
+            return false;
+        }
+        int qExp = d128.d128_qExp(x);
+        if (qExp >= 0)
+        {
+            return true;
+        }
+        int k = -qExp;
+        bool sign = d128.d128_signFlag(x);
+        ulong c0 = (ulong)x.ubdLo64, c1 = (ulong)d128.d128_hi49(x);
+        ulong q0 = 0, q1 = 0;
+        bool above = false, half = false; // the remainder against half of 10^k
+        bool nz = (c0 | c1) != 0;         // the remainder is nonzero
+        if (c1 == 0 && k <= 19)
+        {
+            ulong d = p10lo(k);
+            q0 = mul64(out _, c0 >> k, recip5_64_m(k)) >> recip5_64_s(k);
+            ulong r = c0 - q0 * d;
+            above = r > (d >> 1);
+            half = r == (d >> 1);
+            nz = r != 0;
+        }
+        else if (c1 != 0 && k <= 34)
+        {
+            ulong d0 = p10lo(k), d1 = p10hi(k);
+            ulong r0, r1;
+            if (k >= 20)
+            {
+                // m = floor(2^128 / 10^k) is one word, the quotient below 2^128 / 10^20 <
+                // 2^62, and the estimate floor(c * m / 2^128) is the quotient or one less
+                // (c < 2^113, so c * (2^128 / 10^k - m) < 2^128): one correction.
+                ulong m = RTI_RECIP10_WIDE[(k - 20) & 15];
+                ulong h00 = mul64(out _, c0, m);
+                ulong h10 = mul64(out ulong l10, c1, m);
+                add64(out ulong carry, l10, h00, 0);
+                q0 = h10 + carry;
+                ulong ph = mul64(out ulong pl, q0, d0) + q0 * d1;
+                r0 = sub64(out ulong b, c0, pl, 0);
+                r1 = sub64(out _, c1, ph, b);
+                sub64(out ulong lt, r0, d0, 0);
+                sub64(out lt, r1, d1, lt);
+                ulong ge = lt ^ 1; // 1 when the remainder reaches 10^k
+                q0 += ge;
+                r0 = sub64(out b, r0, d0 & (0 - ge), 0);
+                r1 = sub64(out _, r1, d1 & (0 - ge), b);
+            }
+            else
+            {
+                divRemPow10_recip128(out q0, out q1, out r0, out r1, c0, c1, k);
+            }
+            ulong h0 = (d0 >> 1) | (d1 << 63), h1 = d1 >> 1;
+            above = r1 > h1 || (r1 == h1 && r0 > h0);
+            half = r1 == h1 && r0 == h0;
+            nz = (r0 | r1) != 0;
+        }
+        bool up;
+        switch (rounding)
+        {
+            case Round.ROUND_TIES_TO_EVEN: up = above || (half && (q0 & 1) != 0); break;
+            case Round.ROUND_TIES_TO_AWAY: up = above || half; break;
+            case Round.ROUND_TOWARD_ZERO: up = false; break;
+            case Round.ROUND_TOWARD_POSITIVE: up = nz && !sign; break;
+            case Round.ROUND_TOWARD_NEGATIVE: up = nz && sign; break;
+            case Round.ROUND_AWAY_FROM_ZERO: up = nz; break;
+            default: return false;
+        }
+        q0 = add64(out ulong c, q0, up ? 1UL : 0UL, 0);
+        q1 += c;
+        if (nz && !suppressInexact && ctxnull != null)
+        {
+            ctxnull.flags.set(Exception754.EXC754_INEXACT);
+        }
+        z = d128.d128Pack(sign, 0, (long)q0, (long)q1);
+        return true;
+    }
+
+    // The rest: Round05Up and the specials (the direct path takes every finite x in the
+    // other directions).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static d128 roundToIntegralGeneral(d128 x, Round rounding, context? ctxnull, bool suppressInexact)
     {
         if (rounding == Round.ROUND_05_UP)
         {
