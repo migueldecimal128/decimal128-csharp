@@ -38,6 +38,9 @@ internal static class FixedPointTrig
     private const double TWO_TO_MINUS_128 = TWO_TO_MINUS_64 * TWO_TO_MINUS_64;
     private const double TWO_TO_64 = 18446744073709551616.0;
 
+    private static readonly Fixed192 FIXED_ZERO = new Fixed192(0, 0, 0);
+    private static readonly Fixed192 FIXED_ALMOST_ONE = new Fixed192(ulong.MaxValue, ulong.MaxValue, ulong.MaxValue);
+
     /// <summary>v times 10^e10, v at least 10^-42 and below 2^128, rounded, its relative error
     /// being below 2^-(window + 114) (a 34-digit value is below 2^113 units).</summary>
     private static bool roundValue(out d128 result, Base2Float v, int e10, int window, bool neg, Round rounding,
@@ -107,17 +110,14 @@ internal static class FixedPointTrig
         return new Fixed192(r[0], r[1], r[2]);
     }
 
-    private static readonly Fixed192 FIXED_ZERO = new Fixed192(0, 0, 0);
-    private static readonly Fixed192 FIXED_ALL_ONES = new Fixed192(~0UL, ~0UL, ~0UL);
-
     /// <summary>1/(2d) for d in [0.5, 1), in (0.5, 1): two Newton steps from a double, 53 -&gt; 106
     /// -&gt; 212 bits. Each step is at most the true value (1/d (1 - (1 - dY)^2)), and the products
     /// are low, so Y never passes 1. The result is low by below 4 last bits.</summary>
     private static Fixed192 halfReciprocal(Fixed192 d)
     {
         double y = 0.5 / ((double)d.w2 * TWO_TO_MINUS_64 + (double)d.w1 * TWO_TO_MINUS_128);
-        Fixed192 r = new Fixed192(0, 0, (y >= 1) ? ulong.MaxValue : (ulong)(y * TWO_TO_64)),
-                        half = new Fixed192(0, 0, 1UL << 63);
+        Fixed192 r = new Fixed192(0, 0, (y >= 1) ? ulong.MaxValue : (ulong)(y * TWO_TO_64));
+        Fixed192 half = new Fixed192(0, 0, 1UL << 63);
         for (int i = 0; i < 2; i++)
         {
             // r += 2 r (1/2 - d r)
@@ -241,16 +241,10 @@ internal static class FixedPointTrig
         {
             // g below 2^-12: t = pi g = T 2^(2 - zg), T = (pi/4) G in [0.39, 0.79)
             Span<ulong> gw = stackalloc ulong[3];
-            Span<ulong> tt = stackalloc ulong[3];
-            Span<ulong> t2w = stackalloc ulong[3];
             shr_u64Array(gw, 3, o, no, bits - 192); // G's 192 bits, low by below 1
             Fixed192 t = mul_fixed192(load_fixed192(TRIG_PI_OVER_4, 0), new Fixed192(gw[0], gw[1], gw[2]));
-            Fixed192 tsq = sqr_fixed192(t); // t^2 = tt 2^(4 - 2 zg), 2 zg - 4 at least 22
-            tt[0] = tsq.w0;
-            tt[1] = tsq.w1;
-            tt[2] = tsq.w2;
-            shr_u64Array(t2w, 3, tt, 3, 2 * zg - 4);
-            Fixed192 t2 = new Fixed192(t2w[0], t2w[1], t2w[2]);
+            Fixed192 tt = sqr_fixed192(t); // t^2 = tt 2^(4 - 2 zg), 2 zg - 4 at least 22
+            Fixed192 t2 = shr_fixed192(tt, 2 * zg - 4);
             sinVersSeries(out p, out q, t2);
             sn = sub_fixed192(t, mul_fixed192(t, mul_fixed192(t2, p)));
             vs = mul_fixed192(t2, q);
@@ -287,7 +281,7 @@ internal static class FixedPointTrig
             return false;
         }
         // 1 - vers; for a g below about 2^-96 vers is 0 in 192 bits, and 1 - 2^-192 stands for 1
-        Fixed192 c = ((vs.w0 | vs.w1 | vs.w2) == 0) ? FIXED_ALL_ONES : sub_fixed192(FIXED_ZERO, vs);
+        Fixed192 c = ((vs.w0 | vs.w1 | vs.w2) == 0) ? FIXED_ALMOST_ONE : sub_fixed192(FIXED_ZERO, vs);
         switch (fn)
         {
             case TrigPiFunction.TRIG_PI_FUNCTION_SIN:
@@ -608,8 +602,8 @@ internal static class FixedPointTrig
             den = shl1_fixed192(den);
             s = 2;
         }
-        Fixed192 r = shl_fixed192(mul_fixed192(num, halfReciprocal(den)), s),
-                        a = atanSeries(r, sqr_fixed192(r), ATAN_TABLE_TERMS);
+        Fixed192 r = shl_fixed192(mul_fixed192(num, halfReciprocal(den)), s);
+        Fixed192 a = atanSeries(r, sqr_fixed192(r), ATAN_TABLE_TERMS);
         return below ? sub_fixed192(load_fixed192(TRIG_ATAN_MID, (int)j), a) : add_fixed192(out _, load_fixed192(TRIG_ATAN_MID, (int)j), a);
     }
 
@@ -664,7 +658,7 @@ internal static class FixedPointTrig
         if (pi)
         {
             // 1/pi in 192 bits, low by below 1
-            v = mul_fixed192(v, new Fixed192(TRIG_INV_PI[5], TRIG_INV_PI[6], TRIG_INV_PI[7]));
+            v = mul_fixed192(v, load_fixed192(TRIG_INV_PI.Slice(5), 0));
         }
         // Error. y/x is within 2^-185 of it (each part within 2^-186), and atan changes relatively less
         // than its argument; the series and the reductions add below 8 last bits of 2^-192 and of the
@@ -690,8 +684,8 @@ internal static class FixedPointTrig
     private static Fixed192 halfRootReciprocal(Fixed192 v)
     {
         double y = 0.5 / Math.Sqrt((double)v.w2 * TWO_TO_MINUS_64 + (double)v.w1 * TWO_TO_MINUS_128);
-        Fixed192 s = new Fixed192(0, 0, (y >= 1) ? ulong.MaxValue : (ulong)(y * TWO_TO_64)),
-                        quarter = new Fixed192(0, 0, 1UL << 62);
+        Fixed192 s = new Fixed192(0, 0, (y >= 1) ? ulong.MaxValue : (ulong)(y * TWO_TO_64));
+        Fixed192 quarter = new Fixed192(0, 0, 1UL << 62);
         for (int i = 0; i < 2; i++)
         {
             Fixed192 e = sub_fixed192(mul_fixed192(v, sqr_fixed192(s)), quarter); // v s^2 - 1/4, small
@@ -735,7 +729,7 @@ internal static class FixedPointTrig
             // a below 1/10, a^2 below 1/100; for an a below about 2^-96, a^2 is 0 in 192 bits, and
             // 1 - 2^-192 stands for 1
             Fixed192 a2 = shr_fixed192(sqr_fixed192(am), -2 * ea);
-            vm = ((a2.w0 | a2.w1 | a2.w2) == 0) ? FIXED_ALL_ONES : sub_fixed192(FIXED_ZERO, a2);
+            vm = ((a2.w0 | a2.w1 | a2.w2) == 0) ? FIXED_ALMOST_ONE : sub_fixed192(FIXED_ZERO, a2);
             ev = 0;
         }
         // its root, rm 2^(er - 192): v in [1/4, 1) times 2^(an even power)
