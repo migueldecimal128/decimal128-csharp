@@ -15,7 +15,7 @@
 // Ported from decimal128-c (core/src/FixedPointTrig.c and core/include/FixedPointTrig.h). The
 // tables are in FixedPointTrigTables.cs.
 //
-// In C#: the C's name_base2Float256 functions are Base2FloatArithmetic<Base2Float256>'s, called
+// In C#: the C's name_base2Float functions are Base2FloatArithmetic's, called with 4 words
 // by their C names; subBorrow64 is sub64. Its word buffers are stackalloc'd spans, its
 // out-pointers out parameters; floor and sqrt are Math.Floor and Math.Sqrt.
 
@@ -26,7 +26,7 @@ using static Decimal128.Internal.FixedPointExpLog;
 using static Decimal128.Internal.MultiPrecisionElementary;
 using static Decimal128.Internal.FixedPointTrigTables;
 using static Decimal128.Internal.Base2FloatTables;
-using static Decimal128.Internal.Base2FloatArithmetic<Decimal128.Internal.Base2Float256>;
+using static Decimal128.Internal.Base2FloatArithmetic;
 using static Decimal128.Internal.DivPow10U64Reciprocal;
 
 namespace Decimal128.Internal;
@@ -58,10 +58,10 @@ internal static class FixedPointTrig
     /// less than 2^-250.</summary>
     private static Base2Float sinOverT(Base2Float t2)
     {
-        Base2Float one = of(1), s = one;
+        Base2Float one = of(4, 1), s = one;
         for (ulong n = 10; n >= 1; n--)
         {
-            s = sub(one, divw(mul(t2, s), (2 * n) * (2 * n + 1)));
+            s = sub(4, one, divw(4, mul(4, t2, s), (2 * n) * (2 * n + 1)));
         }
         return s;
     }
@@ -69,10 +69,10 @@ internal static class FixedPointTrig
     /// <summary>cos t = 1 - t^2/2! + t^4/4! - ...</summary>
     private static Base2Float cosSeries(Base2Float t2)
     {
-        Base2Float one = of(1), s = one;
+        Base2Float one = of(4, 1), s = one;
         for (ulong n = 10; n >= 1; n--)
         {
-            s = sub(one, divw(mul(t2, s), (2 * n - 1) * (2 * n)));
+            s = sub(4, one, divw(4, mul(4, t2, s), (2 * n - 1) * (2 * n)));
         }
         return s;
     }
@@ -208,7 +208,7 @@ internal static class FixedPointTrig
             }
             // pi n / 2^a / 100, times 10^(2 - k), below 10^33 for fixedDecimal: sin a little below,
             // tan a little above
-            Base2Float v = divPow10w(scale(mul(load(BASE2_FLOAT_PI, 2), of128(n)), -a), 2);
+            Base2Float v = divPow10w(4, scale(mul(4, load(4, BASE2_FLOAT_PI, 2), of128(4, n)), -a), 2);
             return roundValue(out result, v, 2 - k, 130, neg, rounding, ctxnull);
         }
         Span<ulong> o = stackalloc ulong[7];
@@ -492,17 +492,17 @@ internal static class FixedPointTrig
         // The series in x itself, each 4-word step within 2^-252 of it: R above 244, so the window
         // can be 130, as for the hyperbolic functions near 0. It must be that wide for a short x,
         // whose first terms can be exact in 34 digits: cos 1E-15 = 1 - 5E-31 + 4.2E-62.
-        Base2Float x = pow10(of128(c), q), x2 = sqr(x), v;
+        Base2Float x = pow10(4, of128(4, c), q), x2 = sqr(4, x), v;
         switch (fn)
         {
             case TrigFunction.TRIG_FUNCTION_SIN:
-                v = mul(x, sinOverT(x2));
+                v = mul(4, x, sinOverT(x2));
                 break;
             case TrigFunction.TRIG_FUNCTION_COS:
                 v = cosSeries(x2);
                 break;
             default:
-                v = div(mul(x, sinOverT(x2)), cosSeries(x2));
+                v = div(4, mul(4, x, sinOverT(x2)), cosSeries(x2));
                 break;
         }
         return roundValue(out result, v, 0, 130, (fn == TrigFunction.TRIG_FUNCTION_COS) ? false : xneg, rounding,
@@ -771,29 +771,29 @@ internal static class FixedPointTrig
         // be exact in 34 digits (asin 6E-16 = 6E-16 + 3.6E-47 + ...). t below 10^-3: 13 terms leave out
         // below t^28 < 2^-279 of it; each 4-word step is within 2^-252, so R is above 244 and the
         // window 130.
-        Base2Float t = div(pow10(of128(yc), q), of128(xc)), t2 = sqr(t), one = of(1), s;
+        Base2Float t = div(4, pow10(4, of128(4, yc), q), of128(4, xc)), t2 = sqr(4, t), one = of(4, 1), s;
         if (asin)
         {
             // asin t = t (1 + t^2/6 (1 + 9 t^2/20 (1 + ...))), the ratios (2k - 1)^2 / (2k (2k + 1))
             s = one;
             for (ulong k = 13; k >= 1; k--)
             {
-                s = add(one, divw(mulw(mul(t2, s), (2 * k - 1) * (2 * k - 1)), (2 * k) * (2 * k + 1)));
+                s = add(4, one, divw(4, mulw(4, mul(4, t2, s), (2 * k - 1) * (2 * k - 1)), (2 * k) * (2 * k + 1)));
             }
         }
         else
         {
             // atan t = t (1 - t^2/3 + t^4/5 - ...)
-            s = divw(one, 27);
+            s = divw(4, one, 27);
             for (ulong k = 12;; k--)
             {
-                s = sub(divw(one, 2 * k + 1), mul(t2, s));
+                s = sub(4, divw(4, one, 2 * k + 1), mul(4, t2, s));
                 if (k == 0)
                 {
                     break;
                 }
             }
         }
-        return roundValue(out result, mul(t, s), 0, 130, neg, rounding, ctxnull);
+        return roundValue(out result, mul(4, t, s), 0, 130, neg, rounding, ctxnull);
     }
 }

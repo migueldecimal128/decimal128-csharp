@@ -10,7 +10,7 @@
 // Ported from decimal128-c (core/src/FixedPointHyperbolic.c and
 // core/include/FixedPointHyperbolic.h).
 //
-// In C#: the C's name_base2Float256 functions are Base2FloatArithmetic<Base2Float256>'s, called
+// In C#: the C's name_base2Float functions are Base2FloatArithmetic's, called with 4 words
 // by their C names; its word buffers are stackalloc'd spans, its
 // out-pointers out parameters, and its subBorrow64 sub64.
 
@@ -20,7 +20,7 @@ using static Decimal128.Internal.ElementaryTables;
 using static Decimal128.Internal.FixedPointElementary;
 using static Decimal128.Internal.FixedPointExpLog;
 using static Decimal128.Internal.MultiPrecisionElementary;
-using static Decimal128.Internal.Base2FloatArithmetic<Decimal128.Internal.Base2Float256>;
+using static Decimal128.Internal.Base2FloatArithmetic;
 
 namespace Decimal128.Internal;
 
@@ -37,14 +37,14 @@ internal static class FixedPointHyperbolic
     /// |q| at most 76.</summary>
     private static Base2Float decimalValue(UInt128 c, int q)
     {
-        return pow10(of128(c), q);
+        return pow10(4, of128(4, c), q);
     }
 
     /// <summary>y 10^k from expCore: y has 188 fraction bits.</summary>
     private static Base2Float expValue(Fixed192 y, int k)
     {
         Span<ulong> w = stackalloc ulong[5] { 0, 0, y.w0, y.w1, y.w2 };
-        return pow10(norm(w, 5, 4, false), k);
+        return pow10(4, norm(4, w, 5, 4, false), k);
     }
 
     /// <summary>v, at least 10^-42 and below 2^128, rounded, its error being below 2^-window of a
@@ -137,10 +137,10 @@ internal static class FixedPointHyperbolic
     /// 2^-224 of it. sinh x / x = 1 + x^2/3! + x^4/5! + ...</summary>
     private static Base2Float sinhOverX(Base2Float x2)
     {
-        Base2Float one = of(1), s = one;
+        Base2Float one = of(4, 1), s = one;
         for (ulong n = 7; n >= 1; n--)
         {
-            s = add(one, divw(mul(x2, s), (2 * n) * (2 * n + 1)));
+            s = add(4, one, divw(4, mul(4, x2, s), (2 * n) * (2 * n + 1)));
         }
         return s;
     }
@@ -148,10 +148,10 @@ internal static class FixedPointHyperbolic
     /// <summary>cosh x = 1 + x^2/2! + x^4/4! + ...</summary>
     private static Base2Float coshSeries(Base2Float x2)
     {
-        Base2Float one = of(1), s = one;
+        Base2Float one = of(4, 1), s = one;
         for (ulong n = 7; n >= 1; n--)
         {
-            s = add(one, divw(mul(x2, s), (2 * n - 1) * (2 * n)));
+            s = add(4, one, divw(4, mul(4, x2, s), (2 * n - 1) * (2 * n)));
         }
         return s;
     }
@@ -160,10 +160,10 @@ internal static class FixedPointHyperbolic
     /// 1)^2 / (2n (2n + 1))</summary>
     private static Base2Float asinhOverX(Base2Float x2)
     {
-        Base2Float one = of(1), s = one;
+        Base2Float one = of(4, 1), s = one;
         for (ulong n = 7; n >= 1; n--)
         {
-            s = sub(one, divw(mulw(mul(x2, s), (2 * n - 1) * (2 * n - 1)), (2 * n) * (2 * n + 1)));
+            s = sub(4, one, divw(4, mulw(4, mul(4, x2, s), (2 * n - 1) * (2 * n - 1)), (2 * n) * (2 * n + 1)));
         }
         return s;
     }
@@ -172,10 +172,10 @@ internal static class FixedPointHyperbolic
     /// (2n + 1)</summary>
     private static Base2Float atanhOverX(Base2Float x2)
     {
-        Base2Float one = of(1), s = one;
+        Base2Float one = of(4, 1), s = one;
         for (ulong n = 7; n >= 1; n--)
         {
-            s = add(one, divw(mulw(mul(x2, s), 2 * n - 1), 2 * n + 1));
+            s = add(4, one, divw(4, mulw(4, mul(4, x2, s), 2 * n - 1), 2 * n + 1));
         }
         return s;
     }
@@ -187,23 +187,23 @@ internal static class FixedPointHyperbolic
     private static bool nearZero(out d128 result, HyperbolicFunction fn, bool neg, Base2Float x, Round rounding,
                                  context? ctxnull)
     {
-        Base2Float x2 = sqr(x), v;
+        Base2Float x2 = sqr(4, x), v;
         switch (fn)
         {
             case HyperbolicFunction.HYPERBOLIC_FUNCTION_SINH:
-                v = mul(x, sinhOverX(x2));
+                v = mul(4, x, sinhOverX(x2));
                 break;
             case HyperbolicFunction.HYPERBOLIC_FUNCTION_COSH:
                 v = coshSeries(x2);
                 break;
             case HyperbolicFunction.HYPERBOLIC_FUNCTION_TANH:
-                v = div(mul(x, sinhOverX(x2)), coshSeries(x2));
+                v = div(4, mul(4, x, sinhOverX(x2)), coshSeries(x2));
                 break;
             case HyperbolicFunction.HYPERBOLIC_FUNCTION_ASINH:
-                v = mul(x, asinhOverX(x2));
+                v = mul(4, x, asinhOverX(x2));
                 break;
             default:
-                v = mul(x, atanhOverX(x2)); // atanh
+                v = mul(4, x, atanhOverX(x2)); // atanh
                 break;
         }
         return roundValue(out result, v, 130, neg, rounding, ctxnull);
@@ -240,7 +240,7 @@ internal static class FixedPointHyperbolic
             {
                 return false;
             }
-            Base2Float one = of(1), t = sub(one, scale(inv(add(expValue(y, (int)k), one)), 1));
+            Base2Float one = of(4, 1), t = sub(4, one, scale(inv(4, add(4, expValue(y, (int)k), one)), 1));
             return roundValue(out result, t, 69 + t.e, neg, rounding, ctxnull);
         }
         if (o[4] >= 70)
@@ -275,12 +275,12 @@ internal static class FixedPointHyperbolic
         {
             return false;
         }
-        Base2Float e1 = expValue(y1, (int)k1), e2 = expValue(y2, (int)k2), sum = add(e1, e2);
+        Base2Float e1 = expValue(y1, (int)k1), e2 = expValue(y2, (int)k2), sum = add(4, e1, e2);
         if (fn == HyperbolicFunction.HYPERBOLIC_FUNCTION_COSH)
         {
             return roundValue(out result, scale(sum, -1), 69, false, rounding, ctxnull);
         }
-        Base2Float d = sub(e1, e2);
+        Base2Float d = sub(4, e1, e2);
         return roundValue(out result, scale(d, -1), 69 - (sum.e - d.e), neg, rounding, ctxnull);
     }
 
@@ -296,34 +296,34 @@ internal static class FixedPointHyperbolic
             lnOfTwice(s, c, q);
             return roundLog(out result, s, false, neg, rounding, ctxnull);
         }
-        Base2Float x = decimalValue(c, q), one = of(1);
+        Base2Float x = decimalValue(c, q), one = of(4, 1);
         if ((fn != HyperbolicFunction.HYPERBOLIC_FUNCTION_ACOSH) && (x.e <= -16))
         {
             return nearZero(out result, fn, neg, x, rounding, ctxnull); // below 2^-16
         }
         if (fn == HyperbolicFunction.HYPERBOLIC_FUNCTION_ASINH)
         {
-            lnOfValue(s, add(x, sqrt(add(sqr(x), one)))); // ln(|x| + sqrt(x^2 + 1))
+            lnOfValue(s, add(4, x, sqrt(4, add(4, sqr(4, x), one)))); // ln(|x| + sqrt(4, x^2 + 1))
             return roundLog(out result, s, false, neg, rounding, ctxnull);
         }
         // |x - 1|, exactly when q is from -34 to 0
         Base2Float less = ((q <= 0) && (q >= -34))
                              ? decimalValue((c < powerOfTen128(-q)) ? powerOfTen128(-q) - c : c - powerOfTen128(-q), q)
-                             : sub(x, one);
+                             : sub(4, x, one);
         less.neg = false;
         if ((fn == HyperbolicFunction.HYPERBOLIC_FUNCTION_ACOSH) && (less.e <= -16))
         {
             // d = x - 1 below 2^-16: 2 asinh sqrt(d/2), as nearZero
-            Base2Float half = scale(less, -1), y = sqrt(half);
-            return roundValue(out result, scale(mul(y, asinhOverX(half)), 1), 130, false, rounding, ctxnull);
+            Base2Float half = scale(less, -1), y = sqrt(4, half);
+            return roundValue(out result, scale(mul(4, y, asinhOverX(half)), 1), 130, false, rounding, ctxnull);
         }
         if (fn == HyperbolicFunction.HYPERBOLIC_FUNCTION_ACOSH)
         {
             // ln(1 + d + sqrt(d (d + 2))), d = x - 1
-            lnOfValue(s, add(one, add(less, sqrt(mul(less, add(less, of(2)))))));
+            lnOfValue(s, add(4, one, add(4, less, sqrt(4, mul(4, less, add(4, less, of(4, 2)))))));
             return roundLog(out result, s, false, false, rounding, ctxnull);
         }
-        lnOfValue(s, div(add(one, x), less)); // atanh: ln((1 + |x|) / (1 - |x|)) / 2
+        lnOfValue(s, div(4, add(4, one, x), less)); // atanh: ln((1 + |x|) / (1 - |x|)) / 2
         return roundLog(out result, s, true, neg, rounding, ctxnull);
     }
 
